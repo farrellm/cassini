@@ -24,4 +24,7 @@ abstract is the cheap substitute. The two theses are covered by something held.
 ## 2. No source identified
 
 - **The parametric logarithmic derivative problem, and limited integration, over a curve** (ch. 16).
+  No published source; Axiom's `INTPAF` in `../papers/textbooks/axiom_bookvol10-4_packages.pamphlet`
+  declares and implements a `palglimint` operation for limited integration over a curve, whose
+  implementation has not been read (noted 2026-11-20).
 - **Maple's algebraic integrator** (ch. 17).

@@ -192,7 +192,7 @@ problem over a curve; deciding whether a new logarithm or exponential is algebra
 (the Risch and Rothstein–Caviness structure theorems, Volume I ch. 9, which already allow algebraic
 elements). *Sources:* Volume I chs. 7, 9; Bronstein 1990; the FriCAS status page for what has never
 been implemented; Raab's thesis for the parametric problems over transcendental towers, which is
-as far as it goes. **C** — no source for these problems over a curve has been found; the thinnest chapter; expected to be short and largely a statement of
+as far as it goes. **C** — no published source for these problems over a curve has been found (Axiom's `INTPAF` implements a `palglimint`, not yet read); the thinnest chapter; expected to be short and largely a statement of
 what is and is not known.
 
 **17. Implementations and open problems.** The architecture of Bronstein's Axiom integrator as a
@@ -268,7 +268,7 @@ and 160–162), every quotation compared with its source, and the computations o
   constructors were Bronstein's of 1987–1988. Risch's phrase is "simpler variants", quoted in
   ch. 16 in the singular. The nested-logarithm example of ch. 13 is the first after Bronstein's
   Proposition 2.9, not the first of his §2.
-- *Wrong in the mathematics.* In Examples 7.3.1 and 7.7.1, `e_w` for the basis `(1, y, y², y³)`
+- *Wrong in the mathematics.* In Examples 7.3.1 and 7.7.1 (7.7.2 since the sixth pass added a new 7.7.1), `e_w` for the basis `(1, y, y², y³)`
   is `xF`, not `F` (recomputed; the basis is suitable either way, and nothing downstream
   changes). In ch. 14 the `λ_i` of a simple radical extension over `k(t)` were said to be those of
   ch. 12 "with `D` in place of `d/dx`"; the sum over the `p_j` is short by `(i/n)·Dc/c` when the
