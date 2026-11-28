@@ -1,0 +1,6 @@
+(* §4.15: GCD and LCM of numbers are never negative, one argument included. *)
+GCD[-3]
+LCM[-3]
+GCD[Rational[-3, 2]]
+GCD[-4, -6]
+LCM[-4, 6]

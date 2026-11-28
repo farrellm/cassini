@@ -165,7 +165,7 @@ isSym n = \case
 -- evaluated.
 whichRule :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
 whichRule e
-  | odd (length (args e)) = Nothing <$ message "Which" "argct" [Int_ (toInteger (length (args e)))]
+  | odd (length (args e)) = Nothing <$ message "Which" "argct" [Sym (systemSymbol "Which"), Int_ (toInteger (length (args e)))]
   | otherwise = go (args e)
   where
     go = \case
@@ -635,14 +635,14 @@ fixedPoint listed e = case args e of
   where
     run f x bound = do
       cfg <- kernelConfig
-      xs <- go f cfg.iterationLimit bound x
+      xs <- go f cfg.iterationLimit cfg.iterationLimit bound x
       pure (Just (if listed then apply sList xs else fromMaybe x (viaNonEmpty last xs)))
-    go f budget bound x
+    go f limit budget bound x
       | bound == Just 0 = pure [x]
-      | budget <= 0 = [x] <$ emitMessage (systemSymbol "$IterationLimit") "itlim" [Int_ 0]
+      | budget <= 0 = [x] <$ emitMessage (systemSymbol "$IterationLimit") "itlim" [Int_ (toInteger limit)]
       | otherwise =
           evaluate (mkApp f (V.singleton x)) >>= \y ->
-            if y == x then pure [x, y] else (x :) <$> go f (budget - 1) (subtract 1 <$> bound) y
+            if y == x then pure [x, y] else (x :) <$> go f limit (budget - 1) (subtract 1 <$> bound) y
 
 -- * Output
 

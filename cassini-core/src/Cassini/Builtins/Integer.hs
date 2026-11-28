@@ -146,12 +146,13 @@ modRule e = case map rational (args e) of
 
 -- | @GCD@ and @LCM@ of rationals: the greatest rational dividing each, the
 -- least each divides, as WL extends them. The numbers among the arguments
--- collapse to one; what is symbolic stays. @GCD[]@ is 0 and @LCM[]@ 1.
+-- collapse to one, never negative: @GCD[-3]@ is 3. What is symbolic stays.
+-- @GCD[]@ is 0 and @LCM[]@ 1.
 foldRationals :: (Rational -> Rational -> Rational) -> Rational -> Expr -> Eff es (Maybe Expr)
 foldRationals f z e = pure $ case (nums, others) of
   ([], []) -> Just (number z)
-  (n : ns, []) -> Just (number (foldl' f n ns))
-  (n : ns@(_ : _), _) -> Just (apply h (number (foldl' f n ns) : others))
+  (n : ns, []) -> Just (number (abs (foldl' f n ns)))
+  (n : ns@(_ : _), _) -> Just (apply h (number (abs (foldl' f n ns)) : others))
   _ -> Nothing
   where
     (nums, others) = partitionWith (\x -> maybe (Right x) Left (rational x)) (args e)
@@ -272,7 +273,7 @@ fraction pick e = pure $ case args e of
       _ -> False
 
 -- | @PrimeQ[n]@: 'True' for an integer whose absolute value is prime,
--- 'False' for anything else that is a number; a symbol stays.
+-- 'False' for anything else, a symbol included, as WL gives @PrimeQ[x]@.
 primeQ :: Expr -> Eff es (Maybe Expr)
 primeQ e = pure $ case args e of
   [Int_ n] -> Just (if isProbablePrime (abs n) then sTrueE else sFalseE)

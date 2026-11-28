@@ -29,10 +29,10 @@ import Effectful (Eff, (:>))
 -- | The list builtins, with WL's attributes.
 definitions :: [Definition]
 definitions =
-  [ define "First" [Protected] [down (end "First" "nofirst" V.head)],
-    define "Last" [Protected] [down (end "Last" "nolast" V.last)],
-    define "Rest" [Protected] [down (shorten "Rest" "norest" V.tail)],
-    define "Most" [Protected] [down (shorten "Most" "nomost" V.init)],
+  [ define "First" [Protected] [down (end "First" "nofirst" (V.!? 0))],
+    define "Last" [Protected] [down (end "Last" "nolast" (\as -> as V.!? (V.length as - 1)))],
+    define "Rest" [Protected] [down (shorten "Rest" "norest" (V.drop 1))],
+    define "Most" [Protected] [down (shorten "Most" "nomost" (\as -> V.take (V.length as - 1) as))],
     define "Join" [Flat, OneIdentity, Protected] [down joinRule],
     define "Append" [Protected] [down (add (flip V.snoc))],
     define "Prepend" [Protected] [down (add V.cons)],
@@ -82,11 +82,11 @@ list = apply sList
 -- | @First@ and @Last@: the part at that end; an expression with none stays,
 -- with @First::nofirst@ (@Last::nolast@), or with a second argument gives
 -- that.
-end :: (Kernel :> es) => Text -> Text -> (V.Vector Expr -> Expr) -> Expr -> Eff es (Maybe Expr)
+end :: (Kernel :> es) => Text -> Text -> (V.Vector Expr -> Maybe Expr) -> Expr -> Eff es (Maybe Expr)
 end name tag pick e = case args e of
-  [x] | Just (_, as) <- partsOf x -> if V.null as then Nothing <$ message name tag [x] else pure (Just (pick as))
+  [x] | Just (_, as) <- partsOf x -> maybe (Nothing <$ message name tag [x]) (pure . Just) (pick as)
   -- a default for an expression with no parts
-  [x, d] -> pure (Just (maybe d (\(_, as) -> if V.null as then d else pick as) (partsOf x)))
+  [x, d] -> pure (Just (fromMaybe d (partsOf x >>= pick . snd)))
   [x] -> Nothing <$ message name tag [x]
   _ -> pure Nothing
 
@@ -320,7 +320,7 @@ replacePartRule e = case args e of
       case hit of
         Just v -> pure v
         Nothing -> case partsOf x of
-          Just (h, as) -> mkApp h <$> V.imapM (\i a -> walk rules (toInteger i + 1 : path) a) as
+          Just (h, as) -> mkApp h <$> V.imapM (\i a -> walk rules ((toInteger i + 1, V.length as) : path) a) as
           Nothing -> pure x
     firstHit rules path = case rules of
       [] -> pure Nothing
@@ -328,10 +328,13 @@ replacePartRule e = case args e of
         matchPosition p path >>= \case
           Just sigma -> pure (Just (applySubst sigma v))
           Nothing -> firstHit rest path
+    -- The path is each index with the length of the part it indexes, so
+    -- that an explicit negative position, counted from the end, is seen.
     matchPosition p path = case (p, positions p) of
-      (_, Just ps) -> pure (if path `elem` ps then Just mempty else Nothing)
-      (Call l _, _) | l == sList -> matchOne p (list (map Int_ path))
-      _ -> matchOne (apply sIndices [p]) (apply sIndices (map Int_ path))
+      (_, Just ps) -> pure (if any (sameAs path) ps then Just mempty else Nothing)
+      (Call l _, _) | l == sList -> matchOne p (list (map (Int_ . fst) path))
+      _ -> matchOne (apply sIndices [p]) (apply sIndices (map (Int_ . fst) path))
+    sameAs path q = length q == length path && and (zipWith (\j (i, n) -> j == i || (j < 0 && toInteger n + j + 1 == i)) q path)
     sIndices = symbol "Cassini`" "Indices"
 
 -- | @MapAt[f, expr, pos]@: @f@ applied to the part at each position given.

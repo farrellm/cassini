@@ -256,3 +256,10 @@ control 41 Mathics3
 0101-quiet-and-check-nest 2 Mathics3
 0105-clear-and-clearall 12 Mathics3
 0107-module-names-follow-the-module-number 5 Mathics3
+# Mathics3: it has no General::stop (as for 0102); a fresh input after an
+# aborted one shows WL's three Power::infy and then General::stop (§4.7, D42).
+0109-an-aborted-input-leaves-the-next-a-fresh-message-count 2 Mathics3
+# Mathics3: GCD and LCM of one negative number keep its sign; WL 15.0.1 gives
+# GCD[-3] = LCM[-3] = 3 and GCD[-3/2] = 3/2 (through the Wolfram Cloud MCP).
+0110-gcd-and-lcm-are-never-negative 1 Mathics3
+0110-gcd-and-lcm-are-never-negative 2 Mathics3

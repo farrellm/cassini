@@ -1966,9 +1966,10 @@ Two operations carry the scoping, because both must end however their body exits
 and `Checking` push a frame in the handler's `Reader`, with `local`, as the recursion depth is
 kept (§4.13). `EmitMessage`'s handler then does, in order: drop the message if it is switched off;
 record it for each `Checking` frame, innermost outward, stopping at a `Quietly` frame that covers
-it; count it for `General::stop`, in a per-input table that the front ends reset with
-`recordLine`; and queue it unless a `Quietly` frame covered it or `General::stop` has. Messages
-the kernel itself emits go through the same handler, so `Quiet` and `Check` see `Part::partw` and
+it; count it for `General::stop`, in a per-input table that the front ends reset as each input
+starts, through `evaluateInput` (and `:trace` directly), so that an input that aborts before
+`recordLine` leaves the next a fresh count; and queue it unless a `Quietly` frame covered it or
+`General::stop` has. Messages the kernel itself emits go through the same handler, so `Quiet` and `Check` see `Part::partw` and
 a user's `f::bad` alike.
 
 Not here: `Quiet`'s three-argument form, `Off[]` and `On[]` without a name or with a symbol,
@@ -1987,7 +1988,7 @@ what genuinely stops evaluation: `Abort[]` and interrupts.
   numbered, and what it has seen is a set of numbers in a `State` of the handler's own, so the
   frame's mark is dropped however its body exits. The kernel's own messages (`$RecursionLimit::reclim`)
   go through the same handler. `SwitchMessage` and `ResetMessageCounts` are the two operations
-  `Off`/`On` and `recordLine` need; nothing else writes the switched-off set or the counts.
+  `Off`/`On` and `evaluateInput` need; nothing else writes the switched-off set or the counts.
 - `General::stop` is queued after the third message and carries `MessageName[f, "tag"]`; a
   `Quiet` that covers the message covers it too.
 - A result a builtin evaluated inside its own scope is **settled**: `Quiet`, `Check` and `Catch`

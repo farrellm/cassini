@@ -25,7 +25,7 @@ import Cassini.Builtins.Session (recordLine)
 import Cassini.Core.Expr (Expr, pattern Sym)
 import Cassini.Core.Symbol (sNull, systemSymbol)
 import Cassini.Eval (evaluateTop, runEvalIO, runEvalInterruptible)
-import Cassini.Eval.Kernel (EvalConfig (..), KernelState (..), TraceEntry (..), defaultConfig)
+import Cassini.Eval.Kernel (EvalConfig (..), KernelState (..), TraceEntry (..), defaultConfig, resetMessageCounts)
 import Cassini.Script (evaluateInput, resolveName)
 import Cassini.Syntax.FullForm (fullForm)
 import Cassini.Syntax.Parser (incomplete, parseExpr)
@@ -141,7 +141,7 @@ traceLine session flag src = case parseExpr resolveName src of
     -- Interruptible as an input is: Ctrl-C aborts at the next step, and a
     -- second one, thrown at the loop, is caught here rather than ending it.
     writeIORef flag False
-    outcome <- try @AsyncException (runEff (runEvalInterruptible defaultConfig {trace = True} session flag (evaluateTop e)))
+    outcome <- try @AsyncException (runEff (runEvalInterruptible defaultConfig {trace = True} session flag (resetMessageCounts >> evaluateTop e)))
     writeIORef flag False
     r <- case outcome of
       Right r -> pure r

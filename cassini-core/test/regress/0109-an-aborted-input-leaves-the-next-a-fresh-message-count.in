@@ -1,0 +1,3 @@
+(* §4.7: the count for General::stop is per input, and starts as the input does, so an input that aborts before it is recorded leaves the next one a fresh count: three Power::infy then General::stop, not one. *)
+CompoundExpression[Power[0, -1], Power[0, -1], Abort[]]
+Do[Power[0, -1], List[4]]

@@ -1,0 +1,3 @@
+(* D44: a negative position counts from the end, also when another rule in the list is a pattern, which walks the parts. *)
+ReplacePart[List[a, b, c], List[Rule[-1, x], Rule[List[Pattern[i, Blank[]]] , z]]]
+ReplacePart[List[a, b, c, d], List[Rule[-1, x], Rule[List[Condition[Pattern[i, Blank[]], Equal[i, 2]]], z]]]

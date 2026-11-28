@@ -361,7 +361,7 @@ templates =
       ("nocatch", "Uncaught `1` returned to top level."),
       ("stop", "Further output of `1` will be suppressed during this calculation."),
       ("Message::name", "Message name `1` is not of the form symbol::name or symbol::name::language."),
-      ("argct", "`1` called with an odd number of arguments."),
+      ("argct", "`1` called with `2` arguments."),
       ("iterb", "Iterator in `1` does not have appropriate bounds."),
       ("nofirst", "`1` has zero length and no first element."),
       ("nolast", "`1` has zero length and no last element."),

@@ -102,7 +102,7 @@ data Kernel :: Effect where
   -- | Switch a message on ('True') or off for the session (@On@, @Off@).
   SwitchMessage :: Bool -> Symbol -> MessageTag -> Kernel m ()
   -- | Start a new input's count for @General::stop@: the front ends call it
-  -- through @recordLine@ (§4.7).
+  -- through @evaluateInput@, and @:trace@ directly (§4.7).
   ResetMessageCounts :: Kernel m ()
   -- | Evaluate a subterm. This is the knot: the interpreter runs the
   -- evaluation sequence, counting depth. All subterm evaluation goes

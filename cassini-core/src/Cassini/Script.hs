@@ -30,7 +30,7 @@ import Cassini.Builtins.Session (recordLine)
 import Cassini.Core.Expr (Expr, apply, pattern Call, pattern Sym)
 import Cassini.Core.Symbol (sCompoundExpression, sList, sNull)
 import Cassini.Eval (evaluateTop, runEvalIO)
-import Cassini.Eval.Kernel (EvalConfig (..), Kernel, KernelState (..), TraceEntry (..), Unwind (..), defaultConfig)
+import Cassini.Eval.Kernel (EvalConfig (..), Kernel, KernelState (..), TraceEntry (..), Unwind (..), defaultConfig, resetMessageCounts)
 import Cassini.Eval.Message (Emitted (..), emittedMessage, messageName)
 import Cassini.Syntax.FullForm (fullForm, parseFullForm)
 import Data.List (unsnoc)
@@ -83,12 +83,17 @@ runScriptWith cfg st src = do
 -- nothing, but @Out[k]@ is the value of what precedes the semicolon, as in
 -- WL: after @n = 2^200;@, @%@ is @2^200@
 -- (@wolfram/CompoundExpression/BasicExamples/3@).
+--
+-- The input starts its own count for @General::stop@ (§4.7) before it is
+-- evaluated, so that an input that aborts before it is recorded leaves the
+-- next one a fresh count.
 evaluateInput :: (Kernel :> es) => Integer -> Expr -> Eff es Expr
-evaluateInput k e = case e of
-  Call c as
-    | c == sCompoundExpression,
-      Just (before@(_ : _), Sym n) <- unsnoc as,
-      n == sNull -> do
-        v <- evaluateTop (apply sCompoundExpression before)
-        Sym sNull <$ recordLine k e v
-  _ -> evaluateTop e >>= \v -> v <$ recordLine k e v
+evaluateInput k e =
+  resetMessageCounts >> case e of
+    Call c as
+      | c == sCompoundExpression,
+        Just (before@(_ : _), Sym n) <- unsnoc as,
+        n == sNull -> do
+          v <- evaluateTop (apply sCompoundExpression before)
+          Sym sNull <$ recordLine k e v
+    _ -> evaluateTop e >>= \v -> v <$ recordLine k e v
