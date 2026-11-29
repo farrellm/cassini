@@ -208,6 +208,8 @@ elementary 38 Mathics3
 # General::stop (wolfram/Off/BasicExamples/2; §4.7, D42).
 0102-general-stop-after-the-third-repeat 1 Mathics3
 0102-general-stop-after-the-third-repeat 2 Mathics3
+0117-a-quieted-message-does-not-count-toward-general-stop 2 Mathics3
+0117-a-quieted-message-does-not-count-toward-general-stop 4 Mathics3
 # Mathics3: Message[f, 1] emits nothing; WL 15.0.1 emits Message::name
 # (through the Wolfram Cloud MCP; §4.7).
 0103-message-text-off-and-on 5 Mathics3
@@ -281,3 +283,8 @@ control 41 Mathics3
 # with ::intnm (through the Wolfram Cloud MCP).
 0116-an-iteration-count-beyond-a-machine-integer-is-not-wrapped 1 Mathics3
 0116-an-iteration-count-beyond-a-machine-integer-is-not-wrapped 2 Mathics3
+# Mathics3: a zero step in Table or Do divides by it first, and emits
+# Power::infy before the ::iterb; WL 15.0.1 gives the ::iterb alone (through
+# the Wolfram Cloud MCP).
+0119-a-zero-step-is-a-bad-range-not-a-division 2 Mathics3
+0119-a-zero-step-is-a-bad-range-not-a-division 3 Mathics3

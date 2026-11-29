@@ -384,8 +384,8 @@ offChain en = min 2 (en.envOff + 1)
 
 -- | Generate a message (§4.7): nothing if it is switched off; else record
 -- it for each @Check@ frame, innermost outward, up to a @Quiet@ that covers
--- it; count it for @General::stop@, whatever covers it; and queue it unless
--- a @Quiet@ covered it or it has been generated three times already in this
+-- it; count it for @General::stop@ unless a @Quiet@ covered it; and queue it
+-- unless a @Quiet@ covered it or it has been generated three times already in this
 -- input, the third time followed by @General::stop@. Its text is resolved
 -- here: its symbol's, else @General@'s, else the front end's template.
 message :: (State Checks :> es) => Store es -> Env -> Symbol -> MessageTag -> [Expr] -> Eff es ()
@@ -397,7 +397,9 @@ message st en s t as = do
         stopping = not ((sGeneral, "stop") `Set.member` ks.ksOff)
         emitted x tg ys = EmittedMessage (Message x tg ys (textOf ks x tg <|> textOf ks sGeneral tg))
     unless (null marks) $ modify (\(Checks i seen) -> Checks i (foldl' (flip IntSet.insert) seen marks))
-    st.store (#ksCounts %~ Map.insert (s, t) n)
+    -- a message a Quiet covered does not count toward General::stop, as in
+    -- WL 15.0.1: Do[Quiet[1/0], {4}]; 1/0 still shows Power::infy
+    unless quiet $ st.store (#ksCounts %~ Map.insert (s, t) n)
     unless (quiet || (stopping && n > 3)) $ do
       st.store (#ksMessages %~ (|> emitted s t as))
       when (stopping && n == 3) $

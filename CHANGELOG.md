@@ -34,13 +34,17 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   A size or step past a machine integer leaves the call, where it had wrapped: `Partition` by
   `2^63` had crashed the evaluator and by `2^64` hung, as had `Take` with a step of `2^64`;
   `Select` with a bound of `2^64` takes every match, and `Nest` and `FixedPoint` with a count of
-  `2^64` stay, where they had returned their argument.
+  `2^64` stay, where they had returned their argument. `Riffle` cycles a list of separators of any
+  other length than n or n - 1, where it had inserted the whole list (`Riffle[{a, b, c}, {x, y, z,
+  w}]` is `{a, x, b, y, c}`). A zero step in `Range`, `Table` or `Do` gives `Range::range` or
+  `::iterb` alone, where a `Power::infy` had come first or, in `Range` with symbolic bounds, instead.
 
 * Messages (§4.7, D42): `Message`, `MessageName` and message text (`f::tag = "…"`), `Quiet`,
   `Check`, `Off`, `On` and `General::stop`; `Clear` and `ClearAll` (D41), whose message for a
   non-symbol is `ClearAll::ssym`, where it had been `Clear::ssym`. The count for
   `General::stop` resets as each input starts, so an aborted input or a `:trace` no longer leaves
-  the next input fewer repeats.
+  the next input fewer repeats, and does not count a message a `Quiet` hid, which had used up a
+  repeat the user should have seen: `Do[Quiet[1/0], {4}]; 1/0` shows `Power::infy`.
 
 * An assignment evaluates the head of a compound left-hand side, as WL does, inside a condition
   too: after `A = T`, `A[x_] = x^2` is a rule for `T`, where it had gone on `A`. `Head[expr, h]`

@@ -1,0 +1,5 @@
+(* §4.7, D42: a message a Quiet covers is not counted toward General::stop, so a later one is still shown; Equal's own quiet difference is not counted either. A Check still sees a message General::stop has suppressed. WL 15.0.1, through the Wolfram Cloud MCP. *)
+CompoundExpression[Do[Quiet[Power[0, -1]], List[4]], Power[0, -1]]
+CompoundExpression[Do[Quiet[Power[0, -1]], List[2]], Do[Power[0, -1], List[4]]]
+CompoundExpression[Do[Equal[ComplexInfinity, Infinity], List[3]], Plus[Infinity, Times[-1, Infinity]]]
+Check[CompoundExpression[Do[Power[0, -1], List[3]], Power[0, -1]], err]

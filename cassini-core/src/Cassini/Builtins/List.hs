@@ -133,6 +133,9 @@ rangeRule e = case traverse rational (args e) of
   Just [a, b, d] -> pure (Just (steps a b d))
   _ -> case args e of
     [a, b] -> symbolic a b (Int_ 1)
+    -- a zero step is checked before (b - a)/d divides by it, which would
+    -- emit Power::infy in place of WL 15.0.1's Range::range
+    [_, _, d] | rational d == Just 0 -> Nothing <$ message "Range" "range" [e]
     [a, b, d] -> symbolic a b d
     _ -> pure Nothing
   where
@@ -416,15 +419,20 @@ mapIndexedRule e = pure $ case args e of
   [f, x] | Just (h, as) <- partsOf x -> Just (mkApp h (V.imap (\i a -> mkApp f (V.fromList [a, list [Int_ (toInteger i + 1)]])) as))
   _ -> Nothing
 
--- | @Riffle[{a, b, c}, x]@ is @{a, x, b, x, c}@; with a list of separators
--- the same length as the list, or one shorter, they alternate.
+-- | @Riffle[{a, b, c}, x]@ is @{a, x, b, x, c}@; with a non-empty list of
+-- separators, they alternate with the parts, cycled as needed.
 riffleRule :: Expr -> Eff es (Maybe Expr)
 riffleRule e = pure $ case args e of
   [x, y] | Just (h, as) <- partsOf x -> case y of
-    Call l ys
-      | l == sList,
-        length ys == V.length as || length ys + 1 == V.length as ->
-          Just (mkApp h (V.fromList (interleave (V.toList as) ys)))
+    -- n separators for n parts end with one; any other number is cycled
+    -- or cut to n - 1, as WL 15.0.1 gives Riffle[{a, b, c}, {x, y, z, w}]
+    -- as {a, x, b, y, c} and Riffle[{a, b, c}, {x}] as {a, x, b, x, c}
+    Call l ys@(_ : _)
+      | l == sList ->
+          let n = V.length as
+              ys' = if length ys == n then ys else take (n - 1) (cycle ys)
+           in Just (mkApp h (V.fromList (interleave (V.toList as) ys')))
+    -- anything else, {} included, is one separator
     _ -> Just (mkApp h (V.fromList (intersperse' y (V.toList as))))
   _ -> Nothing
   where

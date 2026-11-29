@@ -1,0 +1,7 @@
+Out[1]: List[a, x, b, y, c]
+Out[2]: List[a, x, b, y, c, x, d, y, e]
+Out[3]: List[a, x, b, x, c]
+Out[4]: List[a, List[], b, List[], c]
+Out[5]: List[a, x, b, y, c, z, d]
+Out[6]: List[a]
+Out[7]: List[a, x, b, y, c, z]

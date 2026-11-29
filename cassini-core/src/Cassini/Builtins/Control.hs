@@ -467,6 +467,9 @@ iterator spec = case spec of
       _ -> Nothing
   where
     bounds i = localized [(i, Nothing)] . traverse evaluate
+    -- a zero step reads as no iterator, checked before (hi - lo)/d divides
+    -- by it and emits Power::infy ahead of the ::iterb (WL 15.0.1)
+    range _ _ _ d | rational d == Just 0 = pure Nothing
     range i lo hi d = do
       stepCount lo hi d >>= \case
         Num r

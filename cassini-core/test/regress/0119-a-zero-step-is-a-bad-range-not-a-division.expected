@@ -1,0 +1,6 @@
+Out[1]: Range[x, Plus[2, x], 0]
+Message[1]: Range::range
+Out[2]: Table[i, List[i, 1, 5, 0]]
+Message[2]: Table::iterb
+Out[3]: Do[i, List[i, 1, 5, 0]]
+Message[3]: Do::iterb

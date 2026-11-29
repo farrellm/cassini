@@ -1965,14 +1965,17 @@ each probe is a regression case.
   that is switched off triggers no `Check`.
 - **`General::stop`.** The third time one message is generated in an input, `General::stop` follows
   it, and that message is not shown again for the rest of the input, though a `Check` still sees
-  it. The count ignores `Quiet`. `Off[General::stop]` turns this off. It is here and not a display
+  it. A message a `Quiet` covers is not counted, so `Do[Quiet[1/0], {4}]; 1/0` still shows
+  `Power::infy`, as WL 15.0.1 does. Until the control-flow track's review this read "the count
+  ignores `Quiet`", which got WL wrong: a hidden message used up a repeat the user should have
+  seen, with no `General::stop` to say why. `Off[General::stop]` turns this off. It is here and not a display
   nicety because the corpus's expected messages show it (42 cases).
 
 Two operations carry the scoping, because both must end however their body exits. `Quietly`
 and `Checking` push a frame in the handler's `Reader`, with `local`, as the recursion depth is
 kept (§4.13). `EmitMessage`'s handler then does, in order: drop the message if it is switched off;
 record it for each `Checking` frame, innermost outward, stopping at a `Quietly` frame that covers
-it; count it for `General::stop`, in a per-input table that the front ends reset as each input
+it; unless a `Quietly` frame covered it, count it for `General::stop`, in a per-input table that the front ends reset as each input
 starts, through `evaluateInput` (and `:trace` directly), so that an input that aborts before
 `recordLine` leaves the next a fresh count; and queue it unless a `Quietly` frame covered it or
 `General::stop` has. Messages the kernel itself emits go through the same handler, so `Quiet` and `Check` see `Part::partw` and
