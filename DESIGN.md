@@ -3669,8 +3669,11 @@ test-only builtin are skipped. Each input gets one verdict:
   to 0;
 - **disagree:** the difference is a nonzero number, or the message names differ;
 - **inconclusive:** anything else. Until 2a's zero test that includes every symbolic difference,
-  and also an input on which Mathics3 raises a Python exception. Mathics3 10.0.1 raises on an
-  endless own-value chain (`RecursionError`), and its `Part` assignment fails on a list of indices.
+  and also an input on which Mathics3 raises a Python exception or runs past 30 seconds. Mathics3
+  10.0.1 raises on an endless own-value chain (`RecursionError`), and its `Part` assignment fails
+  on a list of indices. The limit is the driver's own `SIGALRM`: Mathics3's `evaluate` takes a
+  `timeout` and never starts a timer, so until the control-flow track's review one input that
+  iterated (`Nest[f, x, 2^64]`) held the suite up for minutes and lost its whole case's output.
 
 `oracle/divergences.txt` lists known disagreements by case and input. Its reason is a D-number, or
 `Mathics3` where Mathics3 departs from WL. Such an entry cites the corpus case documenting WL's

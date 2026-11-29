@@ -373,6 +373,7 @@ templates =
       ("mptc", "Incompatible dimensions of objects in `1`."),
       ("ssym", "`1` is not a symbol."),
       ("range", "Range specification in `1` does not have appropriate bounds."),
+      ("listrp", "List, SparseArray object or structured array expected at position `2` in `1`."),
       ("MapAt::partw", "Part `1` of `2` does not exist."),
       ("Quotient::infy", "Infinite expression `1` encountered."),
       ("Mod::indet", "Indeterminate expression `1` encountered.")

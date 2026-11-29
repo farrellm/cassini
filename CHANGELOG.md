@@ -36,7 +36,8 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   `Select` with a bound of `2^64` takes every match, and `Nest` and `FixedPoint` with a count of
   `2^64` stay, where they had returned their argument. `Riffle` cycles a list of separators of any
   other length than n or n - 1, where it had inserted the whole list (`Riffle[{a, b, c}, {x, y, z,
-  w}]` is `{a, x, b, y, c}`). A zero step in `Range`, `Table` or `Do` gives `Range::range` or
+  w}]` is `{a, x, b, y, c}`), and leaves a first argument that is not a list, with `Riffle::listrp`,
+  where it had riffled any head. A zero step in `Range`, `Table` or `Do` gives `Range::range` or
   `::iterb` alone, where a `Power::infy` had come first or, in `Range` with symbolic bounds, instead.
 
 * Messages (§4.7, D42): `Message`, `MessageName` and message text (`f::tag = "…"`), `Quiet`,
@@ -45,6 +46,11 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   `General::stop` resets as each input starts, so an aborted input or a `:trace` no longer leaves
   the next input fewer repeats, and does not count a message a `Quiet` hid, which had used up a
   repeat the user should have seen: `Do[Quiet[1/0], {4}]; 1/0` shows `Power::infy`.
+
+* Fix: `cassini-oracle` gives each Mathics3 input 30 seconds, by its driver's own `SIGALRM`.
+  Mathics3's `evaluate(timeout=…)` never starts a timer, so an input it iterates on
+  (`Nest[f, x, 2^64]`) held the suite up for minutes and lost its whole case's output; it is now
+  one inconclusive input (DESIGN.md §7.5).
 
 * An assignment evaluates the head of a compound left-hand side, as WL does, inside a condition
   too: after `A = T`, `A[x_] = x^2` is a rule for `T`, where it had gone on `A`. `Head[expr, h]`

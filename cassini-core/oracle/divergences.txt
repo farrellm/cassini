@@ -278,9 +278,9 @@ control 41 Mathics3
 0114-sizes-beyond-a-machine-integer-are-not-wrapped 1 Mathics3
 0114-sizes-beyond-a-machine-integer-are-not-wrapped 2 Mathics3
 0114-sizes-beyond-a-machine-integer-are-not-wrapped 3 Mathics3
-# Mathics3: Nest and FixedPoint with a count of 2^64 iterate, past the
-# 30-second timeout, and the case gives no output; WL 15.0.1 leaves both,
-# with ::intnm (through the Wolfram Cloud MCP).
+# Mathics3: Nest and FixedPoint with a count of 2^64 iterate until the
+# driver's 30-second limit; WL 15.0.1 leaves both, with ::intnm (through the
+# Wolfram Cloud MCP).
 0116-an-iteration-count-beyond-a-machine-integer-is-not-wrapped 1 Mathics3
 0116-an-iteration-count-beyond-a-machine-integer-is-not-wrapped 2 Mathics3
 # Mathics3: a zero step in Table or Do divides by it first, and emits
@@ -288,3 +288,8 @@ control 41 Mathics3
 # the Wolfram Cloud MCP).
 0119-a-zero-step-is-a-bad-range-not-a-division 2 Mathics3
 0119-a-zero-step-is-a-bad-range-not-a-division 3 Mathics3
+# Mathics3: Riffle of a first argument that is not a list stays, as in WL,
+# but without the Riffle::listrp WL 15.0.1 emits (through the Wolfram Cloud
+# MCP).
+0120-riffle-wants-a-list-first 1 Mathics3
+0120-riffle-wants-a-list-first 2 Mathics3

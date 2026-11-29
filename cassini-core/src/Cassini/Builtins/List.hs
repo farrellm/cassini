@@ -420,22 +420,27 @@ mapIndexedRule e = pure $ case args e of
   _ -> Nothing
 
 -- | @Riffle[{a, b, c}, x]@ is @{a, x, b, x, c}@; with a non-empty list of
--- separators, they alternate with the parts, cycled as needed.
-riffleRule :: Expr -> Eff es (Maybe Expr)
-riffleRule e = pure $ case args e of
-  [x, y] | Just (h, as) <- partsOf x -> case y of
-    -- n separators for n parts end with one; any other number is cycled
-    -- or cut to n - 1, as WL 15.0.1 gives Riffle[{a, b, c}, {x, y, z, w}]
-    -- as {a, x, b, y, c} and Riffle[{a, b, c}, {x}] as {a, x, b, x, c}
-    Call l ys@(_ : _)
-      | l == sList ->
-          let n = V.length as
-              ys' = if length ys == n then ys else take (n - 1) (cycle ys)
-           in Just (mkApp h (V.fromList (interleave (V.toList as) ys')))
-    -- anything else, {} included, is one separator
-    _ -> Just (mkApp h (V.fromList (intersperse' y (V.toList as))))
-  _ -> Nothing
+-- separators, they alternate with the parts, cycled as needed. The first
+-- argument is a list: any other head is @Riffle::listrp@, and the call
+-- stays, as in WL 15.0.1.
+riffleRule :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
+riffleRule e = case args e of
+  [x, y]
+    | isList x, Just (h, as) <- partsOf x -> pure (riffled h as y)
+    | otherwise -> Nothing <$ message "Riffle" "listrp" [e, Int_ 1]
+  _ -> pure Nothing
   where
+    riffled h as = \case
+      -- n separators for n parts end with one; any other number is cycled
+      -- or cut to n - 1, as WL 15.0.1 gives Riffle[{a, b, c}, {x, y, z, w}]
+      -- as {a, x, b, y, c} and Riffle[{a, b, c}, {x}] as {a, x, b, x, c}
+      Call l ys@(_ : _)
+        | l == sList ->
+            let n = V.length as
+                ys' = if length ys == n then ys else take (n - 1) (cycle ys)
+             in Just (mkApp h (V.fromList (interleave (V.toList as) ys')))
+      -- anything else, {} included, is one separator
+      y -> Just (mkApp h (V.fromList (intersperse' y (V.toList as))))
     interleave (a : as) (b : bs) = a : b : interleave as bs
     interleave as [] = as
     interleave [] bs = bs
