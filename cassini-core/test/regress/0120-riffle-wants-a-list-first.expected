@@ -1,0 +1,5 @@
+Out[1]: Riffle[f[a, b, c], x]
+Message[1]: Riffle::listrp
+Out[2]: Riffle[x, y]
+Message[2]: Riffle::listrp
+Out[3]: List[a, f[x, y], b, f[x, y], c]

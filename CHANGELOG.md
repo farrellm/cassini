@@ -4,6 +4,58 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* Control flow (DESIGN.md §4.13): `If`, `Which`, `Switch`, `Module`, `With`, `Block` (which
+  localizes attributes and restores on every exit), `Catch`, `Throw`, `Break`, `Continue`,
+  `Return`, `Abort`, `Do`, `While`, `For`, `Until`, `Scan`, `Table`, `Sum` and `Product` over
+  numeric iterators, `Nest`, `NestList`, `Fold`, `FoldList`, `FixedPoint`, `FixedPointList` and
+  `Print`. An uncaught `Throw`, `Return`, `Break` or `Continue` comes back `Hold`-wrapped.
+  `FixedPoint`'s `$IterationLimit::itlim` quotes the configured limit, where it had said 0, and
+  `Which::argct` names `Which` and the argument count.
+
+* Logic and comparison (§4.14): `Equal`, `Unequal`, `Less`, `Greater`, `LessEqual`,
+  `GreaterEqual`, `SameQ`, `UnsameQ`, `TrueQ`, `And`, `Or` and `Not`; a comparison that cannot be
+  decided exactly stays unevaluated. `Expand`, `TrigExpand`, `TrigReduce` and `Simplify` thread
+  over equations, inequalities, rules and logic heads as well as lists (D50).
+
+* Numbers (§4.15): the infinity tables in `Plus`, `Times` and `Power`, with infinity-bearing terms
+  guarded against cancelling (`x + Infinity - (x + Infinity)` is `Indeterminate`); and `Abs`,
+  `Sign`, `Floor`, `Ceiling`, `Round`, `Quotient`, `Mod`, `GCD`, `LCM`, `Binomial`, `Factorial`,
+  `Numerator`, `Denominator`, `Max`, `Min`, `PrimeQ` and `FactorInteger`. `GCD` and `LCM` of one
+  negative number are positive: `GCD[-3]` is 3, where it had been -3.
+  `Binomial[n, k]` of a negative `n` is nonzero for `k <= n` too (`Binomial[-3, -5]` is 6, where
+  it had been 0), and a symbolic `n` expands only for `k` up to 5, as WL's does, where every `k`
+  had been expanded, `Binomial[n, 10^7]` into ten million factors. An ordering of one argument,
+  `Less[x]`, is `True`.
+
+* Lists (D44): `Flatten`, `Partition`, `Array`, `ReplacePart`, `Range`, `MapAt`, `Extract`, `Take`,
+  `Drop`, `Thread`, `MapThread`, `Position`, `MapIndexed`, `Riffle`, `Select`, `Sort`, `First`,
+  `Last`, `Rest`, `Most`, `Join`, `Append`, `Prepend` and `Reverse`. `ReplacePart` honours a
+  negative position beside a pattern rule, where it had been ignored.
+  A size or step past a machine integer leaves the call, where it had wrapped: `Partition` by
+  `2^63` had crashed the evaluator and by `2^64` hung, as had `Take` with a step of `2^64`;
+  `Select` with a bound of `2^64` takes every match, and `Nest` and `FixedPoint` with a count of
+  `2^64` stay, where they had returned their argument. `Riffle` cycles a list of separators of any
+  other length than n or n - 1, where it had inserted the whole list (`Riffle[{a, b, c}, {x, y, z,
+  w}]` is `{a, x, b, y, c}`), and leaves a first argument that is not a list, with `Riffle::listrp`,
+  where it had riffled any head. A zero step in `Range`, `Table` or `Do` gives `Range::range` or
+  `::iterb` alone, where a `Power::infy` had come first or, in `Range` with symbolic bounds, instead.
+
+* Messages (§4.7, D42): `Message`, `MessageName` and message text (`f::tag = "…"`), `Quiet`,
+  `Check`, `Off`, `On` and `General::stop`; `Clear` and `ClearAll` (D41), whose message for a
+  non-symbol is `ClearAll::ssym`, where it had been `Clear::ssym`. The count for
+  `General::stop` resets as each input starts, so an aborted input or a `:trace` no longer leaves
+  the next input fewer repeats, and does not count a message a `Quiet` hid, which had used up a
+  repeat the user should have seen: `Do[Quiet[1/0], {4}]; 1/0` shows `Power::infy`.
+
+* Fix: `cassini-oracle` gives each Mathics3 input 30 seconds, by its driver's own `SIGALRM`.
+  Mathics3's `evaluate(timeout=…)` never starts a timer, so an input it iterates on
+  (`Nest[f, x, 2^64]`) held the suite up for minutes and lost its whole case's output; it is now
+  one inconclusive input (DESIGN.md §7.5).
+
+* An assignment evaluates the head of a compound left-hand side, as WL does, inside a condition
+  too: after `A = T`, `A[x_] = x^2` is a rule for `T`, where it had gone on `A`. `Head[expr, h]`
+  is `h[Head[expr]]`, where it had been `Head::argx`.
+
 * The elementary functions (DESIGN.md §4.11): `Sin` … `Csc`, `Sinh` … `Csch`, `ArcSin` …
   `ArcCsc`, `Exp` and `Log`, with `Pi` and `E`. Special values at multiples of π reduced to the
   first octant, parity, periodicity with a symbolic remainder as WL 15.0.1 does it (D39), inverses,

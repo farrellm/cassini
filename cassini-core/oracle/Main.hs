@@ -10,8 +10,8 @@
 -- * anything else is inconclusive, reported for a person to read and never
 --   a failure (§7.5: a suite that cries wolf gets turned off);
 -- * messages agree if their names agree as sorted lists;
--- * an input on which Mathics3 itself fails (a Python exception) is
---   inconclusive.
+-- * an input on which Mathics3 itself fails (a Python exception, or more
+--   than the driver's 30 seconds) is inconclusive.
 --
 -- A disagreement listed in @oracle/divergences.txt@ (@case k reason@) is
 -- reported as a divergence. Any other disagreement fails the suite.

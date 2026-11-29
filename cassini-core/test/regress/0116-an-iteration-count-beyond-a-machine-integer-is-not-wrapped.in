@@ -1,0 +1,3 @@
+(* §4.13: an iteration count past a machine integer is never wrapped (2^64 to 0, which returned the argument); the call stays, as WL 15.0.1 leaves it, through the Wolfram Cloud MCP. Its Nest::intnm and FixedPoint::intnm are not emitted yet. Mathics3 iterates until the oracle's 30-second limit on each input. *)
+Nest[f, x, 18446744073709551616]
+FixedPoint[Function[Times[Slot[1], Rational[1, 2]]], 1, 18446744073709551616]

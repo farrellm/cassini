@@ -1,0 +1,11 @@
+(* D44, §4.15: a negative index counts from the end in every builtin that takes a position, through one Structure.argIndex: Extract, MapAt, ReplacePart beside a pattern at depth, Take and Drop, and a part assignment, which out of range is Set::partw and leaves the value. WL 15.0.1 through the Wolfram Cloud MCP. *)
+Extract[List[a, b, c], List[-1]]
+Extract[f[a, List[b, c]], List[2, -1]]
+MapAt[g, List[a, b, c], -1]
+MapAt[g, f[a, List[b, c]], List[2, -2]]
+ReplacePart[List[List[a, b], List[c, d]], List[Rule[List[-1, -1], z], Rule[List[1, Blank[]], y]]]
+ReplacePart[List[List[a, b], List[c, d]], List[Rule[List[-3, 1], z], Rule[List[2, Blank[]], y]]]
+Take[List[a, b, c, d], List[-3, -2]]
+Drop[List[a, b, c, d], List[-3, -2]]
+CompoundExpression[Set[x, List[List[1, 2], List[3, 4]]], Set[Part[x, -1, -2], 9], x]
+CompoundExpression[Set[x, List[1, 2, 3]], Set[Part[x, -4], 9], x]

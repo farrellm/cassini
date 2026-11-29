@@ -17,6 +17,7 @@ line. Run it from cassini-core/ with the Mathics3 interpreter and -I:
 
 import contextlib
 import io
+import signal
 import sys
 
 with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
@@ -76,7 +77,23 @@ def fullform(e):
     return short(e.get_name())
 
 
+# Seconds an input may take. Mathics3's own evaluate(timeout=...) only
+# stores the argument and never starts a timer, so a hang (Nest[f, x, 2^64]
+# iterates for minutes) would hold up every case after it.
+TIMEOUT = 30
+
+
+class Timeout(BaseException):
+    """An input ran past TIMEOUT. A BaseException, so that Mathics3's own
+    `except Exception` handlers do not swallow it."""
+
+
+def alarm(signum, frame):
+    raise Timeout()
+
+
 def main():
+    signal.signal(signal.SIGALRM, alarm)
     session = MathicsSession()
     lines = [l.strip() for l in sys.stdin.read().splitlines()]
     inputs = [l for l in lines if l and not (l.startswith("(*") and l.endswith("*)"))]
@@ -93,9 +110,14 @@ def main():
         # Mathics3 can fail with a Python exception (a RecursionError on an
         # endless chain, a bug in a builtin). That is an inconclusive input,
         # not a disagreement; the session goes on with the next one.
+        # A Timeout is reported the same way, as ?mathics:Timeout.
         try:
-            with contextlib.redirect_stdout(io.StringIO()):
-                evaluation.evaluate(query, timeout=30)
+            signal.alarm(TIMEOUT)
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    evaluation.evaluate(query)
+            finally:
+                signal.alarm(0)
         except BaseException as ex:
             out.append("Out[%d]: ?mathics:%s" % (k, type(ex).__name__))
             continue

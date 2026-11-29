@@ -1,0 +1,4 @@
+(* §2.2, D44: Riffle's first argument is a list; any other head, or an atom, is Riffle::listrp and the call stays. A separator with another head is one separator. WL 15.0.1, through the Wolfram Cloud MCP. *)
+Riffle[f[a, b, c], x]
+Riffle[x, y]
+Riffle[List[a, b, c], f[x, y]]

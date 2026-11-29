@@ -1,0 +1,4 @@
+(* §4.13, §4.14: ClearAll of a non-symbol is ClearAll::ssym, and an ordering of one argument is True. WL 15.0.1, through the Wolfram Cloud MCP. *)
+ClearAll[1]
+Less[x]
+GreaterEqual[x]

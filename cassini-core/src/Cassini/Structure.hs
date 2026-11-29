@@ -22,6 +22,8 @@ module Cassini.Structure
     exprKind,
     PartError (..),
     part,
+    argIndex,
+    atPart,
     numberOfParts,
     construct,
     freeOf,
@@ -126,10 +128,34 @@ part :: Expr -> Int -> Either PartError Expr
 part e i
   | i == 0 = Right (exprHead e)
   | otherwise = case e of
-      App _ as
-        | i > 0, Just x <- as V.!? (i - 1) -> Right x
-        | i < 0, Just x <- as V.!? (V.length as + i) -> Right x
+      App _ as | Just x <- (as V.!?) =<< argIndex (V.length as) (toInteger i) -> Right x
       _ -> Left (PartError e i)
+
+-- | A WL index into @n@ arguments as a 0-based slot: @1..n@ from the front,
+-- @-n..-1@ from the back. 'Nothing' for 0, the head, and out of range. The
+-- one place the rule is written: 'part', 'atPart', @Take@, @Drop@ and
+-- @ReplacePart@ all go through it.
+--
+-- >>> map (argIndex 3) [1, 3, -1, -3, 0, 4, -4]
+-- [Just 0,Just 2,Just 2,Just 0,Nothing,Nothing,Nothing]
+argIndex :: Int -> Integer -> Maybe Int
+argIndex n i
+  | i >= 1, i <= toInteger n = Just (fromInteger i - 1)
+  | i < 0, negate i <= toInteger n = Just (n + fromInteger i)
+  | otherwise = Nothing
+
+-- | Rewrite part @i@ of an application, as 'part' numbers parts, and rebuild
+-- it; 'Nothing' if the part does not exist or the rewrite fails. Part 0 is
+-- the head. An atom has no part to rewrite.
+atPart :: Integer -> (Expr -> Maybe Expr) -> Expr -> Maybe Expr
+atPart i f = \case
+  App h as
+    | i == 0 -> (`mkApp` as) <$> f h
+    | otherwise -> do
+        k <- argIndex (V.length as) i
+        a <- f =<< as V.!? k
+        Just (mkApp h (as V.// [(k, a)]))
+  _ -> Nothing
 
 -- | The number of arguments; 0 for an atom.
 numberOfParts :: Expr -> Int

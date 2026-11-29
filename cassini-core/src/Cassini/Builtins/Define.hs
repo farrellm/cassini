@@ -23,6 +23,18 @@ module Cassini.Builtins.Define
     sTrueE,
     sFalseE,
     sFailedE,
+    truth,
+    rational,
+    number,
+    Extended (..),
+    extendedOf,
+    extended,
+    infinity,
+    complexInfinity,
+    stepCount,
+    steppedFrom,
+    settled,
+    curried,
     PartSpec (..),
     partSpec,
     Bound (..),
@@ -34,10 +46,11 @@ module Cassini.Builtins.Define
 where
 
 import Cassini.Attributes (Attribute)
-import Cassini.Core.Expr (Expr, exprArgs, mkApp, pattern App, pattern Call, pattern Infinity, pattern Int_, pattern Sym)
-import Cassini.Core.Symbol (Symbol, sFalse, sList, sNull, sTrue, systemSymbol)
-import Cassini.Eval.Kernel (BuiltinFn (..), Kernel, emitMessage)
+import Cassini.Core.Expr (Expr, apply, exprArgs, mkApp, mkNumber, pattern App, pattern Call, pattern Infinity, pattern Int_, pattern Num, pattern Sym)
+import Cassini.Core.Symbol (Symbol, sDirectedInfinity, sFalse, sList, sNull, sPlus, sPower, sSettled, sTimes, sTrue, systemSymbol)
+import Cassini.Eval.Kernel (BuiltinFn (..), Kernel, emitMessage, evaluate)
 import Cassini.Eval.Message (MessageTag (..))
+import Cassini.Number (fromRational', toRational')
 import Cassini.Rules (ValueKind (..))
 import Data.Vector qualified as V
 import Effectful (Eff, (:>))
@@ -95,6 +108,73 @@ sNullE = Sym sNull
 sTrueE = Sym sTrue
 sFalseE = Sym sFalse
 sFailedE = sym "$Failed"
+
+-- | @True@ or @False@.
+truth :: Bool -> Expr
+truth b = if b then sTrueE else sFalseE
+
+-- | A rational argument, if the expression is one.
+rational :: Expr -> Maybe Rational
+rational = \case
+  Num n -> Just (toRational' n)
+  _ -> Nothing
+
+-- | A rational as an expression.
+number :: Rational -> Expr
+number = mkNumber . fromRational'
+
+-- | A number on the extended real line: a rational, or @±Infinity@.
+data Extended = NegInf | Finite !Rational | PosInf
+  deriving stock (Eq, Ord)
+
+-- | The expression as an extended real, if it is one.
+extendedOf :: Expr -> Maybe Extended
+extendedOf = \case
+  Num n -> Just (Finite (toRational' n))
+  Call d [Int_ 1] | d == sDirectedInfinity -> Just PosInf
+  Call d [Int_ (-1)] | d == sDirectedInfinity -> Just NegInf
+  _ -> Nothing
+
+-- | An extended real as an expression.
+extended :: Extended -> Expr
+extended = \case
+  NegInf -> infinity (-1)
+  Finite r -> number r
+  PosInf -> infinity 1
+
+-- | @DirectedInfinity[d]@.
+infinity :: Integer -> Expr
+infinity d = apply sDirectedInfinity [Int_ d]
+
+-- | @ComplexInfinity@, as @DirectedInfinity[]@.
+complexInfinity :: Expr
+complexInfinity = apply sDirectedInfinity []
+
+-- | The number of steps from @lo@ to @hi@ by @d@, @(hi - lo)/d@, evaluated:
+-- @Range@ and the iterators step when it is a non-negative rational.
+stepCount :: (Kernel :> es) => Expr -> Expr -> Expr -> Eff es Expr
+stepCount lo hi d = evaluate (apply sTimes [apply sPlus [hi, apply sTimes [Int_ (-1), lo]], apply sPower [d, Int_ (-1)]])
+
+-- | @lo + k·d@ for each @k@, each evaluated.
+steppedFrom :: (Kernel :> es) => Expr -> Expr -> [Integer] -> Eff es [Expr]
+steppedFrom lo d = traverse (\k -> evaluate (apply sPlus [lo, apply sTimes [Int_ k, d]]))
+
+-- | A result the builtin evaluated itself, and which the evaluator is not to
+-- evaluate again: inside @Quiet@, @Check@ or @Catch@, out of their effect
+-- (§4.13).
+settled :: Expr -> Expr
+settled v = mkApp (Sym sSettled) (V.singleton v)
+
+-- | An operator form, @op[a₁, …][x₁, …]@: the call the builtin's operator
+-- form stands for, by where its own arguments go among the later ones —
+-- @Select[crit][list]@ is @Select[list, crit]@ (at 1), @Fold[f][x, list]@
+-- is @Fold[f, x, list]@ (at 0), @MapAt[f, pos][expr]@ is
+-- @MapAt[f, expr, pos]@ (split after 1). The arities say which shapes are
+-- operator forms; any other is left alone.
+curried :: ([Expr] -> [Expr] -> Maybe [Expr]) -> Expr -> Eff es (Maybe Expr)
+curried place e = pure $ case e of
+  App (App op as) xs -> mkApp op . V.fromList <$> place (V.toList as) (V.toList xs)
+  _ -> Nothing
 
 -- | One index of @Part@ or of a part assignment.
 data PartSpec = Index !Integer | Indices ![Integer] | AllParts
