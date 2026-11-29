@@ -28,6 +28,7 @@ import Cassini.Eval.Kernel (Kernel, evaluate, lookupAttributes, lookupSymbol, mo
 import Cassini.Eval.Message (MessageTag (..))
 import Cassini.Pattern (unholdPattern)
 import Cassini.Rules (Origin (..), Rule (..), RuleBody (..), SymbolInfo (..), ValueKind (..), hasRules, insertRule, mkRule, modifyRules, removeRule, ruleSetToList, rulesOf)
+import Cassini.Structure (atPart)
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 import Data.Vector qualified as V
@@ -229,13 +230,12 @@ partAssignment s is0 rhs = do
 setPart :: Expr -> [PartSpec] -> Expr -> Maybe Expr
 setPart x is v = case is of
   [] -> Just v
-  -- An index beyond a machine integer is out of range, not wrapped.
-  Index i : rest -> toIntegralSized i >>= \k -> setAt x k rest v
-  Indices is' : rest -> traverse toIntegralSized is' >>= \ks -> setAll ks rest
+  Index i : rest -> setAt x i rest v
+  Indices is' : rest -> setAll is' rest
   -- All is every index of the expression, so a list of values of its length
   -- goes in elementwise.
   AllParts : rest -> case x of
-    App _ as -> setAll [1 .. V.length as] rest
+    App _ as -> setAll [1 .. toInteger (V.length as)] rest
     _ -> Nothing
   where
     setAll ks rest = do
@@ -243,15 +243,7 @@ setPart x is v = case is of
             App (Sym l') ws | l' == sList, V.length ws == length ks -> V.toList ws
             _ -> map (const v) ks
       foldlM (\acc (k, w) -> setAt acc k rest w) x (zip ks vs)
-    setAt y k rest w = case y of
-      App h as
-        | k == 0 -> (`mkApp` as) <$> setPart h rest w
-        | otherwise -> do
-            let pos = if k < 0 then V.length as + k else k - 1
-            a <- as V.!? pos
-            a' <- setPart a rest w
-            Just (mkApp h (as V.// [(pos, a')]))
-      _ -> Nothing
+    setAt y k rest w = atPart k (\a -> setPart a rest w) y
 
 -- | @UpSet@ and @UpSetDelayed@: an upvalue for the tag of every argument.
 upAssignment :: (Kernel :> es) => Timing -> Expr -> Eff es (Maybe Expr)

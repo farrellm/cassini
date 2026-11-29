@@ -23,6 +23,7 @@ import Cassini.Eval.Kernel (Kernel, evaluate)
 import Cassini.Number (toRational')
 import Cassini.Pattern (applySubst)
 import Cassini.Pattern.Match (matchOne)
+import Cassini.Structure (argIndex, atPart, part)
 import Data.IntSet qualified as IntSet
 import Data.Vector qualified as V
 import Effectful (Eff, (:>))
@@ -170,9 +171,7 @@ spanOf k = \case
   _ -> Nothing
   where
     index = \case
-      Int_ i
-        | i >= 1, i <= toInteger k -> Just (fromInteger i - 1)
-        | i < 0, negate i <= toInteger k -> Just (k + fromInteger i)
+      Int_ i -> argIndex k i
       _ -> Nothing
 
 -- | @Take[expr, spec, …]@ and @Drop[expr, spec, …]@: the parts the
@@ -266,31 +265,14 @@ positions = \case
 
 -- | The part at a position, if it exists.
 partAt :: [Integer] -> Expr -> Maybe Expr
-partAt = \case
-  [] -> Just
-  i : rest -> \x -> case partsOf x of
-    Just (h, as)
-      | i == 0 -> partAt rest h
-      | otherwise -> index as i >>= partAt rest
-    Nothing -> Nothing
+partAt path x = foldlM step x path
   where
-    index as i
-      | i > 0 = as V.!? (fromInteger i - 1)
-      | otherwise = as V.!? (V.length as + fromInteger i)
+    -- an atom has no parts, its head included
+    step y i = partsOf y *> (rightToMaybe . part y =<< toIntegralSized i)
 
 -- | Change the part at a position, if it exists.
 modifyAt :: (Expr -> Expr) -> [Integer] -> Expr -> Maybe Expr
-modifyAt f = \case
-  [] -> Just . f
-  i : rest -> \x -> case partsOf x of
-    Just (h, as)
-      | i == 0 -> (`mkApp` as) <$> modifyAt f rest h
-      | otherwise -> do
-          let k = if i > 0 then fromInteger i - 1 else V.length as + fromInteger i
-          a <- as V.!? k
-          a' <- modifyAt f rest a
-          Just (mkApp h (as V.// [(k, a')]))
-    Nothing -> Nothing
+modifyAt f = foldr atPart (Just . f)
 
 -- | @ReplacePart[expr, pos -> new]@, or a list of such rules: each part
 -- replaced. A position that does not exist is skipped, as WL skips it. A
@@ -311,28 +293,38 @@ replacePartRule e = case args e of
       _ -> Nothing
     replaceAll x rules = case traverse (\(p, v) -> (,v) <$> positions p) rules of
       Just explicit -> pure (Just (foldl' apply1 x explicit))
-      Nothing -> Just <$> walk rules [] x
+      Nothing -> Just <$> walk [(target x p, v) | (p, v) <- rules] [] x
     apply1 x (ps, v) = foldl' (\acc p -> fromMaybe acc (modifyAt (const v) p acc)) x ps
     walk rules path x = do
       hit <- if null path then pure Nothing else firstHit rules (reverse path)
       case hit of
         Just v -> pure v
         Nothing -> case partsOf x of
-          Just (h, as) -> mkApp h <$> V.imapM (\i a -> walk rules ((toInteger i + 1, V.length as) : path) a) as
+          Just (h, as) -> mkApp h <$> V.imapM (\i a -> walk rules (i : path) a) as
           Nothing -> pure x
     firstHit rules path = case rules of
       [] -> pure Nothing
-      (p, v) : rest ->
-        matchPosition p path >>= \case
+      (t, v) : rest ->
+        matchPosition t path >>= \case
           Just sigma -> pure (Just (applySubst sigma v))
           Nothing -> firstHit rest path
-    -- The path is each index with the length of the part it indexes, so
-    -- that an explicit negative position, counted from the end, is seen.
-    matchPosition p path = case (p, positions p) of
-      (_, Just ps) -> pure (if any (sameAs path) ps then Just mempty else Nothing)
-      (Call l _, _) | l == sList -> matchOne p (list (map (Int_ . fst) path))
-      _ -> matchOne (apply sIndices [p]) (apply sIndices (map (Int_ . fst) path))
-    sameAs path q = length q == length path && and (zipWith (\j (i, n) -> j == i || (j < 0 && toInteger n + j + 1 == i)) q path)
+    -- The walk's path is slots; an explicit position is resolved to slots
+    -- once, against the expression, so a negative one, counted from the
+    -- end, compares as the part it names. One that names no part drops out.
+    target x p = maybe (Right p) (Left . mapMaybe (slots x)) (positions p)
+    slots y = \case
+      [] -> Just []
+      i : rest -> do
+        (_, as) <- partsOf y
+        k <- argIndex (V.length as) i
+        a <- as V.!? k
+        (k :) <$> slots a rest
+    matchPosition t path = case t of
+      Left qs -> pure (if path `elem` qs then Just mempty else Nothing)
+      Right p@(Call l _) | l == sList -> matchOne p (list indices)
+      Right p -> matchOne (apply sIndices [p]) (apply sIndices indices)
+      where
+        indices = map (Int_ . toInteger . (+ 1)) path
     sIndices = symbol "Cassini`" "Indices"
 
 -- | @MapAt[f, expr, pos]@: @f@ applied to the part at each position given.

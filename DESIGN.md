@@ -188,7 +188,7 @@ expose the API (the `containers`/`vector` convention).
 | `Cassini.Core.Intern` | The hash-consing table, private behind the one exported `intern`. Two implementations behind a flag (§3.4). |
 | `Cassini.Core.Order` | `compareCanonical`, Cohen's order relation extended to all terms. The kernel's *only* ordering. |
 | `Cassini.Core.Traversal` | Base functor, `recursion-schemes` instances, `rewriteM`. |
-| `Cassini.Structure` | Structure-based operators: `exprKind`, `part`, `numberOfParts`, `construct`, `freeOf`, `substitute`; and `substituteFree`, the substitution that knows scoping constructs (§4.13). |
+| `Cassini.Structure` | Structure-based operators: `exprKind`, `part` and `atPart` over `argIndex`, `numberOfParts`, `construct`, `freeOf`, `substitute`; and `substituteFree`, the substitution that knows scoping constructs (§4.13). |
 | **L2** | |
 | `Cassini.Attributes` | The attribute set as a bitmask, and the predicates the evaluator asks it. |
 | `Cassini.Pattern` | The pattern language as a view over `Expr`, plus `Subst`. |
@@ -994,6 +994,8 @@ are the ones whose rewrite step evaluates (§4.3).
 -- | Cassini.Structure
 exprKind      :: Expr -> Kind                           -- O-K (§3.5)
 part          :: Expr -> Int -> Either PartError Expr   -- 0 is the head
+argIndex      :: Int -> Integer -> Maybe Int            -- WL index to 0-based slot
+atPart        :: Integer -> (Expr -> Maybe Expr) -> Expr -> Maybe Expr
 numberOfParts :: Expr -> Int
 construct     :: Expr -> Vector Expr -> Expr
 freeOf        :: Expr -> Expr -> Bool
@@ -1009,7 +1011,11 @@ These are the Haskell API and the backing for WL's structural builtins: `Head`, 
 general case goes through the matcher in L4 (`ReplaceAll` lives in `Cassini.Builtins.Pattern`).
 
 `part` returns `Either` because `Part` out of range must produce a message, not a crash (§4.7).
-Negative indices count from the end, as in WL. `substitute` compares complete subexpressions
+Negative indices count from the end, as in WL, and `argIndex` is the one place that rule is
+written: `part` reads through it, `atPart` rewrites one part through it, and `Extract`, `MapAt`,
+`ReplacePart`, `Take`, `Drop` and part assignment go through those two. Each had its own copy
+once, and `ReplacePart` beside a pattern rule had none, which is how its negative positions came
+to be missed (regression cases 0111–0112). `substitute` compares complete subexpressions
 structurally, which is where interning pays: equal interned nodes compare by id, and unequal ones
 almost always by hash. Subtrees with no occurrence are returned as they are, not rebuilt.
 

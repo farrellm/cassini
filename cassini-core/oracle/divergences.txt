@@ -263,3 +263,10 @@ control 41 Mathics3
 # GCD[-3] = LCM[-3] = 3 and GCD[-3/2] = 3/2 (through the Wolfram Cloud MCP).
 0110-gcd-and-lcm-are-never-negative 1 Mathics3
 0110-gcd-and-lcm-are-never-negative 2 Mathics3
+# Mathics3: MapAt at a nested position turns the outer head f into List, and
+# ReplacePart given a list of rules of which one is a pattern applies only
+# the explicit positions; WL 15.0.1 gives f[a, {g[b], c}], {{y, y}, {c, z}}
+# and {{a, b}, {y, y}} (through the Wolfram Cloud MCP).
+0112-negative-positions-count-from-the-end-everywhere 4 Mathics3
+0112-negative-positions-count-from-the-end-everywhere 5 Mathics3
+0112-negative-positions-count-from-the-end-everywhere 6 Mathics3

@@ -1,0 +1,11 @@
+Out[1]: c
+Out[2]: c
+Out[3]: List[a, b, g[c]]
+Out[4]: f[a, List[g[b], c]]
+Out[5]: List[List[y, y], List[c, z]]
+Out[6]: List[List[a, b], List[y, y]]
+Out[7]: List[b, c]
+Out[8]: List[a, d]
+Out[9]: List[List[1, 2], List[9, 4]]
+Out[10]: List[1, 2, 3]
+Message[10]: Set::partw
