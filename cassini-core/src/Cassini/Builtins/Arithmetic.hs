@@ -18,7 +18,7 @@
 module Cassini.Builtins.Arithmetic (definitions, fromSimplified) where
 
 import Cassini.Attributes (Attribute (..))
-import Cassini.Builtins.Define (Definition, args, define, down, message, own)
+import Cassini.Builtins.Define (Definition, args, complexInfinity, define, down, message, own)
 import Cassini.Core.Expr (Expr, apply, mkNumber, pattern Infinity, pattern Int_, pattern Num, pattern Sym)
 import Cassini.Core.Symbol (sDirectedInfinity, sIndeterminate, sPlus, sPower, sTimes)
 import Cassini.Eval.Kernel (Kernel)
@@ -93,6 +93,3 @@ fromSimplified e = \case
   where
     infinite = Just complexInfinity <$ message "Power" "infy" [e]
     indeterminate = Just (Sym sIndeterminate) <$ message "Power" "indet" [e]
-
-complexInfinity :: Expr
-complexInfinity = apply sDirectedInfinity []

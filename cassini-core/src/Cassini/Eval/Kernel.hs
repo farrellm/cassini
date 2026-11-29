@@ -295,11 +295,11 @@ handler (Sequence sq) st env = \case
     st.store (symbolEntry s %~ f)
   EmitMessage s t as -> ask @Env >>= \en -> message st en s t as
   EmitOutput xs -> st.store (#ksMessages %~ (|> EmittedOutput xs))
-  Quietly names m -> local (\en -> en {envFrames = FQuiet names : en.envFrames}) (localSeqUnlift env $ \unlift -> unlift m)
+  Quietly names m -> withFrame env (FQuiet names) m
   Checking names m -> do
     Checks i seen <- get @Checks
     put (Checks (i + 1) seen)
-    r <- tryError @Unwind (local (\en -> en {envFrames = FCheck i names : en.envFrames}) (localSeqUnlift env $ \unlift -> unlift m))
+    r <- tryError @Unwind (withFrame env (FCheck i names) m)
     Checks next seen' <- get @Checks
     put (Checks next (IntSet.delete i seen'))
     either (throwError_ . snd) (\v -> pure (v, IntSet.member i seen')) r
@@ -370,6 +370,11 @@ descend sq st env e en off left = do
     | otherwise -> run
   where
     run = local (const en {envDepth = en.envDepth + 1, envOff = off, envLeft = left}) (localSeqUnlift env $ \unlift -> unlift (sq e))
+
+-- | Run a local computation under one more 'Quiet' or 'Check' frame.
+-- Top-level, as 'descend' is, so the handler allocates no closure for it.
+withFrame :: LocalEnv localEs (HandlerEs base) -> Frame -> Eff localEs a -> Eff (HandlerEs base) a
+withFrame env f m = local (\en -> en {envFrames = f : en.envFrames}) (localSeqUnlift env $ \unlift -> unlift m)
 
 -- | How many evaluations enclosing a new one have left the standard chain,
 -- when the one asking for it has: one more, capped at 2, which is all

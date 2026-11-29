@@ -35,10 +35,10 @@ module Cassini.Simplify.Numeric
   )
 where
 
-import Cassini.Core.Expr (Expr, apply, mkNumber, pattern Call, pattern Int_, pattern Num)
+import Cassini.Core.Expr (Expr, apply, mkNumber, pattern App, pattern Call, pattern Int_, pattern Num, pattern Sym)
 import Cassini.Core.Order (compareCanonical)
 import Cassini.Core.Symbol (sDirectedInfinity, sPlus, sPower, sTimes)
-import Cassini.Number (Number (NRat), fromRational', toRational')
+import Cassini.Number (Number (NInt, NRat), fromRational', toRational')
 import Cassini.Number.Integer (isPerfectPower, multiplicity, primesBelow, trialBound)
 import Cassini.Simplify.Automatic (Undefined (..), powerBase, powerExponent, simplifyProduct, simplifySum)
 import Data.HashSet qualified as HashSet
@@ -209,10 +209,16 @@ infinite = \case
 -- does not count.
 infinityBearing :: Expr -> Bool
 infinityBearing = \case
-  Call d _ | d == sDirectedInfinity -> True
-  Call p ts | p == sPlus || p == sTimes -> any infinityBearing ts
-  Call pw [b, Num e] | pw == sPower, toRational' e > 0 -> infinityBearing b
+  -- on every sum and product: no list of the arguments, no Rational
+  App (Sym h) xs
+    | h == sDirectedInfinity -> True
+    | h == sPlus || h == sTimes -> V.any infinityBearing xs
+    | h == sPower, [b, Num e] <- V.toList xs, positive e -> infinityBearing b
   _ -> False
+  where
+    positive = \case
+      NInt i -> i > 0
+      NRat r -> r > 0
 
 indeterminate :: Maybe (Either Undefined Expr)
 indeterminate = Just (Left InfinityIndeterminate)
@@ -256,7 +262,7 @@ expandTerm c = \case
 -- counting as a sign, as in @u - u@ and @2u - u@; or with the same term
 -- part holding @ComplexInfinity@, which has no sign to compare.
 cancelling :: [Expr] -> Bool
-cancelling ts = or [opposite a b | (i, a) <- zip [0 :: Int ..] signed, (j, b) <- zip [0 ..] signed, i < j]
+cancelling ts = or [opposite a b | (a, b) <- pairs signed]
   where
     signed = [(sg, part) | t <- ts, infinityBearing t, let (sg, part) = signedTerm t]
     opposite (s1, p1) (s2, p2) = p1 == p2 && (s1 * s2 < 0 || any ((== Just Complex) . infiniteOf) p1)
@@ -291,7 +297,7 @@ isNumber = \case
 infinityProduct :: V.Vector Expr -> Maybe (Either Undefined Expr)
 infinityProduct vs
   | not (V.any infinityBearing vs) = Nothing
-  | or [opposed a b | (i, a) <- based, (j, b) <- based, i < j, fst a == fst b] = indeterminate
+  | or [opposed a b | (a, b) <- pairs based, fst a == fst b] = indeterminate
   | not (null infs) =
       if 0 `elem` nums
         then indeterminate
@@ -305,11 +311,11 @@ infinityProduct vs
     fs = V.toList vs
     nums = [toRational' n | Num n <- fs]
     infs = mapMaybe infiniteOf fs
-    based = zip [0 :: Int ..] [(b, e) | f <- fs, Just b <- [powerBase f], infinityBearing b, Just e <- [powerExponent f]]
+    based = basedFactors fs
     opposed (_, e1) (_, e2) = case (e1, e2) of
       (Num a, Num b) -> signum (toRational' a) * signum (toRational' b) < 0
       _ -> False
-    unmergeable = hashNub [b | (_, (b, e)) <- based, (_, (b', e')) <- based, b == b', not (isNumber e && isNumber e'), (b, e) /= (b', e')]
+    unmergeable = hashNub [b | ((b, e), (b', e')) <- pairs based, b == b', not (isNumber e && isNumber e'), e /= e']
     -- The factors under an unmergeable base are kept apart from Cohen's
     -- merge, and appended in ◁ order: the one non-ASAE product
     -- 'isUnmergedInfinite' admits.
@@ -332,9 +338,16 @@ isUnmergedInfinite :: Expr -> Bool
 isUnmergedInfinite = \case
   Call t fs
     | t == sTimes ->
-        let based = [(b, e) | f <- fs, Just b <- [powerBase f], infinityBearing b, Just e <- [powerExponent f]]
-         in or [b == b' && not (isNumber e && isNumber e') | (i, (b, e)) <- zip [0 :: Int ..] based, (j, (b', e')) <- zip [0 ..] based, i < j]
+        or [b == b' && not (isNumber e && isNumber e') | ((b, e), (b', e')) <- pairs (basedFactors fs)]
   _ -> False
+
+-- | The factors over an infinity-bearing base, as base and exponent.
+basedFactors :: [Expr] -> [(Expr, Expr)]
+basedFactors fs = [(b, e) | f <- fs, Just b <- [powerBase f], infinityBearing b, Just e <- [powerExponent f]]
+
+-- | Every unordered pair, each once.
+pairs :: [a] -> [(a, a)]
+pairs xs = [(a, b) | a : bs <- tails xs, b <- bs]
 
 -- | The pass on a power: the table's power and exponent rows, and an
 -- infinity-bearing base to the exponent 0. 'Nothing' when Cohen's operator

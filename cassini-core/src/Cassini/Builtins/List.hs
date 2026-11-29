@@ -15,14 +15,15 @@
 module Cassini.Builtins.List (definitions) where
 
 import Cassini.Attributes (Attribute (..))
-import Cassini.Builtins.Define (Definition, args, curried, define, down, inLevel, isList, levelSpec, message, sTrueE, sub)
-import Cassini.Core.Expr (Expr, apply, mkApp, mkNumber, pattern App, pattern Call, pattern Int_, pattern Num, pattern Sym)
+import Cassini.Builtins.Define (Definition, args, curried, define, down, inLevel, isList, levelSpec, message, number, rational, sTrueE, stepCount, steppedFrom, sub)
+import Cassini.Core.Expr (Expr, apply, mkApp, pattern App, pattern Call, pattern Infinity, pattern Int_, pattern Num, pattern Sym)
 import Cassini.Core.Order (compareCanonical)
 import Cassini.Core.Symbol (sList, sRule, sRuleDelayed, symbol, systemSymbol)
 import Cassini.Eval.Kernel (Kernel, evaluate)
-import Cassini.Number (fromRational', toRational')
+import Cassini.Number (toRational')
 import Cassini.Pattern (applySubst)
 import Cassini.Pattern.Match (matchOne)
+import Data.IntSet qualified as IntSet
 import Data.Vector qualified as V
 import Effectful (Eff, (:>))
 
@@ -135,22 +136,18 @@ rangeRule e = case traverse rational (args e) of
     _ -> pure Nothing
   where
     symbolic a b d =
-      evaluate (apply (systemSymbol "Times") [apply (systemSymbol "Plus") [b, apply (systemSymbol "Times") [Int_ (-1), a]], apply (systemSymbol "Power") [d, Int_ (-1)]]) >>= \case
+      stepCount a b d >>= \case
         Num r
-          | toRational' r >= 0 ->
-              Just . list <$> traverse (\k -> evaluate (apply (systemSymbol "Plus") [a, apply (systemSymbol "Times") [Int_ k, d]])) [0 .. floor (toRational' r)]
+          | toRational' r >= 0 -> Just . list <$> steppedFrom a d [0 .. floor (toRational' r)]
         _ -> pure Nothing
-    steps a b d =
-      let k = floor ((b - a) / d) :: Integer
-       in list [number (a + fromInteger i * d) | i <- [0 .. k]]
-
-rational :: Expr -> Maybe Rational
-rational = \case
-  Num n -> Just (toRational' n)
-  _ -> Nothing
-
-number :: Rational -> Expr
-number = mkNumber . fromRational'
+    steps a b d
+      -- integers, the common case, without a Rational per element
+      | denominator a == 1,
+        denominator d == 1 =
+          list [Int_ (numerator a + i * numerator d) | i <- [0 .. k]]
+      | otherwise = list [number (a + fromInteger i * d) | i <- [0 .. k]]
+      where
+        k = floor ((b - a) / d) :: Integer
 
 -- | A sequence specification of @Take@ and @Drop@: @n@ (the first @n@, or the
 -- last @-n@), @{m}@, @{m, n}@, @{m, n, s}@, @All@ or @None@, as 0-based
@@ -193,7 +190,8 @@ sequenceSpec name keep e = case args e of
       spec : rest -> do
         (h, as) <- partsOf x
         is <- spanOf (V.length as) spec
-        let chosen = if keep then is else [i | i <- [0 .. V.length as - 1], i `notElem` is]
+        let dropped = IntSet.fromList is
+            chosen = if keep then is else [i | i <- [0 .. V.length as - 1], not (IntSet.member i dropped)]
         ys <- traverse ((as V.!?) >=> (`go` rest)) chosen
         Just (mkApp h (V.fromList ys))
 
@@ -208,7 +206,7 @@ flattenRule e = pure $ case args e of
   where
     depth = \case
       Int_ n | n >= 0 -> Just (Just n)
-      Call d [Int_ 1] | d == systemSymbol "DirectedInfinity" -> Just Nothing
+      Infinity -> Just Nothing
       _ -> Nothing
     flat h d x = case partsOf x of
       Just (hx, as) -> mkApp hx (V.concatMap (splice h d) as)
@@ -388,7 +386,9 @@ mapThreadRule e = case args e of
     | l == sList,
       all isList ls -> case ordNub (map (length . args) ls) of
         [] -> pure (Just (list []))
-        [k] -> pure (Just (list [mkApp f (V.fromList [a | x <- ls, Just a <- [V.fromList (args x) V.!? i]]) | i <- [0 .. k - 1]]))
+        [k] ->
+          let vs = map (V.fromList . args) ls
+           in pure (Just (list [mkApp f (V.fromList (mapMaybe (V.!? i) vs)) | i <- [0 .. k - 1]]))
         _ -> Nothing <$ message "MapThread" "mptc" [e]
   _ -> pure Nothing
 
@@ -402,19 +402,17 @@ positionRule e = case args e of
   [x, p, spec, Int_ n] | Just ls <- levelSpec spec, n >= 0 -> Just . list . take (fromInteger n) . args <$> found p (inLevel ls) x
   _ -> pure Nothing
   where
-    found p keep x = list . map (list . map Int_) <$> go p keep (0 :: Integer) [] x
+    found p keep x = list . map (list . map Int_) . fst <$> go p keep (0 :: Integer) [] x
+    -- the positions found, and the part's depth, which its parent's needs
     go p keep lvl path x = do
       (inner, d) <- case partsOf x of
         Just (h, as) -> do
-          hs <- go p keep (lvl + 1) (0 : path) h
+          (hs, _) <- go p keep (lvl + 1) (0 : path) h
           rs <- forM (zip [1 ..] (V.toList as)) $ \(i, a) -> go p keep (lvl + 1) (i : path) a
-          pure (hs <> concat rs, 1 + foldl' max 0 (map depthOf (V.toList as)))
-        Nothing -> pure ([], 1)
+          pure (hs <> concatMap fst rs, 1 + foldl' max 0 (map snd rs))
+        Nothing -> pure ([], 1 :: Integer)
       here <- if keep lvl d then isJust <$> matchOne p x else pure False
-      pure (inner <> [reverse path | here])
-    depthOf a = case partsOf a of
-      Just (_, as) -> 1 + foldl' max 0 (map depthOf (V.toList as))
-      Nothing -> 1 :: Integer
+      pure (inner <> [reverse path | here], d)
 
 -- | @MapIndexed[f, expr]@: @f[part, {i}]@ for each part at level 1.
 mapIndexedRule :: Expr -> Eff es (Maybe Expr)
@@ -445,10 +443,13 @@ riffleRule e = pure $ case args e of
 -- kept; @Select[list, crit, n]@, at most the first @n@.
 selectRule :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
 selectRule e = case args e of
-  [x, crit] | Just (h, as) <- partsOf x -> Just . mkApp h . V.fromList <$> go crit maxBound (V.toList as)
-  [x, crit, Int_ n] | Just (h, as) <- partsOf x -> Just . mkApp h . V.fromList <$> go crit (fromInteger n) (V.toList as)
+  [x, crit] -> sel x crit maxBound
+  [x, crit, Int_ n] -> sel x crit (fromInteger n)
   _ -> pure Nothing
   where
+    sel x crit n = case partsOf x of
+      Just (h, as) -> Just . mkApp h . V.fromList <$> go crit n (V.toList as)
+      Nothing -> pure Nothing
     go :: (Kernel :> es) => Expr -> Int -> [Expr] -> Eff es [Expr]
     go crit n = \case
       a : rest | n > 0 -> do

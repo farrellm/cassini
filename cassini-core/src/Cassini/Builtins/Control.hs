@@ -28,11 +28,11 @@ module Cassini.Builtins.Control (definitions) where
 
 import Cassini.Attributes (Attribute (..))
 import Cassini.Attributes qualified as Attributes
-import Cassini.Builtins.Define (Definition, args, curried, define, down, inLevel, levelParts, levelSpec, message, own, sNullE, sTrueE, settled, sub)
-import Cassini.Core.Expr (Expr, apply, mkApp, mkNumber, pattern App, pattern Call, pattern Int_, pattern Num, pattern Sym)
-import Cassini.Core.Symbol (Symbol, sFunction, sList, sPlus, sSet, sSetDelayed, sSlot, sSlotSequence, sTimes, symContext, symName, symbol, systemSymbol)
+import Cassini.Builtins.Define (Definition, args, curried, define, down, inLevel, isList, levelParts, levelSpec, message, number, own, rational, sFalseE, sNullE, sTrueE, settled, stepCount, steppedFrom, sub)
+import Cassini.Core.Expr (Expr, apply, mkApp, pattern App, pattern Call, pattern Infinity, pattern Int_, pattern Num, pattern Sym)
+import Cassini.Core.Symbol (Symbol, sFunction, sList, sPlus, sSet, sSetDelayed, sSlot, sSlotSequence, sTimes, sWith, symContext, symName, symbol, systemSymbol)
 import Cassini.Eval.Kernel (Abort (..), EvalConfig (..), Kernel, Unwind (..), catchUnwind, emitMessage, emitOutput, evaluate, kernelConfig, lookupSymbol, modifySymbol, unwind)
-import Cassini.Number (fromRational', toRational')
+import Cassini.Number (toRational')
 import Cassini.Pattern.Match (matchOne)
 import Cassini.Rules (Origin (..), RuleBody (..), SymbolInfo (..), ValueKind (..), emptyInfo, insertRule, mkRule, modifyRules)
 import Cassini.Structure (Binding (..), Parameters (..), Scoping (Shielding), Slots (..), functionForm, substituteFree)
@@ -149,15 +149,9 @@ ifRule e = pure $ case args e of
   _ -> Nothing
   where
     decide c t f u
-      | isSym "True" c = Just t
-      | isSym "False" c = Just f
+      | c == sTrueE = Just t
+      | c == sFalseE = Just f
       | otherwise = u
-
--- | Whether the expression is the @System`@ symbol named.
-isSym :: Text -> Expr -> Bool
-isSym n = \case
-  Sym s -> s == systemSymbol n
-  _ -> False
 
 -- | @Which[test₁, v₁, …]@: the value of the first test that is @True@,
 -- unevaluated; @Null@ if every test is @False@. A test that is neither
@@ -172,8 +166,8 @@ whichRule e
       c : v : rest ->
         evaluate c >>= \c' ->
           if
-            | isSym "True" c' -> pure (Just v)
-            | isSym "False" c' -> go rest
+            | c' == sTrueE -> pure (Just v)
+            | c' == sFalseE -> go rest
             | otherwise -> pure (Just (apply (systemSymbol "Which") (c' : v : rest)))
       _ -> pure (Just sNullE)
 
@@ -272,7 +266,7 @@ withRule e = case args e of
     case sequence vs of
       Just bound -> pure (Just (substituteFree Shielding (Map.fromList bound) Nothing body))
       Nothing -> pure Nothing
-  spec : rest@(_ : _ : _) -> pure (Just (apply (systemSymbol "With") [spec, apply (systemSymbol "With") rest]))
+  spec : rest@(_ : _ : _) -> pure (Just (apply sWith [spec, apply sWith rest]))
   _ -> pure Nothing
 
 -- | @Block[{x, …}, body]@: the initial values are evaluated first; then
@@ -474,28 +468,22 @@ iterator spec = case spec of
   where
     bounds i = localized [(i, Nothing)] . traverse evaluate
     range i lo hi d = do
-      steps <- evaluate (apply sTimes [apply sPlus [hi, apply sTimes [Int_ (-1), lo]], apply (systemSymbol "Power") [d, Int_ (-1)]])
-      case steps of
+      stepCount lo hi d >>= \case
         Num r
-          | Num _ <- lo,
-            Num _ <- d,
+          | Just l <- rational lo,
+            Just s <- rational d,
             toRational' r >= 0 ->
-              let lo' = numberOf lo
-                  d' = numberOf d
-               in pure (Just (Iterator (Just i) [mkNumber (fromRational' (lo' + fromInteger k * d')) | k <- [0 .. floor (toRational' r)]] False))
+              pure (Just (Iterator (Just i) (arith l s [0 .. floor (toRational' r)]) False))
           | toRational' r >= 0 -> do
-              vs <- traverse (\k -> evaluate (apply sPlus [lo, apply sTimes [Int_ k, d]])) [0 .. floor (toRational' r)]
+              vs <- steppedFrom lo d [0 .. floor (toRational' r)]
               pure (Just (Iterator (Just i) vs False))
           | otherwise -> pure (Just (Iterator (Just i) [] False))
-        Call di [Int_ 1]
-          | di == systemSymbol "DirectedInfinity",
-            Num _ <- lo,
-            Num _ <- d ->
-              pure (Just (Iterator (Just i) [mkNumber (fromRational' (numberOf lo + fromInteger k * numberOf d)) | k <- [0 ..]] True))
+        Infinity
+          | Just l <- rational lo,
+            Just s <- rational d ->
+              pure (Just (Iterator (Just i) (arith l s [0 ..]) True))
         _ -> pure Nothing
-    numberOf = \case
-      Num n -> toRational' n
-      _ -> 0
+    arith l s ks = [number (l + fromInteger k * s) | k <- ks]
 
 -- | Run over an iterator's values, with its variable localized as @Block@
 -- localizes it, given the way to set it to each value in turn.
@@ -532,14 +520,10 @@ tableRule e = case args e of
       Nothing
         -- an iterator that is not a list: Table[x^2, p] does not evaluate p
         -- into one (wolfram/Table/PossibleIssues/2)
-        | i : _ <- [i | (i, sp) <- zip [2 :: Integer ..] specs, not (isListE sp)] -> Nothing <$ message "Table" "nliter" [specs `at` (i - 2), Int_ i, e]
+        | (i, sp) : _ <- filter (not . isList . snd) (zip [2 ..] specs) -> Nothing <$ message "Table" "nliter" [sp, Int_ i, e]
         | otherwise -> Nothing <$ message "Table" "iterb" [e]
   _ -> pure Nothing
   where
-    at xs k = fromMaybe e (viaNonEmpty head (drop (fromInteger k) xs))
-    isListE = \case
-      Call l _ -> l == sList
-      _ -> False
     toList' = \case
       Leaf x -> x
       Node ts -> apply sList (map toList' ts)
@@ -597,14 +581,15 @@ count = \case
 -- stage, @x@ first.
 nest :: (Kernel :> es) => Bool -> Expr -> Eff es (Maybe Expr)
 nest listed e = case args e of
-  [f, x, n] | Just k <- count n -> do
-    xs <- go f k x
-    pure (Just (if listed then apply sList xs else fromMaybe x (viaNonEmpty last xs)))
+  [f, x, n]
+    | Just k <- count n ->
+        let step = evaluate . mkApp f . V.singleton
+            go j y
+              | j <= 0 = pure [y]
+              | otherwise = step y >>= fmap (y :) . go (j - 1)
+         in -- only NestList keeps the stages
+            Just <$> if listed then apply sList <$> go k x else foldlM (\y _ -> step y) x [1 .. k]
   _ -> pure Nothing
-  where
-    go f k x
-      | k <= 0 = pure [x]
-      | otherwise = evaluate (mkApp f (V.singleton x)) >>= fmap (x :) . go f (k - 1)
 
 -- | @Fold[f, x, {a, b, …}]@ is @f[f[x, a], b]…@, and @Fold[f, {a, b, …}]@
 -- starts from @a@; @FoldList@ gives every stage.
@@ -616,9 +601,11 @@ folding listed e = case args e of
     [] -> pure (if listed then Just (mkApp h V.empty) else Nothing)
   _ -> pure Nothing
   where
-    go f x h ys = do
-      stages <- scanM (\acc y -> evaluate (mkApp f (V.fromList [acc, y]))) x ys
-      pure (if listed then mkApp h (V.fromList stages) else fromMaybe x (viaNonEmpty last stages))
+    go f x h ys
+      | listed = mkApp h . V.fromList <$> scanM step x ys
+      | otherwise = foldlM step x ys
+      where
+        step acc y = evaluate (mkApp f (V.fromList [acc, y]))
     scanM g z = \case
       [] -> pure [z]
       y : rest -> g z y >>= \z' -> (z :) <$> scanM g z' rest

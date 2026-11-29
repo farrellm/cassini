@@ -14,12 +14,13 @@
 module Cassini.Builtins.Integer (definitions) where
 
 import Cassini.Attributes (Attribute (..))
-import Cassini.Builtins.Define (Definition, args, define, down, isList, message, sFalseE, sTrueE)
-import Cassini.Core.Expr (Expr, apply, mkNumber, pattern Call, pattern Int_, pattern Num, pattern Sym)
-import Cassini.Core.Symbol (sDirectedInfinity, sE, sIndeterminate, sList, sPi, sPlus, sPower, sTimes, systemSymbol)
+import Cassini.Builtins.Define (Definition, Extended (..), args, complexInfinity, define, down, extended, extendedOf, infinity, isList, message, number, rational, truth)
+import Cassini.Core.Expr (Expr, apply, pattern Call, pattern Int_, pattern Num, pattern Sym)
+import Cassini.Core.Symbol (sE, sIndeterminate, sList, sPi, sPlus, sPower, sTimes, systemSymbol)
 import Cassini.Eval.Kernel (Kernel)
-import Cassini.Number (fromRational', toRational')
+import Cassini.Number (toRational')
 import Cassini.Number.Integer (factorInteger, isProbablePrime)
+import Cassini.Simplify.Rational (choose)
 import Data.List (partition)
 import Data.Ratio ((%))
 import Effectful (Eff, (:>))
@@ -50,16 +51,6 @@ definitions =
     flatOrderless = [Flat, Listable, OneIdentity, Orderless, Protected]
     extreme = [Flat, NumericFunction, OneIdentity, Orderless, Protected]
 
--- | A rational argument, if the expression is one.
-rational :: Expr -> Maybe Rational
-rational = \case
-  Num n -> Just (toRational' n)
-  _ -> Nothing
-
--- | A rational as an expression.
-number :: Rational -> Expr
-number = mkNumber . fromRational'
-
 -- | The sign of an expression known to be a nonzero real number of fixed
 -- sign without assumptions: a rational, @Pi@, @E@, a positive base to a
 -- real rational power, and products of these. 'Nothing' for anything else.
@@ -85,7 +76,7 @@ coefficient = \case
 absRule :: Expr -> Eff es (Maybe Expr)
 absRule e = pure $ case args e of
   [x]
-    | Just _ <- extendedOf x, Nothing <- rational x -> Just (infinity 1)
+    | Just inf <- extendedOf x, inf == PosInf || inf == NegInf -> Just (infinity 1)
     | Just sg <- realSign x -> Just (apply sTimes [Int_ sg, x])
     | Call a [_] <- x, a == systemSymbol "Abs" -> Just x
     | (c, rest@(_ : _)) <- coefficient x, c /= 1 -> Just (apply sTimes [number (abs c), apply (systemSymbol "Abs") [times rest]])
@@ -96,7 +87,6 @@ absRule e = pure $ case args e of
 signRule :: Expr -> Eff es (Maybe Expr)
 signRule e = pure $ case args e of
   [x]
-    | Just (Finite _) <- extendedOf x, Just sg <- realSign x -> Just (Int_ sg)
     | Just PosInf <- extendedOf x -> Just (Int_ 1)
     | Just NegInf <- extendedOf x -> Just (Int_ (-1))
     | Just sg <- realSign x -> Just (Int_ sg)
@@ -104,8 +94,10 @@ signRule e = pure $ case args e of
     | (c, rest@(_ : _)) <- coefficient x, c /= 1 -> Just (apply sTimes [Int_ (signum (numerator c)), apply (systemSymbol "Sign") [times rest]])
   _ -> Nothing
 
+-- | A product of factors: @1@ for none, the factor itself for one.
 times :: [Expr] -> Expr
 times = \case
+  [] -> Int_ 1
   [x] -> x
   xs -> apply sTimes xs
 
@@ -124,7 +116,7 @@ rounding f e = pure $ case map rational (args e) of
 quotientRule :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
 quotientRule e = case map rational (args e) of
   [Just 0, Just 0] -> Just (Sym sIndeterminate) <$ message "Quotient" "indet" [e]
-  [Just _, Just 0] -> Just (apply sDirectedInfinity []) <$ message "Quotient" "infy" [e]
+  [Just _, Just 0] -> Just complexInfinity <$ message "Quotient" "infy" [e]
   [Just m, Just n] -> pure (Just (Int_ (floor (m / n))))
   -- WL 15.0.1: Quotient[1, 0, 1] is Indeterminate, with Quotient::indet
   [Just _, Just 0, Just _] -> Just (Sym sIndeterminate) <$ message "Quotient" "indet" [e]
@@ -150,11 +142,14 @@ modRule e = case map rational (args e) of
 -- @GCD[]@ is 0 and @LCM[]@ 1.
 foldRationals :: (Rational -> Rational -> Rational) -> Rational -> Expr -> Eff es (Maybe Expr)
 foldRationals f z e = pure $ case (nums, others) of
-  ([], []) -> Just (number z)
-  (n : ns, []) -> Just (number (abs (foldl' f n ns)))
-  (n : ns@(_ : _), _) -> Just (apply h (number (abs (foldl' f n ns)) : others))
+  (_, []) -> Just folded
+  (_ : _ : _, _) -> Just (apply h (folded : others))
   _ -> Nothing
   where
+    -- abs, not the identity: LCM's 1 would round LCM[1/2] up to 1
+    folded = number $ case nums of
+      [] -> z
+      n : ns -> abs (foldl' f n ns)
     (nums, others) = partitionWith (\x -> maybe (Right x) Left (rational x)) (args e)
     h = case e of
       Call s _ -> s
@@ -181,7 +176,6 @@ binomialRule e = pure $ case args e of
       | n >= 0 && k > n = 0
       | n >= 0 = choose n (min k (n - k))
       | otherwise = (-1) ^ k * choose (k - n - 1) k
-    choose n k = product [n - k + 1 .. n] `div` product [1 .. k]
 
 -- | @n!@ for a non-negative integer (Cohen's @Simplify_factorial@); a
 -- negative integer's is @ComplexInfinity@, the pole of Γ.
@@ -189,7 +183,7 @@ factorialRule :: Expr -> Eff es (Maybe Expr)
 factorialRule e = pure $ case args e of
   [Int_ n]
     | n >= 0 -> Just (Int_ (product [1 .. n]))
-    | otherwise -> Just (apply sDirectedInfinity [])
+    | otherwise -> Just complexInfinity
   _ -> Nothing
 
 -- | @Max@ and @Min@: lists are flattened, and the numbers among the
@@ -216,26 +210,6 @@ extremum isMax e
       [x] -> x
       ys -> apply (if isMax then systemSymbol "Max" else systemSymbol "Min") ys
 
--- | A number on the extended real line: a rational, or @±Infinity@.
-data Extended = NegInf | Finite !Rational | PosInf
-  deriving stock (Eq, Ord)
-
-extendedOf :: Expr -> Maybe Extended
-extendedOf = \case
-  Num n -> Just (Finite (toRational' n))
-  Call d [Int_ 1] | d == sDirectedInfinity -> Just PosInf
-  Call d [Int_ (-1)] | d == sDirectedInfinity -> Just NegInf
-  _ -> Nothing
-
-extended :: Extended -> Expr
-extended = \case
-  NegInf -> infinity (-1)
-  Finite r -> number r
-  PosInf -> infinity 1
-
-infinity :: Integer -> Expr
-infinity d = apply sDirectedInfinity [Int_ d]
-
 -- | @Numerator@ and @Denominator@, as WL reads a product: a factor is in
 -- the denominator when it is a power whose exponent is a negative number or
 -- a product with a negative coefficient, and a rational's denominator is;
@@ -249,11 +223,7 @@ fraction pick e = pure $ case args e of
     factors = \case
       Call t fs | t == sTimes -> fs
       x -> [x]
-    both fs = let sides = map side fs in (times' (mapMaybe fst sides), times' (mapMaybe snd sides))
-    times' = \case
-      [] -> Int_ 1
-      [y] -> y
-      ys -> apply sTimes ys
+    both fs = let sides = map side fs in (times (mapMaybe fst sides), times (mapMaybe snd sides))
     -- the factor's part above the line, and its part below
     side f = case f of
       Num n -> let r = toRational' n in (Just (Int_ (numerator r)), Just (Int_ (denominator r)))
@@ -276,8 +246,8 @@ fraction pick e = pure $ case args e of
 -- 'False' for anything else, a symbol included, as WL gives @PrimeQ[x]@.
 primeQ :: Expr -> Eff es (Maybe Expr)
 primeQ e = pure $ case args e of
-  [Int_ n] -> Just (if isProbablePrime (abs n) then sTrueE else sFalseE)
-  [_] -> Just sFalseE
+  [Int_ n] -> Just (truth (isProbablePrime (abs n)))
+  [_] -> Just (truth False)
   _ -> Nothing
 
 -- | @FactorInteger[n]@: @{{p, k}, …}@ with the primes in increasing order,
