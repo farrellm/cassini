@@ -165,7 +165,9 @@ spanOf k = \case
       s /= 0 -> do
         i <- index m
         j <- index n
-        Just [i, i + fromInteger s .. j]
+        -- a step beyond a machine integer is not one, never wrapped to 0
+        s' <- toIntegralSized s
+        Just [i, i + s' .. j]
   Sym a | a == systemSymbol "All" -> Just [0 .. k - 1]
   Sym a | a == systemSymbol "None" -> Just []
   _ -> Nothing
@@ -224,10 +226,12 @@ partitionRule e = pure $ case args e of
   where
     go x n d
       | n <= 0 || d <= 0 = Nothing
-      | Just (h, as) <- partsOf x =
+      -- sizes beyond a machine integer are not wrapped: 2^64 would be 0
+      | Just (h, as) <- partsOf x,
+        Just n' <- toIntegralSized n,
+        Just d' <- toIntegralSized d =
           let k = V.length as
-              n' = fromInteger n
-              starts = takeWhile (\i -> i + n' <= k) [0, fromInteger d ..]
+              starts = takeWhile (\i -> i <= k - n') [0, d' ..]
            in Just (mkApp h (V.fromList [mkApp h (V.slice i n' as) | i <- starts]))
       | otherwise = Nothing
 
@@ -436,7 +440,8 @@ riffleRule e = pure $ case args e of
 selectRule :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
 selectRule e = case args e of
   [x, crit] -> sel x crit maxBound
-  [x, crit, Int_ n] -> sel x crit (fromInteger n)
+  -- a bound beyond a machine integer is no bound, never wrapped
+  [x, crit, Int_ n] -> sel x crit (fromMaybe (if n > 0 then maxBound else 0) (toIntegralSized n))
   _ -> pure Nothing
   where
     sel x crit n = case partsOf x of

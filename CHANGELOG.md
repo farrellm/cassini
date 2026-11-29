@@ -22,14 +22,23 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   `Sign`, `Floor`, `Ceiling`, `Round`, `Quotient`, `Mod`, `GCD`, `LCM`, `Binomial`, `Factorial`,
   `Numerator`, `Denominator`, `Max`, `Min`, `PrimeQ` and `FactorInteger`. `GCD` and `LCM` of one
   negative number are positive: `GCD[-3]` is 3, where it had been -3.
+  `Binomial[n, k]` of a negative `n` is nonzero for `k <= n` too (`Binomial[-3, -5]` is 6, where
+  it had been 0), and a symbolic `n` expands only for `k` up to 5, as WL's does, where every `k`
+  had been expanded, `Binomial[n, 10^7]` into ten million factors. An ordering of one argument,
+  `Less[x]`, is `True`.
 
 * Lists (D44): `Flatten`, `Partition`, `Array`, `ReplacePart`, `Range`, `MapAt`, `Extract`, `Take`,
   `Drop`, `Thread`, `MapThread`, `Position`, `MapIndexed`, `Riffle`, `Select`, `Sort`, `First`,
   `Last`, `Rest`, `Most`, `Join`, `Append`, `Prepend` and `Reverse`. `ReplacePart` honours a
   negative position beside a pattern rule, where it had been ignored.
+  A size or step past a machine integer leaves the call, where it had wrapped: `Partition` by
+  `2^63` had crashed the evaluator and by `2^64` hung, as had `Take` with a step of `2^64`;
+  `Select` with a bound of `2^64` takes every match, and `Nest` and `FixedPoint` with a count of
+  `2^64` stay, where they had returned their argument.
 
 * Messages (§4.7, D42): `Message`, `MessageName` and message text (`f::tag = "…"`), `Quiet`,
-  `Check`, `Off`, `On` and `General::stop`; `Clear` and `ClearAll` (D41). The count for
+  `Check`, `Off`, `On` and `General::stop`; `Clear` and `ClearAll` (D41), whose message for a
+  non-symbol is `ClearAll::ssym`, where it had been `Clear::ssym`. The count for
   `General::stop` resets as each input starts, so an aborted input or a `:trace` no longer leaves
   the next input fewer repeats.
 

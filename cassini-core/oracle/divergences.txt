@@ -270,3 +270,14 @@ control 41 Mathics3
 0112-negative-positions-count-from-the-end-everywhere 4 Mathics3
 0112-negative-positions-count-from-the-end-everywhere 5 Mathics3
 0112-negative-positions-count-from-the-end-everywhere 6 Mathics3
+# Mathics3: Partition by a size past a machine integer gives {}, and Take with
+# such a step gives {1}; WL 15.0.1 leaves both, with Partition::ilsmp and
+# Take::seqs (through the Wolfram Cloud MCP).
+0114-sizes-beyond-a-machine-integer-are-not-wrapped 1 Mathics3
+0114-sizes-beyond-a-machine-integer-are-not-wrapped 2 Mathics3
+0114-sizes-beyond-a-machine-integer-are-not-wrapped 3 Mathics3
+# Mathics3: Nest and FixedPoint with a count of 2^64 iterate, past the
+# 30-second timeout, and the case gives no output; WL 15.0.1 leaves both,
+# with ::intnm (through the Wolfram Cloud MCP).
+0116-an-iteration-count-beyond-a-machine-integer-is-not-wrapped 1 Mathics3
+0116-an-iteration-count-beyond-a-machine-integer-is-not-wrapped 2 Mathics3

@@ -1,0 +1,4 @@
+Out[1]: List[6, 1, -2, 0, 6]
+Out[2]: Times[Rational[1, 120], n, Plus[-4, n], Plus[-3, n], Plus[-2, n], Plus[-1, n]]
+Out[3]: Binomial[n, 6]
+Out[4]: Binomial[n, 10000000]

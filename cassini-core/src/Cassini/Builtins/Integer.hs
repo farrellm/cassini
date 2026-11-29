@@ -161,21 +161,24 @@ lcmQ a b
   | a == 0 || b == 0 = 0
   | otherwise = lcm (numerator a) (numerator b) % gcd (denominator a) (denominator b)
 
--- | @Binomial[n, k]@ for integers: 0 for @k < 0@, and for @n ≥ 0@ with
--- @k > n@; a negative @n@ by @Binomial[n, k] = (-1)^k Binomial[k - n - 1, k]@.
+-- | @Binomial[n, k]@ for integers: for @n ≥ 0@, 0 unless @0 ≤ k ≤ n@; for a
+-- negative @n@, @(-1)^k Binomial[k - n - 1, k]@ when @k ≥ 0@,
+-- @(-1)^(n-k) Binomial[-k - 1, n - k]@ when @k ≤ n@, and 0 between, as WL
+-- 15.0.1 gives @Binomial[-3, -5]@ = 6 and @Binomial[-3, -1]@ = 0.
 binomialRule :: Expr -> Eff es (Maybe Expr)
 binomialRule e = pure $ case args e of
   [Int_ n, Int_ k] -> Just (Int_ (binomial n k))
-  -- a symbolic n and a non-negative integer k: n(n-1)…(n-k+1)/k!, as WL
-  -- expands it (wolfram/PascalBinomial/BasicExamples/2)
-  [n, Int_ k] | Nothing <- rational n, k >= 0 -> Just (apply sTimes (number (1 / fromInteger (product [1 .. k])) : [apply sPlus [n, Int_ (negate i)] | i <- [0 .. k - 1]]))
+  -- a symbolic n and an integer 0 ≤ k ≤ 5: n(n-1)…(n-k+1)/k!, as WL
+  -- expands it (wolfram/PascalBinomial/BasicExamples/2); WL 15.0.1 leaves
+  -- Binomial[n, 6] and beyond
+  [n, Int_ k] | Nothing <- rational n, k >= 0, k <= 5 -> Just (apply sTimes (number (1 / fromInteger (product [1 .. k])) : [apply sPlus [n, Int_ (negate i)] | i <- [0 .. k - 1]]))
   _ -> Nothing
   where
     binomial n k
-      | k < 0 = 0
-      | n >= 0 && k > n = 0
-      | n >= 0 = choose n (min k (n - k))
-      | otherwise = (-1) ^ k * choose (k - n - 1) k
+      | n >= 0 = if k < 0 || k > n then 0 else choose n (min k (n - k))
+      | k >= 0 = (-1) ^ k * choose (k - n - 1) k
+      | k <= n = (-1) ^ (n - k) * choose (-k - 1) (n - k)
+      | otherwise = 0
 
 -- | @n!@ for a non-negative integer (Cohen's @Simplify_factorial@); a
 -- negative integer's is @ComplexInfinity@, the pole of Γ.

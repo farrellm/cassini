@@ -1,0 +1,2 @@
+Out[1]: Nest[f, x, 18446744073709551616]
+Out[2]: FixedPoint[Function[Times[Slot[1], Rational[1, 2]]], 1, 18446744073709551616]

@@ -123,6 +123,8 @@ ordering :: (Extended -> Extended -> Bool) -> Expr -> Eff es (Maybe Expr)
 ordering r e = pure $ case traverse extendedOf xs of
   Just ns -> Just (truth (pairwise r ns))
   Nothing
+    -- one argument has no pair to fail: WL 15.0.1 gives Less[x] as True
+    | [_] <- xs -> Just sTrueE
     | or (zipWith fails xs (drop 1 xs)) -> Just sFalseE
     | otherwise -> Nothing
   where

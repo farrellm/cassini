@@ -1,0 +1,5 @@
+Out[1]: Partition[List[1, 2, 3], 18446744073709551616]
+Out[2]: Partition[List[1, 2, 3], 9223372036854775808]
+Out[3]: Take[List[1, 2, 3], List[1, 3, 18446744073709551616]]
+Message[3]: Take::take
+Out[4]: List[1, 2, 3]

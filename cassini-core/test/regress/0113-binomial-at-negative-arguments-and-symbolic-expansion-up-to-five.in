@@ -1,0 +1,5 @@
+(* §4.15: Binomial of a negative n is nonzero for k <= n as well as k >= 0, and a symbolic n expands only for k up to 5. WL 15.0.1, through the Wolfram Cloud MCP. *)
+List[Binomial[-3, -5], Binomial[-1, -1], Binomial[-2, -3], Binomial[-3, -1], Binomial[-3, 2]]
+Binomial[n, 5]
+Binomial[n, 6]
+Binomial[n, 10000000]

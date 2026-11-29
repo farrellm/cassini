@@ -312,8 +312,9 @@ unset e = case args e of
 -- and leaves its attributes and message text; @ClearAll@ removes those too.
 -- Both are @Null@, and skip with a message a symbol they may not touch while
 -- clearing the rest: @Clear::wrsym@ (@ClearAll::wrsym@) for a @Protected@
--- one, else @ClearAll::locked@ for a @Locked@ one, and @Clear::ssym@ for an
--- argument that is not a symbol. A string is a name pattern in WL, which
+-- one, else @ClearAll::locked@ for a @Locked@ one, and @Clear::ssym@
+-- (@ClearAll::ssym@) for an argument that is not a symbol, as WL 15.0.1
+-- names them. A string is a name pattern in WL, which
 -- waits on D34: the call stays. Built-in rules are not the session's to
 -- clear, and stay (§4.13).
 clearing :: (Kernel :> es) => Bool -> Expr -> Eff es (Maybe Expr)
@@ -334,7 +335,7 @@ clearing everything e
     one = \case
       Sym s -> clearOne s
       Str t -> named t >>= clearOne
-      x -> message "Clear" "ssym" [x]
+      x -> message name "ssym" [x]
     clearOne s = do
       attrs <- lookupAttributes s
       if

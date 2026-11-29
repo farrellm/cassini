@@ -571,10 +571,11 @@ accumulate op e = case args e of
 
 -- * Iteration of functions
 
--- | A non-negative integer argument.
+-- | A non-negative machine-sized integer argument; a larger one is not
+-- wrapped, and the call stays, as WL's @Nest::intnm@ leaves it.
 count :: Expr -> Maybe Int
 count = \case
-  Int_ n | n >= 0 -> Just (fromInteger n)
+  Int_ n | n >= 0 -> toIntegralSized n
   _ -> Nothing
 
 -- | @Nest[f, x, n]@ is @f@ applied @n@ times; @NestList@ gives every
