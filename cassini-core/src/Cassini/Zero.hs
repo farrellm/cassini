@@ -34,7 +34,7 @@ import Cassini.Attributes (Attribute (Constant, Protected), member)
 import Cassini.Core.Expr (Expr, apply, pattern App, pattern Call, pattern Int_, pattern Num, pattern Sym)
 import Cassini.Core.Symbol (Symbol, sComplexInfinity, sDirectedInfinity, sIndeterminate, sPlus, sPower, sTimes, symbol, systemSymbol)
 import Cassini.Eval.Kernel (Kernel, evaluate, lookupSymbol, quietly)
-import Cassini.Number (Number (NInt))
+import Cassini.Number (Number (NInt), toRational')
 import Cassini.Poly.Convert (nonZeroAtSample, rationalVariables, toRationalFunction)
 import Cassini.Poly.Multi (Lex, varList)
 import Cassini.Poly.Multi qualified as Multi
@@ -93,10 +93,15 @@ trigonometricBudget :: Integer
 trigonometricBudget = 5000
 
 -- | A bound on the terms of an expression's expansion times its degree,
--- reading anything but a sum, a product or an integer power as one term
--- of degree one. A power of a sum of @t@ terms has at most
--- \(\binom{n + t - 1}{t - 1}\) terms. Each partial result is capped just
--- past 'trigonometricBudget', so a large exponent costs nothing to bound.
+-- reading anything but a sum, a product, an integer power or a circular or
+-- hyperbolic function as one term of degree one. A power of a sum of @t@
+-- terms has at most \(\binom{n + t - 1}{t - 1}\) terms. A circular or
+-- hyperbolic function expands by its argument as written (§4.12, D51):
+-- @Sin[n₁ θ₁ + … + nₖ θₖ]@ has at most
+-- \(2^{k-1} \prod (\lfloor |n_i| / 2 \rfloor + 1)\) terms, of degree
+-- \(\sum |n_i|\): each multiple angle has at most that many, and the sum
+-- formula doubles them per term. Each partial result is capped just past
+-- 'trigonometricBudget', so a large exponent costs nothing to bound.
 expansionCost :: Expr -> Integer
 expansionCost e = let (t, d) = go e in t * max 1 d
   where
@@ -106,7 +111,17 @@ expansionCost e = let (t, d) = go e in t * max 1 d
       Call p ts | p == sPlus -> let rs = map go ts in (cap (sum (map fst rs)), cap (foldl' max 0 (map snd rs)))
       Call p fs | p == sTimes -> let rs = map go fs in (cap (product (map fst rs)), cap (sum (map snd rs)))
       Call p [b, Int_ n] | p == sPower -> let (t, d) = go b in (multisets t (abs n), cap (abs n * d))
+      Call f [a] | f `elem` circularAndHyperbolic -> let ms = multipliers a in (cap (2 ^ max 0 (length ms - 1) * product (map (\m -> m `div` 2 + 1) ms)), cap (sum ms))
       _ -> (1, 1)
+    -- The multiple of each term of an argument as the formulas read it: a
+    -- number times a sum distributes, an integer times anything else is a
+    -- multiple angle, and a rational coefficient is bounded by its numerator.
+    multipliers = \case
+      Call p ts | p == sPlus -> concatMap multipliers ts
+      Call t [Num c, Call p ts] | t == sTimes, p == sPlus -> map (* scale c) (concatMap multipliers ts)
+      Call t (Num c : _ : _) | t == sTimes -> [min (trigonometricBudget + 1) (scale c)]
+      _ -> [1]
+    scale c = max 1 (abs (numerator (toRational' c)))
     -- The multisets of size n from t terms, capped: the factors are each
     -- at least one, so stopping once past the cap is safe.
     multisets t n = loop 1 1

@@ -1,0 +1,8 @@
+Out[1]: Sin[Power[Plus[1, x], 7]]
+Out[2]: Sinh[Cosh[Times[7, Pi]]]
+Out[3]: Sinh[Cosh[Times[7, Pi]]]
+Out[4]: Equal[Sin[Power[Plus[1, x], 7]], 0]
+Out[5]: Equal[Sinh[Plus[Cosh[Times[13, Pi]], Times[Rational[3, 2], Pi]]], 0]
+Out[6]: Equal[Sin[Times[1000000, x]], 0]
+Out[7]: Plus[Times[2, Cos[x], Power[Cos[y], 2], Sin[x]], Times[2, Power[Cos[x], 2], Cos[y], Sin[y]], Times[-2, Cos[y], Power[Sin[x], 2], Sin[y]], Times[-2, Cos[x], Sin[x], Power[Sin[y], 2]]]
+Out[8]: 0

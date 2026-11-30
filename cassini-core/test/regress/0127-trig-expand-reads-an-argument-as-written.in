@@ -1,0 +1,9 @@
+(* TrigExpand expanded inside a sine's or cosine's argument first, as Cohen's §7.1 Exercise 8 asks, so Sin[(x + 1)^7] became multiple angles of 21 x^5 and 35 x^4, and Sinh[Cosh[7 Pi]] multiple angles of Cosh[Pi]'s binomial coefficients, millions of terms. TrigExpand, Simplify and Equal through the zero test's layer 3' ran for minutes. WL 15.0.1 reads the argument as written and leaves both unchanged at once; so does this (D51). *)
+TrigExpand[Sin[Power[Plus[x, 1], 7]]]
+TrigExpand[Sinh[Cosh[Times[7, Pi]]]]
+Simplify[Sinh[Cosh[Times[7, Pi]]]]
+Equal[Sin[Power[Plus[x, 1], 7]], 0]
+Equal[Sinh[Plus[Cosh[Times[13, Pi]], Times[Rational[3, 2], Pi]]], 0]
+Equal[Sin[Times[1000000, x]], 0]
+TrigExpand[Sin[Times[2, Plus[x, y]]]]
+Simplify[Plus[Sin[Power[Plus[x, 1], 2]], Times[-1, Sin[Plus[Power[x, 2], Times[2, x], 1]]]]]

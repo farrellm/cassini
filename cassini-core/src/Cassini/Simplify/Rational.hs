@@ -25,6 +25,7 @@ module Cassini.Simplify.Rational
     denominator',
     rationalizeExpression,
     isAlgebraicExpanded,
+    isAlgebraicExpandedNode,
   )
 where
 
@@ -188,7 +189,12 @@ rationalizeSum u v = do
 -- product has a sum operand, and no power with an integer exponent of at
 -- least 2 has a sum base. Function arguments count as subexpressions.
 isAlgebraicExpanded :: Expr -> Bool
-isAlgebraicExpanded = everyNode $ \case
+isAlgebraicExpanded = everyNode isAlgebraicExpandedNode
+
+-- | 'isAlgebraicExpanded' at one node, not below it: no product has a sum
+-- operand and no sum is raised to an integer power of 2 or more.
+isAlgebraicExpandedNode :: Expr -> Bool
+isAlgebraicExpandedNode = \case
   Call t fs | t == sTimes -> not (any isSum fs)
   Call p [b, Int_ n] | p == sPower -> not (n >= 2 && isSum b)
   _ -> True

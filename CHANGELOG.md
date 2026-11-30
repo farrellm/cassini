@@ -23,6 +23,11 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   modulo a prime now settles it at once. Its trigonometric layer is skipped past a budget on the
   expansion's size, so `(Sin[x] + 1)^20000 == 0` stays unevaluated at once too.
 
+* Fixed: `TrigExpand` reads a sine's or cosine's argument as written, as WL does, where it expanded
+  inside it first: `TrigExpand[Sin[(x + 1)^7]]` and `Simplify[Sinh[Cosh[7 Pi]]]` ran for minutes
+  multiplying out multiple angles of binomial coefficients, and stay unchanged at once. `Equal`
+  reached the same expansion through the zero test.
+
 * Control flow (DESIGN.md §4.13): `If`, `Which`, `Switch`, `Module`, `With`, `Block` (which
   localizes attributes and restores on every exit), `Catch`, `Throw`, `Break`, `Continue`,
   `Return`, `Abort`, `Do`, `While`, `For`, `Until`, `Scan`, `Table`, `Sum` and `Product` over

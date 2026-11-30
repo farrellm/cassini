@@ -62,6 +62,17 @@ tests =
             isLeft (trigSubstitute (apply (fnSymbol Sec) [apply sTimes [mkNumber (fromRational' (1 / 2)), mkSymbol sPi]])) @?= True
         ],
       testGroup
+        "D51: an argument is read as written, as WL 15.0.1's TrigExpand reads it"
+        [ row "a power inside is not expanded" "TrigExpand[Sin[Power[Plus[x, 1], 7]]]" "Sin[Power[Plus[1, x], 7]]",
+          row "a function inside is not expanded" "TrigExpand[Sinh[Cosh[Times[7, Pi]]]]" "Sinh[Cosh[Times[7, Pi]]]",
+          row "nor is Simplify's expansion" "Simplify[Sinh[Cosh[Times[7, Pi]]]]" "Sinh[Cosh[Times[7, Pi]]]",
+          row "a number distributes over a sum" "TrigExpand[Sin[Times[Rational[1, 2], Plus[x, y]]]]" "Plus[Times[Cos[Times[Rational[1, 2], y]], Sin[Times[Rational[1, 2], x]]], Times[Cos[Times[Rational[1, 2], x]], Sin[Times[Rational[1, 2], y]]]]",
+          row "a symbol does not" "TrigExpand[Sin[Times[x, Plus[y, z]]]]" "Sin[Times[x, Plus[y, z]]]",
+          row "an integer multiple of a product is a multiple angle" "TrigExpand[Sin[Times[2, x, Plus[y, z]]]]" "Times[2, Cos[Times[x, Plus[y, z]]], Sin[Times[x, Plus[y, z]]]]",
+          row "a sum's terms are taken as written" "TrigExpand[Sin[Plus[x, Sin[Times[2, y]]]]]" "Plus[Times[Cos[x], Sin[Sin[Times[2, y]]]], Times[Cos[Sin[Times[2, y]]], Sin[x]]]",
+          row "contraction still sees equal arguments spelled apart" "Simplify[Plus[Sin[Power[Plus[x, 1], 2]], Times[-1, Sin[Plus[Power[x, 2], Times[2, x], 1]]]]]" "0"
+        ],
+      testGroup
         "laws (§7.3)"
         [ testProperty "expandTrig's output is trig-expanded, idempotent and of equal value" $
             procedureLaw expandTrig isTrigExpanded,
