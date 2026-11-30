@@ -37,7 +37,7 @@ import Cassini.Core.Expr (Expr, apply, pattern App, pattern Call, pattern Int_, 
 import Cassini.Core.Symbol (sList, sPlus, sPower, sTimes, systemSymbol)
 import Cassini.Eval.Kernel (Kernel, lookupAttributes)
 import Cassini.Number (toRational')
-import Cassini.Poly.Convert (fromPolynomial, rationalVariables, symbolicPower, toPolynomial, variables)
+import Cassini.Poly.Convert (exponentsFit, fromPolynomial, rationalVariables, symbolicPower, toPolynomial, variables)
 import Cassini.Poly.Factor (squarefreeRational)
 import Cassini.Poly.GCD (Rung (Subresultant), gcdRational, rationalContent)
 import Cassini.Poly.Multi (Lex, Multi, Vars, varList)
@@ -68,8 +68,9 @@ definitions =
   ]
   where
     listable = [Listable, Protected]
+    -- an input whose exponents could pass a 'Word' stays unevaluated
     single f e = case args e of
-      [x] -> Just (f x)
+      [x] | exponentsFit x -> Just (f x)
       _ -> Nothing
 
 -- * Reading and writing polynomials
@@ -109,7 +110,7 @@ scaled c p = fromPolynomial (Multi.scale c p)
 -- the numerators over the LCM of the denominators. All as in WL.
 polynomialGCD :: [Expr] -> Maybe Expr
 polynomialGCD es = do
-  guard (not (null es))
+  guard (not (null es) && all exponentsFit es)
   if all expanded es then expandedGCD es else factoredGCD es
   where
     vs = Multi.vars (Set.toAscList (Set.fromList (concatMap (varList . rationalVariables) es)))
@@ -149,22 +150,28 @@ expandedGCD es = do
 
 -- * Resultant and Discriminant
 
--- | @Resultant[p, q, x]@, expanded.
+-- | @Resultant[p, q, x]@, expanded; unevaluated when @x@ is not a
+-- generalized variable, as @Resultant[p, q, x^2]@ or @Resultant[p, q, 3]@ is,
+-- which would otherwise read @p@ and @q@ as constants.
 resultantRule :: [Expr] -> Maybe Expr
 resultantRule = \case
   [p, q, x] -> do
-    (_, ps) <- polynomials [p, q, x]
+    (vs, ps) <- polynomials [p, q, x]
+    -- the eliminated variable must be one, not an expression of them
+    guard (x `elem` varList vs)
     case ps of
       [pp, qq, _] -> Just (fromPolynomial (resultantIn x pp qq))
       _ -> Nothing
   _ -> Nothing
 
 -- | @Discriminant[p, x]@, expanded. Of a constant @c ≠ 0@ it is @1/c^2@, as
--- in WL, which is outside the polynomial ring; of 0 it is 0.
+-- in WL, which is outside the polynomial ring; of 0 it is 0. Unevaluated
+-- when @x@ is not a generalized variable, as for @Resultant@.
 discriminantRule :: [Expr] -> Maybe Expr
 discriminantRule = \case
   [p, x] -> do
-    (_, ps) <- polynomials [p, x]
+    (vs, ps) <- polynomials [p, x]
+    guard (x `elem` varList vs)
     pp <- viaNonEmpty head ps
     Just $ case discriminantIn x pp of
       Just d -> fromPolynomial d

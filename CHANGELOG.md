@@ -13,6 +13,11 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   zero test's new layers: `(x + 1)^2 == x^2 + 2 x + 1` and `Sin[x]^2 + Cos[x]^2 == 1` are `True`,
   where they had stayed unevaluated (WL leaves the first; D54).
 
+* Fixed: an expression whose degree could pass a `Word` is no longer read as a polynomial, where a
+  monomial's exponent wrapped and `x^(2^64) == 1` was `True`; and `Resultant` and `Discriminant`
+  stay unevaluated when their last argument is not a variable, where `Resultant[x^2 + 1, x^2 - 1,
+  x^2]` was 1.
+
 * Control flow (DESIGN.md §4.13): `If`, `Which`, `Switch`, `Module`, `With`, `Block` (which
   localizes attributes and restores on every exit), `Catch`, `Throw`, `Break`, `Continue`,
   `Return`, `Abort`, `Do`, `While`, `For`, `Until`, `Scan`, `Table`, `Sum` and `Product` over

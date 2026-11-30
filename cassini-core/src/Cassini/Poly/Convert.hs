@@ -28,6 +28,7 @@ module Cassini.Poly.Convert
     rationalVariables,
     toRationalFunction,
     symbolicPower,
+    exponentsFit,
     isPolynomialGPE,
     degreeGPE,
     coefficientGPE,
@@ -54,12 +55,14 @@ import Data.Set qualified as Set
 -- | The polynomial an expression expands to, in the given variables, laid
 -- out in their order; 'Nothing' if some part is neither a rational, a
 -- variable, nor built from them by @Plus@, @Times@ and non-negative integer
--- @Power@.
+-- @Power@, or if an exponent could pass 'maxBound' ('exponentsFit').
 --
 -- >>> fmap Multi.toTerms (toPolynomial @Lex (Multi.vars [x]) (apply sPower [apply sPlus [x, Int_ 1], Int_ 2]))
 -- Just [([],1 % 1),([(x,1)],2 % 1),([(x,2)],1 % 1)]
 toPolynomial :: (MonomialOrder ord) => Vars Expr -> Expr -> Maybe (Multi Expr ord Rational)
-toPolynomial vs u = Multi.withVars vs <$> go u
+toPolynomial vs u = do
+  guard (exponentsFit u)
+  Multi.withVars vs <$> go u
   where
     known = Set.fromList (Multi.varList vs)
     go e
@@ -122,6 +125,27 @@ symbolicPower = \case
         Just (apply sPower [b, case rest of [e] -> e; _ -> apply sTimes rest], k)
   _ -> Nothing
 
+-- | Whether every polynomial read from the expression, in any generalized
+-- variables, keeps its exponents within a 'Word', as
+-- "Cassini.Poly.Multi"'s monomials hold them: past 'maxBound' an exponent
+-- wraps, and @x^(2^64)@ would read as 1. The bound is on the total degree
+-- of the numerator and the denominator together: a sum and a product are
+-- bounded by the sum of their operands', since a sum of quotients goes over
+-- the product of their denominators, and anything else is at most a
+-- variable.
+--
+-- >>> exponentsFit (apply sPower [x, Int_ (2 ^ (64 :: Int))])
+-- False
+exponentsFit :: Expr -> Bool
+exponentsFit u = degreeBound u <= toInteger (maxBound :: Word)
+  where
+    degreeBound = \case
+      Num _ -> 0
+      Call p ts | p == sPlus || p == sTimes -> sum (map degreeBound ts)
+      Call p [b, Int_ n] | p == sPower -> abs n * max 1 (degreeBound b)
+      e | Just (v, k) <- symbolicPower e -> abs k * max 1 (degreeBound v)
+      _ -> 1 :: Integer
+
 -- | The generalized variables of an expression read as a rational function
 -- (Cohen §6.5): as 'variables', but the base's for a power with any
 -- non-zero integer exponent.
@@ -140,10 +164,13 @@ rationalVariables = Multi.vars . Set.toAscList . go
 
 -- | An expression as a quotient of polynomials in the given variables,
 -- neither reduced nor normalized; 'Nothing' if it is not a rational
--- function of them, or if a base raised to a negative power is the zero
--- polynomial, where the expression is undefined.
+-- function of them, if a base raised to a negative power is the zero
+-- polynomial, where the expression is undefined, or if an exponent could
+-- pass 'maxBound' ('exponentsFit').
 toRationalFunction :: (MonomialOrder ord) => Vars Expr -> Expr -> Maybe (Multi Expr ord Rational, Multi Expr ord Rational)
-toRationalFunction vs u = bimap (Multi.withVars vs) (Multi.withVars vs) <$> go u
+toRationalFunction vs u = do
+  guard (exponentsFit u)
+  bimap (Multi.withVars vs) (Multi.withVars vs) <$> go u
   where
     known = Set.fromList (Multi.varList vs)
     go e

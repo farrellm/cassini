@@ -129,26 +129,26 @@ toTerms (Multi (Vars vs) ts) =
 -- not among them.
 withVars :: (Ord v, MonomialOrder ord) => Vars v -> Multi v ord a -> Multi v ord a
 withVars target p
-  | mVars p == target = p
+  | p.mVars == target = p
   | otherwise = let (layout, ts) = alignTo target p in Multi layout ts
 
 -- | The variables that do not occur dropped from the layout.
 prune :: (MonomialOrder ord) => Multi v ord a -> Multi v ord a
 prune p
   | length keep == V.length vs = p
-  | otherwise = Multi (Vars (V.fromList [vs V.! i | i <- keep])) (Map.mapKeys pick (mTerms p))
+  | otherwise = Multi (Vars (V.fromList (mapMaybe (vs V.!?) keep))) (Map.mapKeys pick p.mTerms)
   where
-    Vars vs = mVars p
-    keep = [i | i <- [0 .. V.length vs - 1], any (\(Monomial m) -> m U.! i > 0) (Map.keys (mTerms p))]
-    pick (Monomial m) = Monomial (U.fromList [m U.! i | i <- keep])
+    Vars vs = p.mVars
+    keep = [i | i <- [0 .. V.length vs - 1], any (\(Monomial m) -> exponentAt i m > 0) (Map.keys p.mTerms)]
+    pick (Monomial m) = Monomial (U.fromList [exponentAt i m | i <- keep])
 
 -- | Both operands' terms on one layout: the left's variables, then the
 -- right's extras in the right's order. Equal layouts are not reindexed.
 align :: (Ord v, MonomialOrder ord) => Multi v ord a -> Multi v ord b -> (Vars v, Terms ord a, Terms ord b)
 align p q
-  | mVars p == mVars q = (mVars p, mTerms p, mTerms q)
+  | p.mVars == q.mVars = (p.mVars, p.mTerms, q.mTerms)
   | otherwise =
-      let (layout, tq) = alignTo (mVars p) q
+      let (layout, tq) = alignTo p.mVars q
        in (layout, snd (alignTo layout p), tq)
 
 -- | The layout @target ++ extras@, and the polynomial's terms reindexed to
@@ -168,6 +168,11 @@ alignTo (Vars target) (Multi (Vars own) ts) = (Vars layout, reindexed)
       | otherwise = Map.mapKeys move ts
     pad (Monomial m) = Monomial (m U.++ U.replicate (n - U.length m) 0)
 
+-- | The exponent at a position of the layout; zero past its end.
+exponentAt :: Int -> U.Vector Word -> Word
+exponentAt i m = fromMaybe 0 (m U.!? i)
+{-# INLINE exponentAt #-}
+
 -- | Whether the polynomial is zero.
 isZero :: Multi v ord a -> Bool
 isZero = Map.null . mTerms
@@ -185,7 +190,7 @@ constantValue (Multi _ ts) = case Map.toList ts of
 -- | The variables that occur, in layout order.
 occurring :: Multi v ord a -> [v]
 occurring (Multi (Vars vs) ts) =
-  [v | (i, v) <- zip [0 ..] (V.toList vs), any (\(Monomial m) -> m U.! i > 0) (Map.keys ts)]
+  [v | (i, v) <- zip [0 ..] (V.toList vs), any (\(Monomial m) -> exponentAt i m > 0) (Map.keys ts)]
 
 -- | The degree in one variable; 'Nothing' for zero.
 --
@@ -196,7 +201,7 @@ degreeIn v (Multi (Vars vs) ts)
   | Map.null ts = Nothing
   | otherwise = Just $ case V.elemIndex v vs of
       Nothing -> 0
-      Just i -> foldl' max 0 [m U.! i | Monomial m <- Map.keys ts]
+      Just i -> foldl' max 0 [exponentAt i m | Monomial m <- Map.keys ts]
 
 -- | The total degree; 'Nothing' for zero.
 totalDegree :: Multi v ord a -> Maybe Word
@@ -226,18 +231,19 @@ mapCoefficients f (Multi vs ts) = Multi vs (Map.mapMaybe (\c -> let d = f c in i
 -- True
 derivative :: (Eq v, MonomialOrder ord, Semiring a) => v -> Multi v ord a -> Multi v ord a
 derivative v p@(Multi l@(Vars vs) ts) = case V.elemIndex v vs of
-  Nothing -> Multi (mVars p) Map.empty
+  Nothing -> Multi p.mVars Map.empty
   Just i ->
     Multi l . Map.fromListWith (S.+) $
       [ (Monomial (m U.// [(i, e - 1)]), S.fromNatural (fromIntegral e) S.* c)
       | (Monomial m, c) <- Map.toList ts,
-        let e = m U.! i,
+        let e = exponentAt i m,
         e > 0
       ]
 
 -- | The recursive view (§5.2): univariate in the named variable, over
 -- polynomials in the rest. The coefficients keep the layout, with the
--- variable's exponent zero, so 'fromRecursive' restores it unchanged.
+-- variable's exponent zero. 'fromRecursive' restores the polynomial but
+-- lays it out with the variable first; 'withVars' restores the layout.
 --
 -- >>> map toTerms (Uni.coefficients (asRecursive 'x' (x S.* x S.* y S.+ y S.+ x)))
 -- [[([('y',1)],1 % 1)],[([],1 % 1)],[([('y',1)],1 % 1)]]
@@ -245,7 +251,7 @@ asRecursive :: (Ord v, MonomialOrder ord, Eq a, Semiring a) => v -> Multi v ord 
 asRecursive v p@(Multi l@(Vars vs) ts) = case V.elemIndex v vs of
   Nothing -> Uni.fromCoefficients [p]
   Just i ->
-    let byDegree = Map.fromListWith (Map.unionWith (S.+)) [(m U.! i, Map.singleton (Monomial (m U.// [(i, 0)])) c) | (Monomial m, c) <- Map.toList ts]
+    let byDegree = Map.fromListWith (Map.unionWith (S.+)) [(exponentAt i m, Map.singleton (Monomial (m U.// [(i, 0)])) c) | (Monomial m, c) <- Map.toList ts]
         top = maybe 0 fst (Map.lookupMax byDegree)
      in Uni.fromCoefficients [Multi l (Map.findWithDefault Map.empty k byDegree) | k <- [0 .. top]]
 
