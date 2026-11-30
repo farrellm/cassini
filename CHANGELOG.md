@@ -18,6 +18,11 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   stay unevaluated when their last argument is not a variable, where `Resultant[x^2 + 1, x^2 - 1,
   x^2]` was 1.
 
+* Fixed: `Equal` no longer hangs on a large symbolic difference that is not an identity. The zero
+  test expanded `(x + 1)^20000 == 0` for minutes only to leave it unevaluated; one exact evaluation
+  modulo a prime now settles it at once. Its trigonometric layer is skipped past a budget on the
+  expansion's size, so `(Sin[x] + 1)^20000 == 0` stays unevaluated at once too.
+
 * Control flow (DESIGN.md §4.13): `If`, `Which`, `Switch`, `Module`, `With`, `Block` (which
   localizes attributes and restores on every exit), `Catch`, `Throw`, `Break`, `Continue`,
   `Return`, `Abort`, `Do`, `While`, `For`, `Until`, `Scan`, `Table`, `Sum` and `Product` over

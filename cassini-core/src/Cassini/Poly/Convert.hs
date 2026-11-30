@@ -27,6 +27,7 @@ module Cassini.Poly.Convert
     variables,
     rationalVariables,
     toRationalFunction,
+    nonZeroAtSample,
     symbolicPower,
     exponentsFit,
     isPolynomialGPE,
@@ -42,6 +43,7 @@ import Cassini.Number (fromRational', toRational')
 import Cassini.Poly.Multi (MonomialOrder, Multi, Vars)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Structure (freeOf)
+import Data.Map.Strict qualified as Map
 import Data.Semiring qualified as S
 import Data.Set qualified as Set
 
@@ -191,6 +193,58 @@ toRationalFunction vs u = do
     add (a, b) (c, d)
       | b == d = (a S.+ c, b)
       | otherwise = ((a S.* d) S.+ (c S.* b), b S.* d)
+
+-- | Whether the numerator 'toRationalFunction' reads, in the given
+-- variables, is provably not the zero polynomial, by evaluating the
+-- expression exactly at a fixed point modulo the prime \(2^{61} - 1\),
+-- without expanding it (DESIGN.md §5.6, layer 3, D54).
+--
+-- Sound in this direction only. Reduction modulo @p@ is a ring map on the
+-- rationals whose denominators @p@ does not divide, so when no rational
+-- and no base raised to a negative power vanishes modulo @p@, the value at
+-- the point is defined and congruent to the residue; a non-zero residue
+-- makes the value non-zero, and the numerator with it. A zero residue, or
+-- a vanishing denominator, proves nothing and gives 'False': two points are
+-- tried. An exponent is reduced by repeated squaring, so @(x + 1)^20000@
+-- costs about fifteen multiplications, and an exponent past a 'Word' is
+-- no obstacle.
+--
+-- >>> nonZeroAtSample (Multi.vars [x]) (apply sPlus [apply sPower [apply sPlus [x, Int_ 1], Int_ 20000], Int_ (-1)])
+-- True
+-- >>> nonZeroAtSample (Multi.vars [x]) (apply sPlus [apply sTimes [x, apply sPower [x, Int_ (-1)]], Int_ (-1)])
+-- False
+nonZeroAtSample :: Vars Expr -> Expr -> Bool
+nonZeroAtSample vs u = any (maybe False (/= 0) . residue . point) [1, 2]
+  where
+    point k = Map.fromList (zip (Multi.varList vs) [sample k i | i <- [1 ..]])
+    -- Distinct, scattered values, so that no small polynomial vanishes there
+    -- by accident; a vanishing only costs the expansion.
+    sample :: Integer -> Integer -> Integer
+    sample k i = (0x9E3779B97F4A7C15 * (k * 65536 + i)) `mod` modulus
+    residue pt = go u
+      where
+        go e
+          | Just r <- Map.lookup e pt = Just r
+          | otherwise = case e of
+              Num n -> let r = toRational' n in (\d -> numerator r * d `mod` modulus) <$> inverse (denominator r)
+              Call p ts | p == sPlus -> foldlM (\a t -> (\b -> (a + b) `mod` modulus) <$> go t) 0 ts
+              Call t fs | t == sTimes -> foldlM (\a f -> (\b -> a * b `mod` modulus) <$> go f) 1 fs
+              Call p [b, Int_ n] | p == sPower -> do
+                r <- go b
+                if n >= 0 then Just (powMod r n) else (`powMod` negate n) <$> inverse r
+              _ | Just (v, k) <- symbolicPower e -> go (apply sPower [v, Int_ k])
+              _ -> Nothing
+    inverse r
+      | r `mod` modulus == 0 = Nothing
+      | otherwise = Just (powMod r (modulus - 2))
+    powMod b0 e0 = loop (b0 `mod` modulus) e0 1
+      where
+        loop _ 0 acc = acc
+        loop b e acc = loop (b * b `mod` modulus) (e `div` 2) (if odd e then acc * b `mod` modulus else acc)
+
+-- | The Mersenne prime \(2^{61} - 1\), 'nonZeroAtSample'\'s modulus.
+modulus :: Integer
+modulus = 2 ^ (61 :: Int) - 1
 
 -- | Cohen's @Polynomial_gpe@ (Figure 6.6): whether the expression, as it
 -- stands, is a general polynomial expression in the variables, a sum of

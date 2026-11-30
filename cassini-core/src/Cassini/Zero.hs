@@ -15,21 +15,27 @@
 -- 3. the polynomial normal form of the numerator, read as a rational
 --    function of its generalized variables ("Cassini.Poly.Convert"). Zero
 --    proves 'True'. Non-zero proves 'False' only when every generalized
---    variable is a free symbol, and then means /not identically zero/;
+--    variable is a free symbol, and then means /not identically zero/.
+--    The expansion is reached only when 'nonZeroAtSample' cannot show the
+--    numerator non-zero at a point modulo a prime: a symbolic difference
+--    that is not an identity is answered at the cost of reading it, not of
+--    expanding it, so @(x + 1)^20000 == 0@ does not hang;
 -- 3′. when a generalized variable has a circular or hyperbolic head,
 --    @Cassini`TrigZero@, whose built-in downvalue is @Simplify_trig@
---    (§4.12): 0 proves 'True', and nothing here proves 'False'.
+--    (§4.12): 0 proves 'True', and nothing here proves 'False'. Skipped,
+--    for 'Nothing', past a budget on the size of the expansion
+--    ('trigonometricBudget').
 --
 -- An expression with an infinity or @Indeterminate@ in it stops after layer
 -- 2: a polynomial identity says nothing about @Infinity - Infinity@.
 module Cassini.Zero (isZero, sTrigZero) where
 
 import Cassini.Attributes (Attribute (Constant, Protected), member)
-import Cassini.Core.Expr (Expr, apply, pattern App, pattern Num, pattern Sym)
-import Cassini.Core.Symbol (Symbol, sComplexInfinity, sDirectedInfinity, sIndeterminate, symbol, systemSymbol)
+import Cassini.Core.Expr (Expr, apply, pattern App, pattern Call, pattern Int_, pattern Num, pattern Sym)
+import Cassini.Core.Symbol (Symbol, sComplexInfinity, sDirectedInfinity, sIndeterminate, sPlus, sPower, sTimes, symbol, systemSymbol)
 import Cassini.Eval.Kernel (Kernel, evaluate, lookupSymbol, quietly)
 import Cassini.Number (Number (NInt))
-import Cassini.Poly.Convert (rationalVariables, toRationalFunction)
+import Cassini.Poly.Convert (nonZeroAtSample, rationalVariables, toRationalFunction)
 import Cassini.Poly.Multi (Lex, varList)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Rules (SymbolInfo (..), ValueKind (OwnValue), hasRulesOf)
@@ -50,19 +56,23 @@ isZero e = case e of
         | not (finite v) -> pure Nothing
         | otherwise -> do
             let vs = rationalVariables v
-            case fst <$> toRationalFunction @Lex vs v of
-              Just n | Multi.isZero n -> pure (Just True)
-              Just _ -> do
-                free <- allM freeSymbol (varList vs)
-                if free then pure (Just False) else trigonometric vs v
-              Nothing -> trigonometric vs v
+                notIdenticallyZero = do
+                  free <- allM freeSymbol (varList vs)
+                  if free then pure (Just False) else trigonometric vs v
+            if nonZeroAtSample vs v
+              then notIdenticallyZero
+              else case fst <$> toRationalFunction @Lex vs v of
+                Just n | Multi.isZero n -> pure (Just True)
+                Just _ -> notIdenticallyZero
+                Nothing -> trigonometric vs v
 
 -- | Layer 3′: 'Just' 'True' when @Cassini`TrigZero@ simplifies the
 -- expression to 0. Its messages are its own working, so they are kept off
 -- the queue.
 trigonometric :: (Kernel :> es) => Multi.Vars Expr -> Expr -> Eff es (Maybe Bool)
 trigonometric vs v
-  | any trigonometricHead (varList vs) =
+  | any trigonometricHead (varList vs),
+    expansionCost v <= trigonometricBudget =
       quietly Nothing (evaluate (apply sTrigZero [v])) <&> \case
         Num (NInt 0) -> Just True
         _ -> Nothing
@@ -71,6 +81,39 @@ trigonometric vs v
     trigonometricHead = \case
       App (Sym f) _ -> f `elem` circularAndHyperbolic
       _ -> False
+
+-- | Layer 3′'s budget on 'expansionCost'. @Simplify_trig@ expands and
+-- reduces, at a cost that grows with the terms of the expansion and their
+-- degree; within this budget every input measured took under a second
+-- (@(Sin[x] + Cos[x])^64@, @(Sin[x] + Cos[y] + Sin[z])^16@), and past it
+-- the time climbs steeply (@(Sin[x] + Cos[y] + Sin[z])^32@, 13 s). The
+-- layer proves only 'True', so skipping it is 'Nothing', never a wrong
+-- answer (D54).
+trigonometricBudget :: Integer
+trigonometricBudget = 5000
+
+-- | A bound on the terms of an expression's expansion times its degree,
+-- reading anything but a sum, a product or an integer power as one term
+-- of degree one. A power of a sum of @t@ terms has at most
+-- \(\binom{n + t - 1}{t - 1}\) terms. Each partial result is capped just
+-- past 'trigonometricBudget', so a large exponent costs nothing to bound.
+expansionCost :: Expr -> Integer
+expansionCost e = let (t, d) = go e in t * max 1 d
+  where
+    cap = min (trigonometricBudget + 1)
+    go = \case
+      Num _ -> (1, 0)
+      Call p ts | p == sPlus -> let rs = map go ts in (cap (sum (map fst rs)), cap (foldl' max 0 (map snd rs)))
+      Call p fs | p == sTimes -> let rs = map go fs in (cap (product (map fst rs)), cap (sum (map snd rs)))
+      Call p [b, Int_ n] | p == sPower -> let (t, d) = go b in (multisets t (abs n), cap (abs n * d))
+      _ -> (1, 1)
+    -- The multisets of size n from t terms, capped: the factors are each
+    -- at least one, so stopping once past the cap is safe.
+    multisets t n = loop 1 1
+      where
+        loop acc k
+          | k >= t || acc > trigonometricBudget = cap acc
+          | otherwise = loop (acc * (n + k) `div` k) (k + 1)
 
 -- | The internal head layer 3′ evaluates, protected, in a context no user
 -- symbol is read into, so that a user's definition on @Simplify@ cannot

@@ -1,0 +1,8 @@
+(* Layer 3 of the zero test expanded every symbolic difference, so (x + 1)^20000 == 0 ran for minutes to reach "not identically zero" and stay unevaluated, and anything testing it, If and While included, hung with it. One exact evaluation modulo a prime now shows such a difference non-zero without expanding it. Layer 3′ ran Simplify on (Sin[x] + 1)^20000 the same way; past a budget on the expansion's size it is skipped, and the comparison stays unevaluated. Identities are still proved. *)
+Equal[Power[Plus[x, 1], 20000], 0]
+Equal[Power[Plus[a, b, c, d, e], 30], 0]
+If[Equal[Power[Plus[x, 1], 20000], 0], 1, 2, 3]
+Equal[Power[Plus[Sin[x], 1], 20000], 0]
+Equal[Power[Plus[Sin[x], Cos[y], Sin[z]], 32], 1]
+Equal[Power[Plus[x, 1], 2], Plus[Power[x, 2], Times[2, x], 1]]
+Equal[Plus[Power[Sin[x], 2], Power[Cos[x], 2]], 1]

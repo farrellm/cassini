@@ -41,6 +41,11 @@ tests =
           testCase "3′: a non-identity stays undecided" $ zero "Sin[x] - Cos[x]" @?= Nothing,
           testCase "3′: a user's Simplify does not change the answer" $
             zeroIn "Unprotect[Simplify]; Simplify[_] := 0" "Sin[x] - Cos[x]" @?= Nothing,
+          testCase "3: a large non-identity is decided by its sample, not expanded" $ zero "(x + 1)^20000 - 1" @?= Just False,
+          testCase "3: an exponent past a Word is no obstacle to the sample" $ zero "x^(2^64) - 1" @?= Just False,
+          testCase "3: a sample that vanishes falls through to the expansion" $ zero "x/x - 1 + (x - x)" @?= Just True,
+          testCase "3′: past the budget, undecided, not expanded" $ zero "(Sin[x] + 1)^20000" @?= Nothing,
+          testCase "3′: within the budget, still proved" $ zero "(Sin[x]^2 + Cos[x]^2)^8 - 1" @?= Just True,
           testCase "an infinity stops at layer 2" $ zero "Infinity - x" @?= Nothing
         ],
       testProperty "Just True ⇒ 0 at random points; Just False ⇒ non-zero somewhere (§7.3)" soundness,

@@ -3065,7 +3065,8 @@ builtins and `isZero`:
 - `rationalVariables` and `toRationalFunction` read an expression as a quotient of polynomials,
   Cohen's §6.5: a power with any non-zero integer exponent contributes its base's variables. A base
   raised to a negative power that is the zero polynomial fails recognition, since the expression is
-  undefined there.
+  undefined there. `nonZeroAtSample` reads it the same way, but evaluates it modulo a prime at a
+  point instead of building it, for `isZero`'s shortcut (§5.6).
 - **A power whose exponent is an integer multiple of a symbolic one is a power of one generalized
   variable**: `E^(2 x)` is `(E^x)^2` and `E^(-x)` is `(E^x)^-1`. `(b^e)^k = b^(k e)` holds for every
   principal power, so this is sound for `isZero`, and it is what lets
@@ -3312,12 +3313,31 @@ symbols are not, so `Pi - 3` and `E^2 - 1` are `Nothing`. **An expression with a
 `Indeterminate` anywhere in it stops after layer 2**: a polynomial identity says nothing about
 `Infinity - Infinity`. Layer 3′ evaluates `` Cassini`TrigZero `` inside a `Quiet` of its own, since its
 messages are the test's working, and `Cassini.Zero` exports the symbol, which
-`Cassini.Builtins.Simplify` gives its downvalue. Every layer's answers are checked by §7.3's `Zero`
+`Cassini.Builtins.Simplify` gives its downvalue.
+
+**Neither layer may cost more than the answer is worth** (D54). Before expanding, layer 3 evaluates
+the difference exactly at a fixed point modulo the prime 2⁶¹ − 1, each generalized variable given
+its own value, without expanding (`nonZeroAtSample`, §5.1's `Cassini.Poly.Convert`). Reduction mod
+p is a ring map on the rationals whose denominators p does not divide, so when no rational and no
+base raised to a negative power vanishes mod p, a non-zero residue proves the numerator is not the
+zero polynomial. Layer 3's outcome is then known without the expansion: `Just False` if every
+generalized variable is free, else on to 3′. Only a zero residue, which a non-identity reaches only
+by vanishing at the point, pays for the expansion, so proving a large identity still costs what the
+proof costs, and that is accepted. Before the check, `(x + 1)^20000 == 0` expanded for minutes to
+reach "not identically zero" and stay unevaluated, and an `If` or `While` testing it hung with it.
+Layer 3′'s `Simplify_trig` expands and reduces at a cost no sample can avoid, since a non-zero
+residue in `{Sin[x], Cos[x]}` proves nothing about `Sin[x]^2 + Cos[x]^2 - 1`. It is skipped, for
+`Nothing`, when a structural bound on the expansion's terms times its degree passes 5,000. Within
+that budget every input measured took under a second, and past it the time climbs steeply:
+`(Sin[x] + Cos[y] + Sin[z])^16` took 0.7 s, its 32nd power 13 s. Skipping a layer that proves only
+`Just True` is never a wrong answer. Every layer's answers are checked by §7.3's `Zero`
 row against the numeric test evaluator, at 1,000 tests on four random seeds.
 
 **There is no random-evaluation layer yet.** It would help only where layer 3 cannot decide — the
 transcendental cases — and those do not evaluate to exact numbers at rational points. In exact
-arithmetic it would be redundant with layer 3; in floating point, unsound. A sound `Just False` from
+arithmetic it would be redundant with layer 3's decisions, which is why layer 3's modular sample
+above is a shortcut to the answer layer 3 would give, not a layer of its own; in floating point,
+unsound. A sound `Just False` from
 numerical evaluation needs certified interval bounds, out of scope per §0.2: D15, waiting on D9.
 (Returning `Just True` from agreement at sample points is the classic soundness bug, at any
 precision.)
@@ -4997,7 +5017,7 @@ answer, not a deletion.
 | D51 | **Opened 2026-11-18, from the elementary-functions track's review.** Cohen's `Expand_trig` and `Contract_trig` descend into every complete subexpression (§7.1 Exercise 8, §4.12), and WL 15.0.1's `TrigExpand` and `TrigReduce` do not descend into a head they do not know or into an exponent's base: `TrigExpand[f[Sin[2 x]]]`, `TrigExpand[E^Sin[2 x]]` and `TrigExpand[Sqrt[Sin[2 x]]]` stay as they are there, and expand here. `Simplify` agrees, giving `f[1]` for `f[Sin[x]^2 + Cos[x]^2]` in both. Kept as designed, because Definitions 7.4 and 7.11 and their property laws are stated over every subexpression | a corpus or oracle case that the descent makes fail, or WL's rule for which heads it enters read off a table of probes |
 | D52 | **Opened 2026-11-18, from the elementary-functions track's review.** `simplifyE`'s per-node `step` (§4.11) dispatches by head to the functions the builtins register for `Plus`, `Times`, `Power` and the elementary heads, and keeps its own list of the heads that propagate `Indeterminate` where the evaluator reads `NumericFunction`; the two agree only by being kept in step. The internal elementary rules also return their unchanged input as "no rule", which `simplifyElementary` turns back into `Nothing`. Deferred, because only those 23 heads reach `step` from evaluator output today. The intended change: one pure table of node rules, `Symbol → Vector Expr → Maybe (Either Undefined Expr)`, from which both the builtins' downvalues and `step` are drawn, the rules returning `Nothing` for no rule | the control-flow track's first new `NumericFunction` head, or §4.15's infinity pass, which `simplifyE` gains then |
 | D53 | **Opened 2026-11-25, in the control-flow track's triage.** WL forms and messages on the track's pages that it does not build: `Partition`'s padding and alignment, `Riffle`'s and `Thread`'s sequence specifications, `MapIndexed`'s and `MapThread`'s levels, `Array`'s origins and heads, `Join` at a level, `All` in `Extract` and `MapAt` positions, `ReplacePart` on heads and by negative-index patterns, `Table` over indexed variables (`Table[x[1]^2, {x[1], 3}]`), `Max`/`Min` dropping a dominated argument, `Binomial` and `Factorial` of symbolic or infinite arguments beyond the product form, `Round[-x] → -Round[x]`, symbolic `Mod`, a condition inside a `Module` on a rule's right-hand side, the argument-count messages (`Sin::argx`, `Log::argt`), built-in message text (`General::argx`'s), and `D` of `If` and of a pure function. The corpus lists each such case as D53 (83 at the track's end) | a corpus measurement (§7.9) putting one of them among the most-wanted missing behaviours; or D44's trigger, the triage showing one blocking more cases than a builtin of the first set |
-| D54 | **Opened 2026-11-29, in milestone 2a's triage.** `Equal` decides a polynomial, rational or trigonometric identity through `isZero`'s layers 3 and 3′ (§4.14, §5.6): `(x + 1)^2 == x^2 + 2 x + 1` is `True`, as §10's 2a criterion asks. WL 15.0.1 leaves it unevaluated until it is expanded (`wolfram/Equal/Scope/SymbolicEqualities/2`). Only `True` is ever decided where WL leaves an equation; `False` still waits for a free-symbol-free difference | an equation solver (`Solve`, §6.4) or a user program that needs an identity left as an equation, as WL leaves it |
+| D54 | **Opened 2026-11-29, in milestone 2a's triage.** `Equal` decides a polynomial, rational or trigonometric identity through `isZero`'s layers 3 and 3′ (§4.14, §5.6): `(x + 1)^2 == x^2 + 2 x + 1` is `True`, as §10's 2a criterion asks. WL 15.0.1 leaves it unevaluated until it is expanded (`wolfram/Equal/Scope/SymbolicEqualities/2`). Only `True` is ever decided where WL leaves an equation; `False` still waits for a free-symbol-free difference. **Cost, 2026-11-30, in PR 34's review:** deciding more must not hang where WL answers at once by leaving the equation alone. Layer 3 shows a non-identity non-zero by one exact evaluation mod a prime before it would expand, and layer 3′ is skipped past a budget on the expansion's size (§5.6). A large *true* identity still costs its expansion, uncapped | an equation solver (`Solve`, §6.4) or a user program that needs an identity left as an equation, as WL leaves it |
 | D55 | **Opened 2026-11-29, in milestone 2a's triage.** WL forms of 2a's builtins it does not build (§6.5): `Resultant` and `Discriminant` of factored input as a product of differences; `Coefficient` by a symbolic exponent (`x^s x` by `x^s` is `x`); `Together` and `FactorSquareFree` reading `x` as `(x^(1/2))^2` and `x^(-2/5)` as a denominator, and `Together` taking a common exponential factor out of a numerator; `Together`'s `Modulus` and `Trig` options; and `Exponent` of one term over a denominator in the form, which WL answers (`{1}` for `a x/(3 + x^3)`) though it leaves `(1 + x)/(3 + x)` unevaluated. Ten corpus cases are listed | milestone 2b's `Factor`, which the factored forms need; or a corpus case outside this list |
 
 ### 11.3 Provenance
