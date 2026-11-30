@@ -504,7 +504,6 @@ wolfram/Quiet/Scope/1 D53
 wolfram/Quiet/Scope/3 D53
 wolfram/ReplacePart/GeneralizationsAndExtensions/4 D53
 wolfram/ReplacePart/Scope/5 D53
-wolfram/Riffle/BasicExamples/2 D53
 wolfram/Riffle/BasicExamples/3 D53
 wolfram/Riffle/Scope/1 D53
 wolfram/Riffle/Scope/2 D53
@@ -521,3 +520,42 @@ wolfram/Thread/Scope/SequenceSpecifications/4 D53
 wolfram/Thread/Scope/SequenceSpecifications/5 D53
 wolfram/Thread/Scope/SequenceSpecifications/6 D53
 wolfram/Thread/Scope/SequenceSpecifications/7 D53
+
+# D54: Equal decides a polynomial or rational identity through isZero's
+# layer 3 (§4.14, §5.6); WL 15.0.1 leaves (1 + x)^2 == 1 + 2 x + x^2
+# unevaluated until it is expanded.
+wolfram/Equal/Scope/SymbolicEqualities/2 D54
+
+# D55: forms of milestone 2a's builtins it does not build. Resultant and
+# Discriminant of factored input, which WL answers as a product of
+# differences; Coefficient by a symbolic exponent (x^s x by x^s is x);
+# Together and FactorSquareFree reading x as (x^(1/2))^2 and x^(-2/5) as a
+# denominator, and taking a common exponential factor out of a numerator;
+# Together's Modulus and Trig options; and Exponent of a single term over a
+# denominator in the form, which WL answers ({1} for a x/(3 + x^3)) though it
+# leaves (1 + x)/(3 + x) unevaluated.
+wolfram/Coefficient/PossibleIssues/1 D55
+wolfram/Discriminant/Scope/4 D55
+wolfram/Resultant/BasicExamples/1 D55
+wolfram/Resultant/Scope/5 D55
+wolfram/D/Scope/ElementaryFunctions/2 D55
+wolfram/D/Scope/ElementaryFunctions/4 D55
+wolfram/FactorSquareFree/Scope/5 D55
+wolfram/Together/Options/Modulus/1 D55
+wolfram/Together/Options/Trig/1 D55
+expreduce/power/Exponent/16 D55
+
+# Mathics3, as the normalizer: it writes 1/(a + x) as Times[1, Power[a + x, -1]],
+# which no evaluation produces.
+wolfram/Cancel/Scope/2 Mathics3
+
+# Expreduce: Exponent of a rational function, which WL 15.0.1 leaves
+# unevaluated (Exponent[(1 + x)/(3 + x), x, List]), as this evaluator does.
+expreduce/power/Exponent/9 Expreduce
+expreduce/power/Exponent/10 Expreduce
+expreduce/power/Exponent/11 Expreduce
+expreduce/power/Exponent/12 Expreduce
+
+# §4.11: E^(c Log[z]) is rewritten for a rational c only; WL rewrites
+# E^(-Pi Log[2]) to 2^-Pi, and Together then takes E out of the second.
+wolfram/Exp/PossibleIssues/3 §4.11

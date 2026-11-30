@@ -1,0 +1,2 @@
+(* sympy/polys/tests: test_cancel *)
+Cancel[Times[Power[Plus[-1, Power[x, 2]], -1], Plus[-1, Power[x, 3]]]]

@@ -1,0 +1,2 @@
+(* sympy/polys/tests: test_resultant *)
+Resultant[Plus[1, Power[x, 2], Times[-2, x]], Plus[-1, Power[x, 2]], x]

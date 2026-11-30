@@ -1,0 +1,2 @@
+(* sympy/polys/tests: test_discriminant *)
+Discriminant[Plus[c, Times[a, Power[x, 2]], Times[b, x]], x]

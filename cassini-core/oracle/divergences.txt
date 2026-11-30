@@ -293,3 +293,7 @@ control 41 Mathics3
 # MCP).
 0120-riffle-wants-a-list-first 1 Mathics3
 0120-riffle-wants-a-list-first 2 Mathics3
+
+# D8: Variables sorts its result in this evaluator's canonical order
+# (§3.5), which puts Sin[z] before x; WL and Mathics3 put it last.
+polynomial 24 D8

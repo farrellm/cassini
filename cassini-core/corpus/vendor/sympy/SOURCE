@@ -1,0 +1,9 @@
+SymPy, https://github.com/sympy/sympy (BSD-3-Clause; LICENSE beside this file).
+Version 1.14.0, as installed by pip in the repository's .venv.
+
+cases/ is generated, not copied: corpus/tools/generate_sympy.py holds inputs
+chosen from SymPy 1.14.0's sympy/polys/tests/test_polytools.py and
+sympy/polys/tests/test_rationaltools.py, each cited by its test function in
+the case's .in file, and writes SymPy's answers. Run from cassini-core/:
+
+    ../.venv/bin/python -I corpus/tools/generate_sympy.py corpus/vendor/sympy/cases

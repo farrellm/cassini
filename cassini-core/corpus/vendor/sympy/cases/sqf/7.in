@@ -1,0 +1,2 @@
+(* sympy/polys/tests: test_sqf *)
+FactorSquareFree[Times[Power[Plus[-6, Times[3, x]], -1], Plus[-10, Times[6, x]]]]
