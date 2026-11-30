@@ -24,6 +24,7 @@ module Cassini.Core.Expr.Internal
 where
 
 import Cassini.Core.Intern (intern)
+import {-# SOURCE #-} Cassini.Core.Order (compareCanonical)
 import Cassini.Core.Symbol (Symbol)
 import Cassini.Number (Number (NInt, NRat), normalize)
 import Data.Functor.Foldable (Base, Corecursive (embed), Recursive (project))
@@ -72,6 +73,14 @@ instance Eq Expr where
     isTrue# (reallyUnsafePtrEquality# x y)
       || (x.exprId == y.exprId && x.exprId /= notInterned)
       || (x.exprHash == y.exprHash && x.exprShape == y.exprShape)
+
+-- | 'compareCanonical', the kernel's only ordering (DESIGN.md §3.5): there
+-- is no second order on 'Expr' to use by mistake. It arrived with the first
+-- @Map@ keyed on expressions, the polynomial bridge's variables (§5.1), and
+-- comes through a boot import because "Cassini.Core.Order" is above this
+-- module.
+instance Ord Expr where
+  compare = compareCanonical
 
 instance Hashable Expr where
   hashWithSalt s e = hashWithSalt s e.exprHash

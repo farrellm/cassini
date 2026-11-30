@@ -1,23 +1,30 @@
--- | @cassini-oracle@: differential testing against Mathics3 (DESIGN.md §7.5).
+-- | @cassini-oracle@: differential testing against Mathics3 and SymPy
+-- (DESIGN.md §7.5).
 --
 -- Runs each script in @oracle/cases/@, and each regression case in
 -- @test/regress/@, through Cassini's 'runScript' and through Mathics3
--- (@oracle/mathics_eval.py@), and compares them input by input:
+-- (@oracle/mathics_eval.py@); and each script in @oracle/sympy/@, whose
+-- inputs are polynomial builtins, through Cassini and SymPy
+-- (@oracle/sympy_eval.py@). It compares them input by input:
 --
 -- * outputs agree if they are structurally equal up to @Orderless@ order,
---   or if Cassini evaluates their difference to 0 (semantic comparison);
--- * if the difference evaluates to a nonzero number, they disagree;
+--   or if Cassini evaluates @Equal@ of them to @True@, which is
+--   'Cassini.Zero.isZero' of their difference (semantic comparison, §5.6);
+-- * if their difference evaluates to a nonzero number, they disagree;
 -- * anything else is inconclusive, reported for a person to read and never
 --   a failure (§7.5: a suite that cries wolf gets turned off);
--- * messages agree if their names agree as sorted lists;
--- * an input on which Mathics3 itself fails (a Python exception, or more
---   than the driver's 30 seconds) is inconclusive.
+-- * messages agree if their names agree as sorted lists; SymPy has none,
+--   so its runs compare outputs alone;
+-- * an input on which the other system itself fails (a Python exception,
+--   or more than the Mathics3 driver's 30 seconds) is inconclusive.
 --
 -- A disagreement listed in @oracle/divergences.txt@ (@case k reason@) is
 -- reported as a divergence. Any other disagreement fails the suite.
 --
--- The suite skips, passing, when @CASSINI_MATHICS_PYTHON@ is unset or names
--- an interpreter without Mathics3, so it never breaks a clean checkout.
+-- Each side skips, passing, when its interpreter is unset or lacks the
+-- system: @CASSINI_MATHICS_PYTHON@ for Mathics3, and @CASSINI_SYMPY_PYTHON@,
+-- or else the Mathics3 interpreter, for SymPy. So the suite never breaks a
+-- clean checkout.
 module Main (main) where
 
 import Cassini.Script (resolveName, runScript)
@@ -34,29 +41,52 @@ import Test.Script (Entries, entries, sameOutput)
 data Verdict = Agree | Disagree !Text | Inconclusive !Text
 
 main :: IO ()
-main =
-  lookupEnv "CASSINI_MATHICS_PYTHON" >>= \case
-    Nothing -> putTextLn "cassini-oracle: CASSINI_MATHICS_PYTHON is unset; skipping (DESIGN.md §7.5)"
-    Just python -> do
-      (code, _, _) <- readProcessWithExitCode python ["-I", "-c", "import mathics"] ""
-      if code /= ExitSuccess
-        then putTextLn ("cassini-oracle: no Mathics3 in " <> toText python <> "; skipping")
-        else run python
-
-run :: FilePath -> IO ()
-run python = do
-  cases <- (<>) <$> scripts "oracle/cases" <*> scripts "test/regress"
+main = do
+  mathicsPython <- lookupEnv "CASSINI_MATHICS_PYTHON"
+  sympyPython <- (<|> mathicsPython) <$> lookupEnv "CASSINI_SYMPY_PYTHON"
+  withMathics <- available "mathics" mathicsPython
+  withSympy <- available "sympy" sympyPython
+  when (isNothing withMathics && isNothing withSympy) $
+    putTextLn "cassini-oracle: neither Mathics3 nor SymPy is available; skipping (DESIGN.md §7.5)"
   whitelist <- divergences "oracle/divergences.txt"
-  results <- fmap concat . forM cases $ \(name, file) -> do
+  mathicsResults <- case withMathics of
+    Nothing -> pure []
+    Just python -> do
+      cases <- (<>) <$> scripts "oracle/cases" <*> scripts "test/regress"
+      against True cases (mathics python)
+  sympyResults <- case withSympy of
+    Nothing -> pure []
+    Just python -> do
+      cases <- scripts "oracle/sympy"
+      map (\(n, k, v) -> ("sympy/" <> n, k, v)) <$> against False cases (external python "oracle/sympy_eval.py")
+  unless (isNothing withMathics && isNothing withSympy) $
+    report whitelist (mathicsResults <> sympyResults)
+  where
+    available name = \case
+      Nothing -> pure Nothing
+      Just python -> do
+        (code, _, _) <- readProcessWithExitCode python ["-I", "-c", "import " <> name] ""
+        if code == ExitSuccess
+          then pure (Just python)
+          else Nothing <$ putTextLn ("cassini-oracle: no " <> toText name <> " in " <> toText python <> "; skipping it")
+
+-- | Each case's verdicts against another system.
+against :: Bool -> [(Text, FilePath)] -> (Text -> IO String) -> IO [(Text, Int, Verdict)]
+against messages cases other =
+  fmap concat . forM cases $ \(name, file) -> do
     src <- decodeUtf8 <$> readFileBS file
-    -- A case that needs a test-only builtin (Test`up) has no Mathics3 twin.
+    -- A case that needs a test-only builtin (Test`up) has no twin elsewhere.
     if "Test`" `T.isInfixOf` src
       then pure []
       else do
         ours <- entries <$> runScript src
-        theirs <- entries . toText <$> mathics python src
-        verdicts <- compareRuns ours theirs
+        theirs <- entries . toText <$> other src
+        verdicts <- compareRuns messages ours theirs
         pure [(name, k, v) | (k, v) <- verdicts]
+
+-- | Print the verdicts and fail on an unlisted disagreement.
+report :: Map (Text, Int) Text -> [(Text, Int, Verdict)] -> IO ()
+report whitelist results = do
   -- A listed input is a divergence whether the comparison disagreed or
   -- could not decide.
   let listed (n, k, _) = Map.member (n, k) whitelist
@@ -106,42 +136,48 @@ divergences f = do
 
 -- | Run a script in Mathics3.
 mathics :: FilePath -> Text -> IO String
-mathics python src = do
-  (_, out, err) <- readProcessWithExitCode python ["-I", "oracle/mathics_eval.py"] (toString src)
+mathics python = external python "oracle/mathics_eval.py"
+
+-- | Run a script through a driver under an interpreter.
+external :: FilePath -> FilePath -> Text -> IO String
+external python driver src = do
+  (_, out, err) <- readProcessWithExitCode python ["-I", driver] (toString src)
   pure (if null out then err else out)
 
 -- | One verdict per input.
-compareRuns :: Entries -> Entries -> IO [(Int, Verdict)]
-compareRuns ours theirs = forM ks $ \k -> do
+compareRuns :: Bool -> Entries -> Entries -> IO [(Int, Verdict)]
+compareRuns messages ours theirs = forM ks $ \k -> do
   let o = Map.lookup (k, "Out") ours
       t = Map.lookup (k, "Out") theirs
       om = sort (Map.findWithDefault [] (k, "Message") ours)
       tm = sort (Map.findWithDefault [] (k, "Message") theirs)
   out <- case (o, t) of
-    (_, Just [b]) | "?" `T.isPrefixOf` b -> pure (Inconclusive ("Mathics3 failed: " <> T.drop 1 b))
+    (_, Just [b]) | "?" `T.isPrefixOf` b -> pure (Inconclusive ("the other system failed: " <> T.drop 1 b))
     (Just [a], Just [b])
       | sameOutput b a -> pure Agree
       | otherwise -> semantic a b
-    _ -> pure (Disagree ("output missing: ours " <> show o <> ", Mathics3 " <> show t))
+    _ -> pure (Disagree ("output missing: ours " <> show o <> ", theirs " <> show t))
   pure . (k,) $ case out of
     Agree
-      | om == tm -> Agree
-      | otherwise -> Disagree ("messages: ours " <> show om <> ", Mathics3 " <> show tm)
+      | not messages || om == tm -> Agree
+      | otherwise -> Disagree ("messages: ours " <> show om <> ", theirs " <> show tm)
     v -> v
   where
     ks = ordNub (map fst (Map.keys ours <> Map.keys theirs))
 
--- | Compare by evaluating the difference in Cassini: 0 agrees, a nonzero
--- number disagrees, and anything else, including either side unreadable, is
--- inconclusive. Until milestone 2a this is §5.6's rational layer only.
+-- | Compare in Cassini: @Equal@ of the two is @True@, which is §5.6's
+-- 'Cassini.Zero.isZero' of their difference, agrees; a difference that
+-- evaluates to a nonzero number disagrees; anything else, including either
+-- side unreadable, is inconclusive.
 semantic :: Text -> Text -> IO Verdict
 semantic ours theirs = case (parse ours, parse theirs) of
   (Just a, Just b) -> do
-    let difference = "Plus[" <> fullForm a <> ", Times[-1, " <> fullForm b <> "]]"
-    out <- entries <$> runScript difference
-    pure $ case Map.lookup (1, "Out") out of
-      Just ["0"] -> Agree
-      Just [d] | isNumber d -> Disagree (ours <> " /= " <> theirs)
+    equal <- entries <$> runScript ("Equal[" <> fullForm a <> ", " <> fullForm b <> "]")
+    out <- entries <$> runScript ("Plus[" <> fullForm a <> ", Times[-1, " <> fullForm b <> "]]")
+    pure $ case (Map.lookup (1, "Out") equal, Map.lookup (1, "Out") out) of
+      (Just ["True"], _) -> Agree
+      (_, Just ["0"]) -> Agree
+      (_, Just [d]) | isNumber d -> Disagree (ours <> " /= " <> theirs)
       _ -> Inconclusive (ours <> " vs " <> theirs)
   _ -> pure (Inconclusive (ours <> " vs " <> theirs))
   where

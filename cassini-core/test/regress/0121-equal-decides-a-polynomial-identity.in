@@ -1,0 +1,6 @@
+(* D54: Equal asks isZero (§4.14), and from milestone 2a isZero's layer 3 proves a polynomial or rational identity and layer 3′ a trigonometric one. WL 15.0.1 leaves the first unevaluated until it is expanded (wolfram/Equal/Scope/SymbolicEqualities/2); this evaluator decides it, by design. A different polynomial is not identically zero, which is not unequal, so it stays. *)
+Equal[Power[Plus[x, 1], 2], Plus[Power[x, 2], Times[2, x], 1]]
+Equal[Times[Plus[Power[x, 2], -1], Power[Plus[x, -1], -1]], Plus[x, 1]]
+Equal[Plus[Power[Sin[x], 2], Power[Cos[x], 2]], 1]
+Equal[Power[x, 2], x]
+Unequal[Power[Plus[x, 1], 2], Plus[Power[x, 2], Times[2, x], 1]]

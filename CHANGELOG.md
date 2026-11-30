@@ -4,6 +4,15 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* The polynomial substrate (DESIGN.md §5, milestone 2a): dense univariate and sparse distributed
+  multivariate polynomials that carry their variables, the GCD ladder's Euclidean, primitive and
+  subresultant rungs with content and primitive part, resultants, discriminants and Yun's
+  squarefree decomposition; and the builtins `PolynomialGCD`, `Cancel`, `Together`, `Resultant`,
+  `Discriminant`, `Coefficient`, `Exponent`, `Variables` and `FactorSquareFree`, in WL 15.0.1's
+  result forms. `Equal` now proves polynomial, rational and trigonometric identities through the
+  zero test's new layers: `(x + 1)^2 == x^2 + 2 x + 1` and `Sin[x]^2 + Cos[x]^2 == 1` are `True`,
+  where they had stayed unevaluated (WL leaves the first; D54).
+
 * Control flow (DESIGN.md §4.13): `If`, `Which`, `Switch`, `Module`, `With`, `Block` (which
   localizes attributes and restores on every exit), `Catch`, `Throw`, `Break`, `Continue`,
   `Return`, `Abort`, `Do`, `While`, `For`, `Until`, `Scan`, `Table`, `Sum` and `Product` over

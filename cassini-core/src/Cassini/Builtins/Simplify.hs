@@ -4,13 +4,16 @@
 -- @Simplify@ is Cohen's @Simplify_trig@, one fixed strategy, not WL's
 -- search under a complexity measure (D17). A denominator that contracts to
 -- 0 is mapped as @1/0@ and @0/0@ are (§4.7). The internal
--- @Cassini`TrigZero@ that @isZero@ evaluates arrives with §5.6, at 2a.
+-- @Cassini`TrigZero@ is the head @isZero@'s layer 3′ evaluates (§5.6): the
+-- same procedure as @Simplify@, under a protected name a user's definition
+-- on @Simplify@ does not reach.
 module Cassini.Builtins.Simplify (definitions) where
 
 import Cassini.Attributes (Attribute (..))
-import Cassini.Builtins.Define (Definition, define, down)
+import Cassini.Builtins.Define (Definition (..), define, down)
 import Cassini.Builtins.Held (overList, unary)
 import Cassini.Simplify.Trig (contractTrig, expandTrig, simplifyTrig, trigSubstitute)
+import Cassini.Zero (sTrigZero)
 
 -- | The three builtins. Each threads over a list, as WL's do without being
 -- @Listable@ (their attributes are @{Protected}@ in WL 15.0.1):
@@ -20,5 +23,6 @@ definitions :: [Definition]
 definitions =
   [ define "TrigExpand" [Protected] [down (overList (unary expandTrig))],
     define "TrigReduce" [Protected] [down (overList (unary (trigSubstitute >=> contractTrig)))],
-    define "Simplify" [Protected] [down (overList (unary simplifyTrig))]
+    define "Simplify" [Protected] [down (overList (unary simplifyTrig))],
+    Definition sTrigZero [Protected] [down (unary simplifyTrig)]
   ]

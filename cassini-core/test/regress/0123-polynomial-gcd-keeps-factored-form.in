@@ -1,0 +1,4 @@
+(* PolynomialGCD of expanded polynomials is expanded, with the GCD of the contents; of factored ones it is taken factor by factor and stays factored; of rational functions it is the numerators' GCD over the denominators' LCM. Each WL 15.0.1's answer. *)
+PolynomialGCD[Plus[Times[2, Power[x, 2]], -2], Plus[Times[4, x], 4]]
+PolynomialGCD[Times[2, Plus[1, x], Plus[2, x]], Times[4, Plus[1, x]]]
+PolynomialGCD[Times[Plus[x, -1], Plus[x, -2], Power[Times[Plus[x, -3], Plus[x, -4]], -1]], Times[Plus[x, -1], Plus[x, -5], Power[Times[Plus[x, -3], Plus[x, -6]], -1]]]

@@ -38,6 +38,7 @@ loadCases dir = do
               caseSymbols = filter (not . T.null) (T.splitOn "," symbols),
               -- wolfram/Plus/Scope/1 is Plus/Scope/1 under the corpus.
               caseSession = toString (fromMaybe cid (T.stripPrefix "wolfram/" cid)),
-              caseInput = Nothing
+              caseInput = Nothing,
+              caseSemantic = False
             }
       _ -> Nothing

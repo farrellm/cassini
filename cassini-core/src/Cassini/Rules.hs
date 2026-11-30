@@ -28,6 +28,7 @@ module Cassini.Rules
     Values,
     emptyInfo,
     hasRules,
+    hasRulesOf,
     rulesAt,
     rulesOf,
     modifyRules,
@@ -270,7 +271,11 @@ modifyRules k = over (rulesAt k)
 
 -- | Whether the symbol has any rule, in any table.
 hasRules :: SymbolInfo -> Bool
-hasRules si = any (\k -> not (null (ruleSetToList (rulesOf k si)))) [OwnValue, DownValue, UpValue, SubValue]
+hasRules si = any (`hasRulesOf` si) [OwnValue, DownValue, UpValue, SubValue]
+
+-- | Whether the symbol has a rule in one table.
+hasRulesOf :: ValueKind -> SymbolInfo -> Bool
+hasRulesOf k si = not (null (ruleSetToList (rulesOf k si)))
 
 -- | Steps 10–13 (§4.4), in order. The lower rungs read @SubValues@ for
 -- @h[…][…]@ and @DownValues@ otherwise, never both, which is why the ladder

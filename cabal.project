@@ -4,3 +4,7 @@ packages:
   cassini-prelude
   cassini-core
   cassini-repl
+
+-- DESIGN.md §5.3: only poly's dense univariate VPoly is used, so its sparse
+-- and multivariate modules, and their dependencies, are not built.
+constraints: poly -sparse
