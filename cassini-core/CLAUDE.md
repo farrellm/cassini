@@ -12,8 +12,8 @@ relative paths (`test/regress`, `corpus/wolfram-docs`, `oracle/cases`) resolve f
 | `test/` | The fast suite `cassini-test`, with the regression corpus `test/regress/` and golden traces `test/trace/` (§7). |
 | `test-support/` | `Test.Script`, the script-format comparison that `cassini-corpus` and `cassini-oracle` share. |
 | `bench/` | `cassini-bench`, its committed baselines `bench/baseline/` and the allocation gate `bench/check-allocation.py` (§8). |
-| `oracle/` | `cassini-oracle`: differential testing against Mathics3 (§7.5), with its cases, its Python side and its whitelist. |
-| `corpus/` | Imported test corpora (§7.8–§7.9): the `cassini-corpus` suite, its ratchets `passing/<source>.txt`, its manifest `divergences.txt`, the vendored Expreduce corpus `vendor/expreduce/`, `fetch.sh` for the fetched ones, the extractors in `tools/`, and `scope-analysis.md`, a dated measurement of what the out-of-scope Wolfram cases are missing, with `tools/scope_report.py`, which produces it. `fetched/` and `wolfram-docs/` are gitignored. |
+| `oracle/` | `cassini-oracle`: differential testing against Mathics3 and SymPy (§7.5), with their cases (`cases/`, `sympy/`), their Python sides and the whitelist. |
+| `corpus/` | Imported test corpora (§7.8–§7.9): the `cassini-corpus` suite, its ratchets `passing/<source>.txt`, its manifest `divergences.txt`, the vendored Expreduce and SymPy corpora `vendor/expreduce/` and `vendor/sympy/`, `fetch.sh` for the fetched ones, the extractors in `tools/`, and `scope-analysis.md`, a dated measurement of what the out-of-scope Wolfram cases are missing, with `tools/scope_report.py`, which produces it. `fetched/` and `wolfram-docs/` are gitignored. |
 
 ## Rules
 
@@ -86,9 +86,9 @@ Run them from the repository root, which is no package's directory: name the tar
   `python3 cassini-core/bench/check-allocation.py cassini-core/bench/baseline/ghc-9.12.4-hash.csv /abs/out.csv`,
   or against `-intern.csv` after a `-f intern` run. CI's step 8 gates only the end-to-end workload:
   `--benchmark-options='-p EndToEnd --csv …'`, then `check-allocation.py --only All.EndToEnd`.
-- The corpus ratchet: `cabal test cassini-corpus`, over three sources, skipping any that is absent:
-  `wolfram` (`corpus/wolfram-docs/`), `expreduce` (vendored, always present) and `mathics`
-  (`corpus/fetched/mathics/`). For triage, run its binary (`cabal list-bin cassini-corpus
+- The corpus ratchet: `cabal test cassini-corpus`, over four sources, skipping any that is absent:
+  `wolfram` (`corpus/wolfram-docs/`), `expreduce` and `sympy` (vendored, always present) and
+  `mathics` (`corpus/fetched/mathics/`). For triage, run its binary (`cabal list-bin cassini-corpus
   --enable-tests`) **from this directory**, with `--source NAME`, `--page NAME`, `--verbose`, and
   `--write-passing FILE` to diff against `corpus/passing/<source>.txt`.
 - Mathics3's test suite: `corpus/fetch.sh $PWD/../.venv/bin/python`, from this directory, clones it
@@ -102,7 +102,9 @@ Run them from the repository root, which is no package's directory: name the tar
   extractors exclude what they can recognise, and triage lists the rest.
 - The oracle: `CASSINI_MATHICS_PYTHON=$PWD/.venv/bin/python cabal test cassini-oracle`, from the
   root, with Mathics3 installed in the root's gitignored `.venv` (`.venv/bin/pip install Mathics3`).
-  It skips without the variable. `.github/workflows/nightly.yml` runs it, `cassini-corpus` over the
+  It skips without the variable. SymPy's side runs under `CASSINI_SYMPY_PYTHON`, or else the same
+  interpreter, which has SymPy as Mathics3's dependency; regenerate SymPy's corpus with the command in
+  `corpus/vendor/sympy/SOURCE`. `.github/workflows/nightly.yml` runs it, `cassini-corpus` over the
   vendored and fetched corpora, and `cassini-test` on a random seed at 1000 tests, daily (D45); a
   seed it prints reproduces with `--quickcheck-replay=SEED`.
 - The Wolfram documentation corpus (milestone W, §7.9):
