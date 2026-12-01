@@ -32,6 +32,17 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   took the first variable whatever its degree. `FactorSquareFree` of a trivariate polynomial of
   degree 11 in its first variable and 8 in another took 2.7 s and takes 0.5 s; the same answer.
 
+* Fix: false failures of the numeric laws at 1,000 tests, on seeds 16, 24, 57, 80, 100, 219 and
+  2024. Most came from an exact zero that `Test.Numeric`'s `Double` evaluator rounds to about
+  ±10⁻¹⁶. `Cot[3π/2] Sinh[8π]` is 0, and came out as 7.6×10⁻⁶. `ArcCot[Cos[3π/2]]` is π/2, and
+  came out as −π/2. `Sin[π]^0` and `Log[Sin[π] x]` are undefined, but were compared, and
+  `Sin[π]^(1/2)` came out as 10⁻⁸. The evaluator now skips a point with any intermediate value past
+  10⁹, or within 10⁻⁸ of where a function is not Lipschitz. Two laws judged a correct answer by too
+  coarse a measure. `D`'s finite-difference law extrapolated from a step still too large for the
+  difference, and missed by 0.13 a slope `D` had right to twelve digits. The trigonometric laws'
+  tolerance ignored cancellation inside a power. `simplifyE`, `D`, `expandTrig` and the zero test
+  were right throughout; no regression case, since the fix is to a test.
+
 * Control flow (DESIGN.md §4.13): `If`, `Which`, `Switch`, `Module`, `With`, `Block` (which
   localizes attributes and restores on every exit), `Catch`, `Throw`, `Break`, `Continue`,
   `Return`, `Abort`, `Do`, `While`, `For`, `Until`, `Scan`, `Table`, `Sum` and `Product` over

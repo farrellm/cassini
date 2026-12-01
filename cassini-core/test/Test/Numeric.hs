@@ -19,8 +19,9 @@ import Data.Vector qualified as V
 import Test.QuickCheck (Gen, choose)
 
 -- | The value at a point, or 'Nothing' where the expression is undefined
--- there, complex, or too large to compare: a negative base under a
--- non-integer power, a non-positive power of zero, a factorial of anything
+-- there, complex, or too large to compare: a value beyond 1e9 anywhere in
+-- it, a negative base under a non-integer power, a non-positive power of
+-- zero, a factorial of anything
 -- but a small natural number, @f@, @g@ or a circular function of arguments
 -- too large for a periodic function to keep the tolerance, or any head this
 -- evaluator does not know. The functions @f@ and @g@ are fixed real
@@ -29,7 +30,13 @@ import Test.QuickCheck (Gen, choose)
 evalAt :: Map Text Double -> Expr -> Maybe Double
 evalAt point = go
   where
-    go = \case
+    -- Every intermediate value is bounded, not just the result: rounding
+    -- leaves an exact zero such as Cot[3 Pi/2] at about 1e-16, and a product
+    -- with Sinh[8 Pi], about 4e10, then misses 'approxEqual''s tolerance
+    -- where the exact value is 0. Below 1e9, the absolute error a factor or
+    -- a cancelling sum carries stays within it.
+    go e = step e >>= \v -> if abs v > 1e9 || isNaN v then Nothing else Just v
+    step = \case
       Num n -> Just (fromRational (toRational' n))
       Sym s
         | s.symName == "Pi" && s.symContext == "System`" -> Just pi
@@ -83,7 +90,10 @@ evalAt point = go
       let w = sum (zipWith (*) [1 ..] xs)
        in if abs w > 1e6 then Nothing else Just (k w)
     power b e
-      | b == 0 && e <= 0 = Nothing
+      -- Near 0, only a positive integer power is Lipschitz: an exact zero
+      -- rounds to about 1e-16, whose 0th power is 1 where 0^0 is undefined,
+      -- and whose square root, 1e-8, is past the tolerance
+      | abs b < 1e-8 && not (isWhole e && e > 0) = Nothing
       | b < 0 && not (isWhole e) = Nothing
       | isWhole e = Just (b ^^ (round e :: Integer))
       | otherwise = Just (b ** e)
@@ -93,8 +103,11 @@ evalAt point = go
     isWhole x = x == fromInteger (round x)
 
 -- | The elementary functions, real-valued and away from their poles and
--- branch cuts: 'Nothing' within 1e-8 of a pole, for a logarithm of a
--- non-positive number, and for an inverse outside its real domain.
+-- branch cuts: 'Nothing' within 1e-8 of a pole, of 'ArcCot''s jump at 0
+-- or of 'Log''s singularity at 0, for a logarithm of a negative number,
+-- and for an inverse outside its real domain. An exact zero such as
+-- @Cos[3 Pi/2]@ rounds to either side of 0, and anything that is not
+-- Lipschitz there turns that rounding into more than the tolerance.
 elementary :: Text -> Maybe (Double -> Maybe Double)
 elementary = \case
   "Sin" -> circular (Just . sin)
@@ -112,11 +125,11 @@ elementary = \case
   "ArcSin" -> Just (\x -> if abs x <= 1 then Just (asin x) else Nothing)
   "ArcCos" -> Just (\x -> if abs x <= 1 then Just (acos x) else Nothing)
   "ArcTan" -> total atan
-  "ArcCot" -> Just (\x -> if x == 0 then Just (pi / 2) else Just (atan (1 / x)))
+  "ArcCot" -> Just (\x -> if abs x < 1e-8 then Nothing else Just (atan (1 / x)))
   "ArcSec" -> Just (\x -> if abs x >= 1 then Just (acos (1 / x)) else Nothing)
   "ArcCsc" -> Just (\x -> if abs x >= 1 then Just (asin (1 / x)) else Nothing)
   "Exp" -> total exp
-  "Log" -> Just (\x -> if x > 0 then Just (logBase (exp 1) x) else Nothing)
+  "Log" -> Just (\x -> if x > 1e-8 then Just (logBase (exp 1) x) else Nothing)
   _ -> Nothing
   where
     total f = Just (Just . f)

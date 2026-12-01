@@ -6,8 +6,8 @@
 -- (DESIGN.md §4.12).
 module Test.Cassini.Simplify.Trig (tests) where
 
-import Cassini.Core.Expr (Expr, apply, mkNumber, mkSymbol, pattern Call)
-import Cassini.Core.Symbol (sPi, sPlus, sTimes)
+import Cassini.Core.Expr (Expr, apply, mkNumber, mkSymbol, pattern Call, pattern Int_)
+import Cassini.Core.Symbol (sPi, sPlus, sPower, sTimes)
 import Cassini.Number (fromRational')
 import Cassini.Simplify.Elementary (Fn (Sec), fnSymbol, simplifyE)
 import Cassini.Simplify.Trig (contractTrig, expandTrig, isTrigContracted, isTrigExpanded, simplifyTrig, trigSubstitute)
@@ -109,7 +109,10 @@ sameValue pt u v = counterexample (show (ff u, ff v)) (sameValueB pt u v === Tru
 -- | Equal values at a point, to a tolerance relative to the size of the
 -- terms: an expansion of @Sinh[3 x]^3@ has terms near 10⁹ that cancel to
 -- hundreds, and comparing the result alone would blame the algebra for
--- the floating point.
+-- the floating point. An integer power passes its base's relative error on,
+-- times the exponent, so its size is its value scaled by that condition:
+-- @1/(1 + …)@ with terms near 10⁵ cancelling to about 1 missed 1e-9 by the
+-- rounding inside it.
 sameValueB :: Map Text Double -> Expr -> Expr -> Bool
 sameValueB pt u v = case (evalAt pt u, evalAt pt v, magnitude u, magnitude v) of
   (Just a, Just b, Just mu, Just mv) ->
@@ -120,4 +123,10 @@ sameValueB pt u v = case (evalAt pt u, evalAt pt v, magnitude u, magnitude v) of
     magnitude w = case w of
       Call p ts | p == sPlus -> sum <$> traverse magnitude ts
       Call t fs | t == sTimes -> product <$> traverse magnitude fs
+      Call p [b, Int_ n] | p == sPower -> do
+        vb <- evalAt pt b
+        mb <- magnitude b
+        vw <- evalAt pt w
+        guard (vb /= 0)
+        pure (abs vw * max 1 (fromInteger (abs n) * mb / abs vb))
       _ -> abs <$> evalAt pt w

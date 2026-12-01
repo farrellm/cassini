@@ -3659,7 +3659,25 @@ are the smaller cost (D4).
 expressions do not evaluate to exact rationals there (`2^(1/2)`, `Sin[1/3]`). `Test/Numeric.hs`
 evaluates an `Expr` to `Double` at a point and compares with a relative tolerance, skipping points
 near singularities, and skipping the test functions `f` and `g`, which are periodic, at arguments
-beyond 10⁶, where rounding the argument alone costs more than the tolerance. It lives in the test tree because it is a heuristic oracle, not a decision
+beyond 10⁶, where rounding the argument alone costs more than the tolerance. An exact zero such as
+`Cot[3π/2]` or `Sin[π]` rounds to about ±10⁻¹⁶, so the evaluator also skips a point where that
+difference is more than rounding. That covers two cases:
+
+- **Any intermediate value past 10⁹, not just the result.** `Cot[3π/2] Sinh[8π]` is exactly 0, and
+  missed the tolerance by the factor's 4×10¹⁰. Below 10⁹, the absolute error that a factor or a
+  cancelling sum carries stays within the tolerance.
+- **Within 10⁻⁸ of a point where a function is not Lipschitz:** a pole, `ArcCot`'s jump at 0, `Log`
+  at 0, and a power's base at 0, unless the exponent is a positive integer. `ArcCot[Cos[3π/2]]` is
+  π/2 but −π/2 on the far side; `Sin[π]^0` is `0^0`, which is undefined, but `(10⁻¹⁶)^0` is 1; and
+  `Sin[π]^(1/2)` is 0, but 10⁻⁸ in `Double`s.
+
+Two laws compare more than one value. `D`'s finite-difference law discards a point where its two
+steps' differences disagree by more than a tenth of the tolerance: where the step is not yet small
+enough for the error to fall as its square, extrapolation does not remove the error. The trigonometric
+laws scale their tolerance by the size of the terms that cancel, and an integer power's size is its
+value times its condition, the exponent times its base's size over its base's value.
+
+It lives in the test tree because it is a heuristic oracle, not a decision
 procedure — which is exactly why the library's zero test has no such layer (§5.6).
 
 **The law table.** Each row is a property; the last column is what justifies its cost.
