@@ -1,0 +1,7 @@
+(* WL 15.0.1: Rational[p, q] of integers evaluates to the reduced number, so one built by evaluation is the atom the parser reads. It had stayed an application that printed as 1/2 but was not SameQ to it, nor added to it. The rule that takes a fraction apart as Rational[n, d] (D37) and rebuilds it gets the number back. *)
+SameQ[Apply[Rational, List[1, 2]], Rational[1, 2]]
+Plus[Apply[Rational, List[1, 2]], Rational[1, 2]]
+Apply[Rational, List[4, 2]]
+Apply[Rational, List[-2, -4]]
+SameQ[Replace[Rational[1, 2], RuleDelayed[Pattern[h, Blank[]][Pattern[s, BlankSequence[]]], h[s]]], Rational[1, 2]]
+Rational[x, 2]

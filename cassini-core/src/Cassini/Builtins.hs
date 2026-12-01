@@ -26,7 +26,7 @@ import Cassini.Builtins.Arithmetic qualified as Arithmetic
 import Cassini.Builtins.Assign qualified as Assign
 import Cassini.Builtins.Calculus qualified as Calculus
 import Cassini.Builtins.Control qualified as Control
-import Cassini.Builtins.Define (Definition (..), NativeRule (..), args, define, down, message)
+import Cassini.Builtins.Define (Definition (..), NativeRule (..), args, define, down, message, number)
 import Cassini.Builtins.Elementary qualified as Elementary
 import Cassini.Builtins.Integer qualified as Integer
 import Cassini.Builtins.List qualified as List
@@ -37,8 +37,8 @@ import Cassini.Builtins.Polynomial qualified as Polynomial
 import Cassini.Builtins.Session qualified as Session
 import Cassini.Builtins.Simplify qualified as Simplify
 import Cassini.Builtins.Structural qualified as Structural
-import Cassini.Core.Expr (apply, pattern Str, pattern Sym)
-import Cassini.Core.Symbol (Symbol, globalSymbol, parseName, sBlankNullSequence, sSequence, symName, systemSymbol)
+import Cassini.Core.Expr (apply, pattern Int_, pattern Str, pattern Sym)
+import Cassini.Core.Symbol (Symbol, globalSymbol, parseName, sBlankNullSequence, sDivide, sSequence, symName, systemSymbol)
 import Cassini.Eval.Kernel (KernelState (..), emptyState, symbolEntry)
 import Cassini.Rules (BuiltinId (..), Origin (..), RuleBody (..), SymbolInfo (..), ValueKind (..), insertRule, mkRule, rulesAt)
 import Data.HashSet qualified as HashSet
@@ -106,7 +106,7 @@ kernel =
     -- The heads of the atoms, which Head returns and FullForm reads
     -- (Rational[1, 2] is a number).
     define "Integer" [Protected] [],
-    define "Rational" [Protected] [],
+    define "Rational" [Protected] [down rationalRule],
     define "String" [Protected] [],
     define "Symbol" [Locked, Protected] [down symbolRule],
     define "True" [Locked, Protected] [],
@@ -114,6 +114,16 @@ kernel =
     define "Null" [Locked, Protected] []
   ]
   where
+    -- Rational[p, q] of integers is the number p/q, reduced, as in WL
+    -- 15.0.1: Rational[2, 4] is 1/2 and Rational[4, 2] is 2. The parser
+    -- reads a literal one so; this is for one built by evaluation, such as
+    -- Apply[Rational, {1, 2}] or a rule rebuilding the Rational[n, d] it
+    -- matched a fraction as (D37). Over zero it is Divide's answer.
+    rationalRule e = pure $ case args e of
+      [Int_ p, Int_ q]
+        | q == 0 -> Just (apply sDivide [Int_ p, Int_ q])
+        | otherwise -> Just (number (fromInteger p / fromInteger q))
+      _ -> Nothing
     -- Evaluate[x] is x; with several arguments, their Sequence.
     evaluateRule e = pure $ case args e of
       [x] -> Just x

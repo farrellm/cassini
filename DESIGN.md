@@ -1590,7 +1590,13 @@ matching sees this. The number is still an atom to `Length`, `Part`, `Map` and t
 of `ReplaceAll` and `Cases`, which do not descend into it: `Cases[{1/2}, _Integer, Infinity]` is
 `{}` and `1/2 /. 2 -> 3` is `1/2`. The matcher builds `Rational[n, d]` for a rational subject of
 any compound pattern; the fidelity track (§10) brought this, and regression cases 0066 and 0072
-pin it, the latter renamed from the atom reading it used to pin. And a `Verbatim[h]` head matches its
+pin it, the latter renamed from the atom reading it used to pin. The converse is the evaluator's:
+`Rational[p, q]` of integers evaluates to the number `p/q`, reduced, as WL 15.0.1's does
+(`Rational[4, 2]` is `2`; over zero it is `Divide`'s answer). So `Apply[Rational, {1, 2}]`, and a
+rule that rebuilds the `Rational[n, d]` it matched a fraction as, give back the atom: one that
+stayed an application printed as `1/2` but was not `SameQ` to it. The FullForm parser reads a
+literal one as the number already, where WL leaves a held `Rational[1, 2]` an application; nothing
+here depends on the difference. Regression case 0129. And a `Verbatim[h]` head matches its
 arguments in order without `h`'s `Flat` and `Orderless`, since `Verbatim` matches "with no
 substitutions for blanks or other transformations" (`wolfram_ref_verbatim.html`); Expreduce and
 Mathics3 agree. Regression cases 0066–0068.
