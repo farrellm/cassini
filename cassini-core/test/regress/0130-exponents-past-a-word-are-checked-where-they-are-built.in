@@ -1,0 +1,5 @@
+(* A whole input whose degree could pass a Word was refused before it was read, though most of it needs no polynomial of that degree: Cancel[x^(2^64)/x] stayed unevaluated. The check is now where a product or power is built, so these give WL 15.0.1's answers, and a product whose exponents would wrap is still refused: (x^(2^63) + 1) (x^(2^63) + 2) == 1 stays unevaluated. *)
+Cancel[Times[Power[x, 18446744073709551616], Power[x, -1]]]
+Cancel[Times[Plus[x, 1], Power[Plus[Power[x, 2], -1], -1], Power[y, 18446744073709551616]]]
+FactorSquareFree[Times[Power[Plus[x, 1], 2], Power[y, 18446744073709551616]]]
+Equal[Times[Plus[Power[x, 9223372036854775808], 1], Plus[Power[x, 9223372036854775808], 2]], 1]

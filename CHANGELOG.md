@@ -32,6 +32,11 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   {1, 2}]` had stayed an application that printed as `1/2` but was not `SameQ` to it, and
   `Replace[1/2, h_[s___] :> h[s]]` did not give `1/2` back. `Rational[4, 2]` is `2`.
 
+* Fixed: the polynomial builtins no longer refuse a whole input because some exponent in it passes
+  a `Word`. The check is now where a polynomial is built, so `Cancel[x^(2^64)/x]` is `x^(2^64 - 1)`
+  and `FactorSquareFree[x^(2^64)]` is `x^(2^64)`, as in WL, where both stayed unevaluated. A
+  product whose exponents would wrap is still refused.
+
 * Fixed: the multivariate GCD runs its remainder sequence in the variable of least degree, where it
   took the first variable whatever its degree. `FactorSquareFree` of a trivariate polynomial of
   degree 11 in its first variable and 8 in another took 2.7 s and takes 0.5 s; the same answer.

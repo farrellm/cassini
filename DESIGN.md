@@ -3142,7 +3142,16 @@ are univariate algorithms, and this view is how they apply to multivariate input
 maintaining two representations. `Uni` itself stays variable-free; the caller of the view knows the
 main variable.
 
-**As built at 2a.** `Monomial` is an unboxed `Vector Word`. The `Multi` record itself is in
+**As built at 2a.** `Monomial` is an unboxed `Vector Word`, and its arithmetic does not check for
+overflow: past `maxBound` an exponent wraps, and `x^(2^64)` would be `1`. So the check is where an
+exponent the input chose meets a monomial. `Multi.timesChecked`, `powerChecked` and
+`productChecked` refuse a product or power whose exponents would pass `maxBound`. The readers in
+`Cassini.Poly.Convert`, and the builtins that multiply polynomials they read, build through them
+and nothing else. A pre-walk that refused any input whose degree *could* pass a `Word` came first.
+It needed a call at each entry point, and it refused `Cancel[x^(2^64)/x]`, whose answer needs no
+such polynomial. The algorithms of §5.4–§5.5 use the unchecked `Semiring` operations: their
+degrees are bounded by their inputs', except a resultant's, which is bounded by products of them.
+The `Multi` record itself is in
 `Cassini.Poly.Multi`, not `.Internal`: its `GcdDomain` instance must sit with the type (`-Worphans`,
 §2.4) and calls the ladder's default rung, which is above it, so `Cassini.Poly.Multi.hs-boot` and
 `Cassini.Poly.GCD.hs-boot` break that cycle as §3.4's boot file breaks `intern`'s. `.Internal` holds

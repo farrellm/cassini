@@ -37,7 +37,7 @@ import Cassini.Core.Expr (Expr, apply, pattern App, pattern Call, pattern Int_, 
 import Cassini.Core.Symbol (sList, sPlus, sPower, sTimes, systemSymbol)
 import Cassini.Eval.Kernel (Kernel, lookupAttributes)
 import Cassini.Number (toRational')
-import Cassini.Poly.Convert (exponentsFit, fromPolynomial, rationalVariables, symbolicPower, toPolynomial, variables)
+import Cassini.Poly.Convert (fromPolynomial, rationalVariables, symbolicPower, toPolynomial, variables)
 import Cassini.Poly.Factor (squarefreeRational)
 import Cassini.Poly.GCD (Rung (Subresultant), gcdRational, rationalContent, rationalGcd)
 import Cassini.Poly.Multi (Lex, Multi, Vars, varList)
@@ -70,9 +70,8 @@ definitions =
   ]
   where
     listable = [Listable, Protected]
-    -- an input whose exponents could pass a 'Word' stays unevaluated
     single f e = case args e of
-      [x] | exponentsFit x -> Just (f x)
+      [x] -> Just (f x)
       _ -> Nothing
 
 -- * Reading and writing polynomials
@@ -116,7 +115,7 @@ scaled c p = fromPolynomial (Multi.scale c p)
 -- the numerators over the LCM of the denominators. All as in WL.
 polynomialGCD :: [Expr] -> Maybe Expr
 polynomialGCD es = do
-  guard (not (null es) && all exponentsFit es)
+  guard (not (null es))
   if all expanded es then expandedGCD es else factoredGCD vs es
   where
     vs = variablesOfAll rationalVariables es
@@ -135,8 +134,11 @@ factoredGCD vs es = do
     [] -> Just (Int_ 0)
     _ -> do
       let basis = map (snd . integerParts) (coprimeBasis (concat [map fst n <> map fst d | (_, n, d) <- sides]))
-          exponents = [(k0 * un / ud, zipWith (-) en ed) | (k0, n, d) <- sides, let (en, un) = express basis n, let (ed, ud) = express basis d]
-          -- each basis element's least exponent over the inputs
+      exponents <- forM sides $ \(k0, n, d) -> do
+        (en, un) <- express basis n
+        (ed, ud) <- express basis d
+        Just (k0 * un / ud, zipWith (-) en ed)
+      let -- each basis element's least exponent over the inputs
           net = case map snd exponents of
             [] -> 0 <$ basis
             r : rs -> foldl' (zipWith min) r rs
@@ -395,9 +397,9 @@ polyFactors :: [(Factor, Integer)] -> Maybe [(P, Integer)]
 polyFactors = traverse (\(f, a) -> (,a) <$> f.fPoly)
 
 -- | The product of the factors' polynomials to their exponents; 'Nothing' if
--- one is not a polynomial.
+-- one is not a polynomial, or if an exponent would pass a 'Word'.
 polyProduct :: [(Factor, Integer)] -> Maybe P
-polyProduct fs = foldl' (S.*) S.one . map (uncurry (S.^)) <$> polyFactors fs
+polyProduct = Multi.productChecked <=< polyFactors
 
 -- | A factor alone, its content taken out when it is a sum whose content is
 -- not ±1.
@@ -510,17 +512,13 @@ combine vs ts = fromMaybe opaque $ do
   dens <- traverse (polyFactors . (.rDen)) rats
   nums <- traverse (\r -> (r.rCoeff,) <$> polyProduct r.rNum) rats
   let basis = coprimeBasis (concatMap (map fst) dens)
-      -- each term's denominator over the basis, and the unit left over
-      expressed = map (express basis) dens
-      -- each basis element's greatest exponent over the terms
+  -- each term's denominator over the basis, and the unit left over
+  expressed <- traverse (express basis) dens
+  let -- each basis element's greatest exponent over the terms
       top = foldl' (zipWith max) (0 <$ basis) (map fst expressed)
-      summed =
-        foldl'
-          (S.+)
-          S.zero
-          [ Multi.scale (c / u) (n S.* foldl' (S.*) S.one (zipWith (S.^) basis (zipWith (-) top ms)))
-          | ((c, n), (ms, u)) <- zip nums expressed
-          ]
+  terms <- forM (zip nums expressed) $ \((c, n), (ms, u)) ->
+    Multi.scale (c / u) <$> (Multi.timesChecked n =<< Multi.productChecked (zip basis (zipWith (-) top ms)))
+  let summed = foldl' (S.+) S.zero terms
   Just $
     times
       (withNumerator summed)
@@ -543,16 +541,17 @@ coprimeBasis = foldl' insert []
             foldl' insert (map fst (before <> after)) [g, divideExactly b g, divideExactly p g]
 
 -- | A product of polynomials with exponents over a coprime basis: each basis
--- element's exponent, and the constant left over.
-express :: [P] -> [(P, Integer)] -> ([Integer], Rational)
-express basis fs = (counted, leftover)
+-- element's exponent, and the constant left over; 'Nothing' if an exponent
+-- of the product would pass a 'Word'.
+express :: [P] -> [(P, Integer)] -> Maybe ([Integer], Rational)
+express basis fs = do
+  whole <- Multi.productChecked fs
+  let (rest, counted) = mapAccumL (\q b -> strip b q 0) whole basis
+  Just (counted, fromMaybe 1 (Multi.constantValue rest))
   where
-    whole = foldl' (S.*) S.one [p S.^ k | (p, k) <- fs]
-    (rest, counted) = mapAccumL (\q b -> strip b q 0) whole basis
     strip b q k = case E.divide q b of
       Just q' -> strip b q' (k + 1)
       Nothing -> (q, k)
-    leftover = fromMaybe 1 (Multi.constantValue rest)
 
 -- * FactorSquareFree
 

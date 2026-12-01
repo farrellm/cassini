@@ -29,7 +29,6 @@ module Cassini.Poly.Convert
     toRationalFunction,
     nonZeroAtSample,
     symbolicPower,
-    exponentsFit,
     isPolynomialGPE,
     degreeGPE,
     coefficientGPE,
@@ -58,14 +57,13 @@ import Data.Set qualified as Set
 -- | The polynomial an expression expands to, in the given variables, laid
 -- out in their order; 'Nothing' if some part is neither a rational, a
 -- variable, nor built from them by @Plus@, @Times@ and non-negative integer
--- @Power@, or if an exponent could pass 'maxBound' ('exponentsFit').
+-- @Power@, or if an exponent would pass @maxBound :: Word@
+-- ('Multi.timesChecked'), as @x^(2^64)@'s would.
 --
 -- >>> fmap Multi.toTerms (toPolynomial @Lex (Multi.vars [x]) (apply sPower [apply sPlus [x, Int_ 1], Int_ 2]))
 -- Just [([],1 % 1),([(x,1)],2 % 1),([(x,2)],1 % 1)]
 toPolynomial :: (MonomialOrder ord) => Vars Expr -> Expr -> Maybe (Multi Expr ord Rational)
-toPolynomial vs u = do
-  guard (exponentsFit u)
-  Multi.withVars vs <$> go u
+toPolynomial vs u = Multi.withVars vs <$> go u
   where
     known = Set.fromList (Multi.varList vs)
     go e
@@ -73,9 +71,9 @@ toPolynomial vs u = do
       | otherwise = case e of
           Num n -> Just (Multi.constant (toRational' n))
           Call p ts | p == sPlus -> foldl' (S.+) S.zero <$> traverse go ts
-          Call t fs | t == sTimes -> foldl' (S.*) S.one <$> traverse go fs
-          Call p [b, Int_ n] | p == sPower, n >= 0 -> (S.^ n) <$> go b
-          _ | Just (v, k) <- symbolicPower e, k >= 1 -> (S.^ k) <$> go v
+          Call t fs | t == sTimes -> foldlM (\acc f -> Multi.timesChecked acc =<< go f) S.one fs
+          Call p [b, Int_ n] | p == sPower, n >= 0 -> (`Multi.powerChecked` n) =<< go b
+          _ | Just (v, k) <- symbolicPower e, k >= 1 -> (`Multi.powerChecked` k) =<< go v
           _ -> Nothing
 
 -- | The polynomial as an expression: a sum of products of a rational and
@@ -133,27 +131,6 @@ symbolicPower = \case
         Just (apply sPower [b, case rest of [e] -> e; _ -> apply sTimes rest], k)
   _ -> Nothing
 
--- | Whether every polynomial read from the expression, in any generalized
--- variables, keeps its exponents within a 'Word', as
--- "Cassini.Poly.Multi"'s monomials hold them: past 'maxBound' an exponent
--- wraps, and @x^(2^64)@ would read as 1. The bound is on the total degree
--- of the numerator and the denominator together: a sum and a product are
--- bounded by the sum of their operands', since a sum of quotients goes over
--- the product of their denominators, and anything else is at most a
--- variable.
---
--- >>> exponentsFit (apply sPower [x, Int_ (2 ^ (64 :: Int))])
--- False
-exponentsFit :: Expr -> Bool
-exponentsFit u = degreeBound u <= toInteger (maxBound :: Word)
-  where
-    degreeBound = \case
-      Num _ -> 0
-      Call p ts | p == sPlus || p == sTimes -> sum (map degreeBound ts)
-      Call p [b, Int_ n] | p == sPower -> abs n * max 1 (degreeBound b)
-      e | Just (v, k) <- symbolicPower e -> abs k * max 1 (degreeBound v)
-      _ -> 1 :: Integer
-
 -- | The generalized variables of an expression read as a rational function
 -- (Cohen §6.5): as 'variables', but the base's for a power with any
 -- non-zero integer exponent.
@@ -166,32 +143,35 @@ rationalVariables = variablesBy (/= 0)
 -- | An expression as a quotient of polynomials in the given variables,
 -- neither reduced nor normalized; 'Nothing' if it is not a rational
 -- function of them, if a base raised to a negative power is the zero
--- polynomial, where the expression is undefined, or if an exponent could
--- pass 'maxBound' ('exponentsFit').
+-- polynomial, where the expression is undefined, or if an exponent would
+-- pass @maxBound :: Word@ ('Multi.timesChecked').
 toRationalFunction :: (MonomialOrder ord) => Vars Expr -> Expr -> Maybe (Multi Expr ord Rational, Multi Expr ord Rational)
-toRationalFunction vs u = do
-  guard (exponentsFit u)
-  bimap (Multi.withVars vs) (Multi.withVars vs) <$> go u
+toRationalFunction vs u = bimap (Multi.withVars vs) (Multi.withVars vs) <$> go u
   where
     known = Set.fromList (Multi.varList vs)
     go e
       | Set.member e known = Just (Multi.variable e, S.one)
       | otherwise = case e of
           Num n -> Just (Multi.constant (toRational' n), S.one)
-          Call p ts | p == sPlus -> foldlM (\acc t -> add acc <$> go t) (S.zero, S.one) ts
-          Call t fs | t == sTimes -> foldlM (\(a, b) f -> bimap (a S.*) (b S.*) <$> go f) (S.one, S.one) fs
+          Call p ts | p == sPlus -> foldlM (\acc t -> add acc =<< go t) (S.zero, S.one) ts
+          Call t fs | t == sTimes -> foldlM (\(a, b) f -> go f >>= \(c, d) -> (,) <$> times a c <*> times b d) (S.one, S.one) fs
           Call p [b, Int_ n] | p == sPower -> do
             (c, d) <- go b
             if n >= 0
-              then Just (c S.^ n, d S.^ n)
+              then (,) <$> power c n <*> power d n
               else do
                 guard (not (Multi.isZero c))
-                Just (d S.^ negate n, c S.^ negate n)
+                (,) <$> power d (negate n) <*> power c (negate n)
           _ | Just (v, k) <- symbolicPower e -> go (apply sPower [v, Int_ k])
           _ -> Nothing
+    times = Multi.timesChecked
+    power = Multi.powerChecked
     add (a, b) (c, d)
-      | b == d = (a S.+ c, b)
-      | otherwise = ((a S.* d) S.+ (c S.* b), b S.* d)
+      | b == d = Just (a S.+ c, b)
+      | otherwise = do
+          ad <- times a d
+          cb <- times c b
+          (ad S.+ cb,) <$> times b d
 
 -- | Whether the numerator 'toRationalFunction' reads, in the given
 -- variables, is provably not the zero polynomial, by evaluating the

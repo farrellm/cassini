@@ -41,6 +41,9 @@ module Cassini.Poly.Multi
     leadingTerm,
     leadingCoefficient,
     scale,
+    timesChecked,
+    powerChecked,
+    productChecked,
     mapCoefficients,
     derivative,
     asRecursive,
@@ -231,6 +234,47 @@ leadingCoefficient = maybe S.zero snd . leadingTerm
 -- | Every coefficient times @c@.
 scale :: (Eq a, Semiring a) => a -> Multi v ord a -> Multi v ord a
 scale c (Multi vs ts) = Multi vs (scaleTerms c ts)
+
+-- | The product; 'Nothing' if an exponent would pass @maxBound :: Word@,
+-- where it would wrap. Exponents are 'Word's with no check of their own, so
+-- a product or power of polynomials read from input, whose exponents the
+-- input chooses, goes through here or 'powerChecked'.
+--
+-- >>> let h = fromTerms [([('x', 2 ^ (63 :: Int))], 1)] :: Multi Char Lex Rational
+-- >>> isNothing (timesChecked h h)
+-- True
+timesChecked :: (Ord v, MonomialOrder ord, Eq a, Semiring a) => Multi v ord a -> Multi v ord a -> Maybe (Multi v ord a)
+timesChecked p q = do
+  let (l@(Vars vs), tp, tq) = align p q
+      n = V.length vs
+  guard (U.and (U.zipWith (\a b -> a <= maxBound - b) (topExponents n tp) (topExponents n tq)))
+  Just (Multi l (mulTerms tp tq))
+
+-- | @p^n@; 'Nothing' if an exponent would pass @maxBound :: Word@, or for a
+-- negative @n@.
+--
+-- >>> isNothing (powerChecked x (2 ^ (64 :: Int)))
+-- True
+-- >>> isJust (powerChecked (constant 1 `asTypeOf` x) (2 ^ (64 :: Int)))
+-- True
+powerChecked :: (Ord v, MonomialOrder ord, Eq a, Semiring a) => Multi v ord a -> Integer -> Maybe (Multi v ord a)
+powerChecked p k = do
+  guard (k >= 0)
+  guard (U.all (\d -> toInteger d * k <= toInteger (maxBound :: Word)) (topExponents (V.length vs) p.mTerms))
+  -- the powers repeated squaring builds divide p^k, so none of them wraps
+  Just (p S.^ k)
+  where
+    Vars vs = p.mVars
+
+-- | The product of the polynomials to their powers, through 'timesChecked'
+-- and 'powerChecked'.
+productChecked :: (Ord v, MonomialOrder ord, Eq a, Semiring a) => [(Multi v ord a, Integer)] -> Maybe (Multi v ord a)
+productChecked = foldlM (\acc (p, k) -> timesChecked acc =<< powerChecked p k) S.one
+
+-- | Each variable's greatest exponent in the terms, positionally; zeros for
+-- none.
+topExponents :: Int -> Terms ord a -> U.Vector Word
+topExponents n = Map.foldlWithKey' (\acc (Monomial m) _ -> U.zipWith max acc m) (U.replicate n 0)
 
 -- | Apply a function to every coefficient; zeros it makes are dropped.
 mapCoefficients :: (Eq b, Semiring b) => (a -> b) -> Multi v ord a -> Multi v ord b
