@@ -1,0 +1,2 @@
+(* Yun's algorithm takes gcd(f, ∂f/∂a), and the multivariate GCD ran its subresultant PRS in the layout's first variable, a, of degree 11 here against 9 in x and 8 in z: 2.7 s, against 0.5 s with z as the main variable. The GCD takes the variable of least degree. WL 15.0.1 gives this form. *)
+FactorSquareFree[Expand[Times[Plus[-1, Times[6, a], x], Power[Plus[x, Times[2, Power[a, 2], z]], 2], Power[Plus[Times[3, Power[a, 2]], Times[3, Power[x, 2], z], Times[2, a, Power[z, 2]]], 3]]]]

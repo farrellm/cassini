@@ -3227,6 +3227,14 @@ example's R₄ as −9326x + 12300, where its own formulas, and WL 15.0.1's `Sub
 9326x − 12300 (the unit test cites the correction). The resultant is computed by the subresultant
 algorithm in the coefficient domain throughout (Cohen's Algorithm 3.3.7, cited from the module).
 
+**The main variable is the one of least degree** in the two operands, the first in the layout on a
+tie. It changes the cost, not the answer: the result is made unit normal on the aligned layout
+(§5.2). A sequence in a variable of high degree is long, and its coefficients grow at every step;
+taking the layout's first variable whatever its degree, a squarefree decomposition's
+`gcd(f, ∂f/∂y)`, of degree 12 in `y` and 8 in `x` and `z`, cost ten to twenty times what it does in
+`x` or `z`, and `FactorSquareFree` of such an input took seconds (regression case 0128).
+Rungs 4–5 choose their own evaluation variables, at 2b.
+
 **Over ℚ, the ladder runs over ℤ.** A `Multi` over `Rational` reduces a fraction by an integer GCD
 at every coefficient operation, and §8.5's trivariate GCDs spent most of their time there: over ℤ
 the same inputs ran ten times faster with a quarter of the allocation. So `gcdRational` and

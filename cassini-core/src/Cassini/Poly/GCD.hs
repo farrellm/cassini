@@ -114,9 +114,15 @@ gcdUni rung a b
       Primitive -> prsPrimitive
       Subresultant -> prsSubresultant
 
--- | The multivariate GCD by one rung, over the recursive view in the first
--- variable of the aligned layout that occurs in either operand. The GCDs of
--- the coefficients, one variable down, are the default rung's.
+-- | The multivariate GCD by one rung, over the recursive view in the
+-- occurring variable of least degree in the two operands, the first in the
+-- aligned layout on a tie. The GCDs of the coefficients, one variable down,
+-- are the default rung's. The main variable changes the cost, not the
+-- answer: the result is made unit normal on the aligned layout. A PRS in a
+-- variable of high degree is long, and its coefficients grow with every
+-- step; on a trivariate squarefree decomposition's GCD, degree 12 in the
+-- first variable and 8 in the others, the first variable cost ten to twenty
+-- times as much.
 gcdWith :: (Ord v, MonomialOrder ord, Eq a, UnitNormal a) => Rung -> Multi v ord a -> Multi v ord a -> Multi v ord a
 gcdWith rung p q
   | Multi.isZero p = normal q
@@ -125,11 +131,16 @@ gcdWith rung p q
       let (layout, _, _) = Multi.align p q
           p' = Multi.withVars layout p
           q' = Multi.withVars layout q
-       in case [v | v <- Multi.varList layout, v `elem` Multi.occurring p' || v `elem` Multi.occurring q'] of
-            [] -> Multi.constant (normal (E.gcd (Multi.leadingCoefficient p) (Multi.leadingCoefficient q)))
-            v : _ ->
-              Multi.withVars layout . normal . Multi.fromRecursive v $
+          occurring = [v | v <- Multi.varList layout, v `elem` Multi.occurring p' || v `elem` Multi.occurring q']
+          degree v = max (fromMaybe 0 (Multi.degreeIn v p')) (fromMaybe 0 (Multi.degreeIn v q'))
+       in case viaNonEmpty (minimumOn1 degree) occurring of
+            Nothing -> Multi.constant (normal (E.gcd (Multi.leadingCoefficient p) (Multi.leadingCoefficient q)))
+            Just v ->
+              normal . Multi.withVars layout . Multi.fromRecursive v $
                 gcdUni rung (Multi.asRecursive v p') (Multi.asRecursive v q')
+  where
+    -- the first of least degree, so that ties keep the layout's order
+    minimumOn1 f (x :| xs) = foldl' (\a b -> if f b < f a then b else a) x xs
 
 -- | The default rung's multivariate GCD, which is 'E.gcd' on 'Multi'.
 gcdMulti :: (Ord v, MonomialOrder ord, Eq a, UnitNormal a) => Multi v ord a -> Multi v ord a -> Multi v ord a
