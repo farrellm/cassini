@@ -91,7 +91,9 @@ mulTerms p q
   | Map.size p > Map.size q = mulTerms q p
   | otherwise = Map.foldlWithKey' (\acc m c -> addTerms acc (shifted m c)) Map.empty p
   where
-    shifted m c = Map.filter (/= S.zero) (Map.fromList [(mulMonomial m n, c S.* d) | (n, d) <- Map.toAscList q])
+    -- a monomial order is compatible with multiplication, so the keys stay
+    -- strictly ascending
+    shifted m c = Map.fromDistinctAscList [(mulMonomial m n, e) | (n, d) <- Map.toAscList q, let e = c S.* d, e /= S.zero]
 
 -- | Every coefficient times @c@.
 scaleTerms :: (Eq a, Semiring a) => a -> Terms ord a -> Terms ord a

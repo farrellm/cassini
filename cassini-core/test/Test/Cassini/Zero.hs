@@ -5,12 +5,10 @@ module Test.Cassini.Zero (tests) where
 import Cassini.Core.Expr (Expr, apply)
 import Cassini.Core.Expr qualified as Expr
 import Cassini.Core.Symbol (sPlus, sTimes, systemSymbol)
-import Cassini.Script (resolveName)
-import Cassini.Syntax.Parser (parseExpr)
 import Cassini.Zero (isZero)
 import Data.Text qualified as T
 import Test.Gen (genBAE, genElementary, shrinkExpr)
-import Test.Kernel (eval, ff, run, std)
+import Test.Kernel (eval, ff, parseInfix, run, std)
 import Test.Numeric (approxEqual, evalAt, genPoint)
 import Test.QuickCheck (Gen, Property, counterexample, forAll, forAllShrink, oneof, property, sized, vectorOf, (==>))
 import Test.Tasty (TestTree, testGroup)
@@ -83,7 +81,7 @@ genPolynomialish n
           (\b k -> apply (systemSymbol "Power") [b, Expr.Int_ k]) <$> genPolynomialish (n `div` 2) <*> oneof (map pure [-1, 2, 3])
         ]
   where
-    sym t = pure (parseText t)
+    sym t = pure (parseInfix t)
 
 zeroOf :: Expr -> Maybe Bool
 zeroOf e = case fst (run std (isZero e)) of
@@ -91,13 +89,10 @@ zeroOf e = case fst (run std (isZero e)) of
   Left _ -> Nothing
 
 zero :: Text -> Maybe Bool
-zero = zeroOf . parseText
+zero = zeroOf . parseInfix
 
 -- | 'isZero' after setup inputs.
 zeroIn :: Text -> Text -> Maybe Bool
-zeroIn setup t = case fst (run (snd (eval std (parseText setup))) (isZero (parseText t))) of
+zeroIn setup t = case fst (run (snd (eval std (parseInfix setup))) (isZero (parseInfix t))) of
   Right r -> r
   Left _ -> Nothing
-
-parseText :: Text -> Expr
-parseText t = either (Expr.mkString . ("parse error: " <>)) id (parseExpr resolveName t)

@@ -19,6 +19,7 @@ module Cassini.Number.Integer
     trialFactor,
     isProbablePrime,
     factorInteger,
+    powMod,
   )
 where
 

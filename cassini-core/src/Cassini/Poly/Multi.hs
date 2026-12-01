@@ -28,6 +28,8 @@ module Cassini.Poly.Multi
     variable,
     fromTerms,
     toTerms,
+    coefficients,
+    termCount,
     withVars,
     prune,
     align,
@@ -46,7 +48,7 @@ module Cassini.Poly.Multi
   )
 where
 
-import Cassini.Algebra.Class (UnitNormal (..))
+import Cassini.Algebra.Class (UnitNormal (..), divideExactly)
 import {-# SOURCE #-} Cassini.Poly.GCD (gcdMulti)
 import Cassini.Poly.Multi.Internal (GRevLex, GrLex, Lex, Monomial (..), MonomialOrder (..), Terms, Vars (..), addTerms, divMonomial, mulMonomial, mulTerms, negateTerms, scaleTerms)
 import Cassini.Poly.Multi.Internal qualified as I
@@ -125,6 +127,14 @@ toTerms :: Multi v ord a -> [([(v, Word)], a)]
 toTerms (Multi (Vars vs) ts) =
   [([(v, e) | (v, e) <- zip (V.toList vs) (U.toList m), e > 0], c) | (Monomial m, c) <- Map.toAscList ts]
 
+-- | The coefficients, in ascending monomial order.
+coefficients :: Multi v ord a -> [a]
+coefficients = Map.elems . mTerms
+
+-- | The number of terms.
+termCount :: Multi v ord a -> Int
+termCount = Map.size . mTerms
+
 -- | Relaid to the given variables, followed by the polynomial's own that are
 -- not among them.
 withVars :: (Ord v, MonomialOrder ord) => Vars v -> Multi v ord a -> Multi v ord a
@@ -164,6 +174,7 @@ alignTo (Vars target) (Multi (Vars own) ts) = (Vars layout, reindexed)
     n = V.length layout
     move (Monomial m) = Monomial (U.accumulate (+) (U.replicate n 0) (U.zip destination m))
     reindexed
+      | own == target = ts
       | V.toList own == V.toList (V.take (V.length own) layout) = Map.mapKeysMonotonic pad ts
       | otherwise = Map.mapKeys move ts
     pad (Monomial m) = Monomial (m U.++ U.replicate (n - U.length m) 0)
@@ -300,7 +311,7 @@ instance (Ord v, MonomialOrder ord, Eq a, UnitNormal a) => UnitNormal (Multi v o
   unit = constant . unit . leadingCoefficient
   normal p =
     let u = unit (leadingCoefficient p)
-     in if u == S.one then p else mapCoefficients (\c -> fromMaybe c (E.divide c u)) p
+     in if u == S.one then p else mapCoefficients (`divideExactly` u) p
 
 -- | Exact division of aligned terms; 'Nothing' if the divisor does not
 -- divide, or is zero.
@@ -312,6 +323,7 @@ divideTerms a b = do
         Just (m, c) -> do
           t <- divMonomial m n
           k <- E.divide c d
-          let r' = addTerms r (negateTerms (Map.fromList [(mulMonomial t mb, k S.* cb) | (mb, cb) <- Map.toList b]))
+          -- a monomial order is compatible with multiplication: still ascending
+          let r' = addTerms r (Map.fromDistinctAscList [(mulMonomial t mb, S.negate (k S.* cb)) | (mb, cb) <- Map.toAscList b])
           go (addTerms q (Map.singleton t k)) r'
   go Map.empty a

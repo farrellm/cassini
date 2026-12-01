@@ -8,6 +8,7 @@ module Test.Kernel
     evalStd,
     stateWith,
     parse,
+    parseInfix,
     ff,
     messageNames,
     messagesWithArgs,
@@ -22,6 +23,7 @@ import Cassini.Eval.Kernel (EvalConfig, Kernel, KernelState (..), Unwind, defaul
 import Cassini.Eval.Message (Message (..), emittedMessage, messageName)
 import Cassini.Script (resolveName)
 import Cassini.Syntax.FullForm (fullForm, parseFullForm)
+import Cassini.Syntax.Parser (parseExpr)
 import Effectful (Eff, runPureEff)
 
 -- | The standard builtins.
@@ -60,6 +62,10 @@ stateWith = foldl' (\st t -> snd (eval st (parse t))) std
 -- as a string saying so, which no expected value equals.
 parse :: Text -> Expr
 parse = either (mkString . ("parse error: " <>)) id . parseFullForm resolveName
+
+-- | Read infix input, as 'parse' reads FullForm.
+parseInfix :: Text -> Expr
+parseInfix = either (mkString . ("parse error: " <>)) id . parseExpr resolveName
 
 -- | Print FullForm.
 ff :: Expr -> Text

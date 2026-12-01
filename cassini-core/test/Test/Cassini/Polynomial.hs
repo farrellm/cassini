@@ -2,11 +2,8 @@
 -- §10), and its visible criterion.
 module Test.Cassini.Polynomial (tests) where
 
-import Cassini.Core.Expr (Expr, mkString)
-import Cassini.Script (resolveName)
-import Cassini.Syntax.Parser (parseExpr)
 import Test.Cassini.PolynomialWL (answers, departures)
-import Test.Kernel (eval, ff, std)
+import Test.Kernel (eval, ff, parseInfix, std)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase, (@?=))
 
@@ -27,7 +24,4 @@ tests =
 
 -- | An infix input evaluated in a fresh standard kernel, as FullForm.
 evaluated :: Text -> Text
-evaluated t = ff (fst (eval std (parse t)))
-
-parse :: Text -> Expr
-parse t = either (mkString . ("parse error: " <>)) id (parseExpr resolveName t)
+evaluated t = ff (fst (eval std (parseInfix t)))

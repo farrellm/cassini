@@ -22,14 +22,13 @@ module Cassini.Poly.Resultant
     discriminantIn,
     content,
     primitivePart,
-    divideBy,
   )
 where
 
-import Cassini.Algebra.Class (UnitNormal (..))
+import Cassini.Algebra.Class (UnitNormal (..), divideExactly)
 import Cassini.Poly.Multi (MonomialOrder, Multi)
 import Cassini.Poly.Multi qualified as Multi
-import Cassini.Poly.Uni (Uni)
+import Cassini.Poly.Uni (Uni, divideBy)
 import Cassini.Poly.Uni qualified as Uni
 import Data.Euclidean qualified as E
 import Data.Semiring qualified as S
@@ -49,12 +48,6 @@ primitivePart :: (Eq r, UnitNormal r) => Uni r -> Uni r
 primitivePart p
   | Uni.isZero p = p
   | otherwise = normal (divideBy (content p) p)
-
--- | Every coefficient divided exactly by a non-zero element known to divide
--- it. A coefficient it does not divide is left as it is, which no caller
--- here can reach.
-divideBy :: (Eq r, UnitNormal r) => r -> Uni r -> Uni r
-divideBy d = Uni.mapCoefficients (\c -> fromMaybe c (E.divide c d))
 
 -- | The subresultant PRS of @a@ and @b@ (Geddes et al. Example 7.6), from
 -- @a@ and @b@ themselves to the last non-zero member, for
@@ -88,9 +81,14 @@ prsSubresultant a0 b0
             else
               let g = Uni.leadingCoefficient r1
                   d' = degreeDifference r1 r2
-                  psi' = if d == 0 then psi else fromMaybe psi (E.divide (S.negate g S.^ d) (psi S.^ (d - 1)))
+                  psi' = nextH (S.negate g) d psi
                   beta' = S.negate g S.* (psi' S.^ d')
                in r2 : go r1 r2 d' psi' beta'
+
+-- | The subresultant scale's update, @g^d / h^(d−1)@, exact; @h@ for
+-- @d = 0@. It is the PRS's @ψ@ with @g = −γ@, and the resultant's @h@.
+nextH :: (UnitNormal r) => r -> Word -> r -> r
+nextH g d h = if d == 0 then h else divideExactly (g S.^ d) (h S.^ (d - 1))
 
 degreeDifference :: Uni r -> Uni r -> Word
 degreeDifference p q = fromMaybe 0 (Uni.degree p) - fromMaybe 0 (Uni.degree q)
@@ -122,7 +120,7 @@ resultant a0 b0
           -- h^(1 − deg a) lc(b)^(deg a)
           let n = deg a
               lb = Uni.leadingCoefficient b
-              h' = if n == 0 then h else fromMaybe h (E.divide (lb S.^ n) (h S.^ (n - 1)))
+              h' = nextH lb n h
            in s S.* h'
       | otherwise =
           let delta = deg a - deg b
@@ -130,7 +128,7 @@ resultant a0 b0
               r = Uni.pseudoRemainder a b
               b' = divideBy (g S.* (h S.^ delta)) r
               g' = Uni.leadingCoefficient b
-              h' = if delta == 0 then h else fromMaybe h (E.divide (g' S.^ delta) (h S.^ (delta - 1)))
+              h' = nextH g' delta h
            in loop b b' g' h' s'
 
 -- | The resultant with respect to the named variable: a polynomial in the

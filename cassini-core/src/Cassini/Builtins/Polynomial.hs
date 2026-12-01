@@ -29,7 +29,7 @@
 --   @(-1 + x) (1 + x)@ without factoring anything.
 module Cassini.Builtins.Polynomial (definitions) where
 
-import Cassini.Algebra.Class (UnitNormal (..))
+import Cassini.Algebra.Class (UnitNormal (..), divideExactly)
 import Cassini.Attributes (Attribute (..), isNumericFunction, member)
 import Cassini.Builtins.Define (Definition, args, define, down, infinity, number)
 import Cassini.Builtins.Held (overList, unary)
@@ -39,12 +39,14 @@ import Cassini.Eval.Kernel (Kernel, lookupAttributes)
 import Cassini.Number (toRational')
 import Cassini.Poly.Convert (exponentsFit, fromPolynomial, rationalVariables, symbolicPower, toPolynomial, variables)
 import Cassini.Poly.Factor (squarefreeRational)
-import Cassini.Poly.GCD (Rung (Subresultant), gcdRational, rationalContent)
+import Cassini.Poly.GCD (Rung (Subresultant), gcdRational, rationalContent, rationalGcd)
 import Cassini.Poly.Multi (Lex, Multi, Vars, varList)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Resultant (discriminantIn, resultantIn)
 import Cassini.Simplify.Rational (algebraicExpand)
+import Cassini.Structure (freeOf)
 import Data.Euclidean qualified as E
+import Data.Map.Strict qualified as Map
 import Data.Semiring qualified as S
 import Data.Set qualified as Set
 import Effectful (Eff, (:>))
@@ -83,10 +85,14 @@ gcdQ = gcdRational Subresultant
 -- them; 'Nothing' if one is not a polynomial in them.
 polynomials :: [Expr] -> Maybe (Vars Expr, [P])
 polynomials es = do
-  let vs = Multi.vars (concatMap (varList . variables) es)
-      sorted = Multi.vars (Set.toAscList (Set.fromList (varList vs)))
-  ps <- traverse (toPolynomial sorted) es
-  Just (sorted, ps)
+  let vs = variablesOfAll variables es
+  ps <- traverse (toPolynomial vs) es
+  Just (vs, ps)
+
+-- | The variables of all the expressions, by one of "Cassini.Poly.Convert"'s
+-- readings, in canonical order.
+variablesOfAll :: (Expr -> Vars Expr) -> [Expr] -> Vars Expr
+variablesOfAll f es = Multi.vars (Set.toAscList (Set.fromList (concatMap (varList . f) es)))
 
 -- | The rational content and the primitive integer part, whose leading
 -- coefficient is positive; @(0, 0)@ for zero.
@@ -111,9 +117,9 @@ scaled c p = fromPolynomial (Multi.scale c p)
 polynomialGCD :: [Expr] -> Maybe Expr
 polynomialGCD es = do
   guard (not (null es) && all exponentsFit es)
-  if all expanded es then expandedGCD es else factoredGCD es
+  if all expanded es then expandedGCD es else factoredGCD vs es
   where
-    vs = Multi.vars (Set.toAscList (Set.fromList (concatMap (varList . rationalVariables) es)))
+    vs = variablesOfAll rationalVariables es
     expanded e = case readTerm False vs e of
       Rat _ [(_, 1)] [] -> True
       Rat _ [] [] -> True
@@ -121,20 +127,20 @@ polynomialGCD es = do
 
 -- | The GCD of rational functions, factor by factor: on each element of a
 -- coprime basis of all their factors, the least net exponent.
-factoredGCD :: [Expr] -> Maybe Expr
-factoredGCD es = do
-  let vs = Multi.vars (Set.toAscList (Set.fromList (concatMap (varList . rationalVariables) es)))
-      rats = [readTerm True vs e | e <- es, e /= Int_ 0]
-      polys = traverse (\(f, a) -> (,a) <$> f.fPoly)
-  sides <- traverse (\r -> (r.rCoeff,,) <$> polys r.rNum <*> polys r.rDen) rats
+factoredGCD :: Vars Expr -> [Expr] -> Maybe Expr
+factoredGCD vs es = do
+  let rats = [readTerm True vs e | e <- es, e /= Int_ 0]
+  sides <- traverse (\r -> (r.rCoeff,,) <$> polyFactors r.rNum <*> polyFactors r.rDen) rats
   case sides of
     [] -> Just (Int_ 0)
     _ -> do
       let basis = map (snd . integerParts) (coprimeBasis (concat [map fst n <> map fst d | (_, n, d) <- sides]))
           exponents = [(k0 * un / ud, zipWith (-) en ed) | (k0, n, d) <- sides, let (en, un) = express basis n, let (ed, ud) = express basis d]
-          net = [foldl' min (fromMaybe 0 (listToMaybe ks)) ks | l <- [0 .. length basis - 1], let ks = mapMaybe (listToMaybe . drop l . snd) exponents]
-          contents = map (abs . fst) exponents
-          c = fromInteger (foldl' gcd 0 (map numerator contents)) / fromInteger (foldl' lcm 1 (map denominator contents))
+          -- each basis element's least exponent over the inputs
+          net = case map snd exponents of
+            [] -> 0 <$ basis
+            r : rs -> foldl' (zipWith min) r rs
+          c = rationalGcd (map fst exponents)
       Just (writeRat (Rat c [(polyFactor b, k) | (b, k) <- zip basis net, k > 0] [(polyFactor b, negate k) | (b, k) <- zip basis net, k < 0]))
 
 -- | The GCD of expanded polynomials, expanded.
@@ -142,11 +148,8 @@ expandedGCD :: [Expr] -> Maybe Expr
 expandedGCD es = do
   (_, ps) <- polynomials es
   let g = foldl' gcdQ S.zero ps
-      contents = [rationalContent p | p <- ps, not (Multi.isZero p)]
-      c = case contents of
-        [] -> 0
-        cs -> fromInteger (foldl' gcd 0 (map numerator cs)) / fromInteger (foldl' lcm 1 (map denominator cs))
-  Just (scaled (abs c) (snd (integerParts g)))
+      c = rationalGcd [rationalContent p | p <- ps, not (Multi.isZero p)]
+  Just (scaled c (snd (integerParts g)))
 
 -- * Resultant and Discriminant
 
@@ -225,19 +228,13 @@ coefficientRule = \case
   where
     coefficientOf e form n = do
       ts <- expandedTerms e
-      let wanted = [(b, k * n) | (b, k) <- formExponents form, k * n /= 0]
-          bases = map fst (formExponents form)
-          matching = [rest | t <- ts, let (es, rest) = splitTerm bases t, sameExponents es wanted]
+      let exps = formExponents form
+          wanted = Map.fromList [(b, k * n) | (b, k) <- exps, k * n /= 0]
+          bases = map fst exps
+          matching = [rest | t <- ts, let (es, rest) = splitTerm bases t, Map.filter (/= 0) (Map.fromListWith (+) es) == wanted]
       Just $ case matching of
         [] -> Int_ 0
         cs -> apply sPlus (map product' cs)
-    sameExponents es wanted =
-      let total = foldl' (\acc (b, k) -> insertWith b k acc) [] es
-       in sortOn fst' [(b, k) | (b, k) <- total, k /= 0] == sortOn fst' wanted
-    insertWith b k acc = case break ((== b) . fst) acc of
-      (before, (_, k0) : after) -> before <> ((b, k0 + k) : after)
-      _ -> (b, k) : acc
-    fst' (b, _) = b
 
 product' :: [Expr] -> Expr
 product' = \case
@@ -271,7 +268,7 @@ exponentRule = \case
       _ -> Just (form, 1)
     termExponent base k t = do
       let (symbolic, numeric, rest) = foldr (classify base) ([], 0, []) (factorsOf t)
-      guard (not (any (\f -> isDenominator f && not (freeOf' f base)) rest))
+      guard (not (any (\f -> isDenominator f && not (freeOf f base)) rest))
       let n = number (numeric / k)
       Just $ case symbolic of
         [] -> n
@@ -281,14 +278,12 @@ exponentRule = \case
       Call p [b, Num e] | p == sPower, b == base -> (ss, n + toRational' e, rest)
       Call p [b, s] | p == sPower, b == base -> (s : ss, n, rest)
       _ -> (ss, n, f : rest)
-    isDenominator = \case
-      Call p [_, Num e] | p == sPower -> toRational' e < 0
-      d -> maybe False ((< 0) . snd) (symbolicPower d)
-    freeOf' u t
-      | u == t = False
-      | otherwise = case u of
-          App g as -> freeOf' g t && all (`freeOf'` t) as
-          _ -> True
+
+-- | Whether a factor is a denominator: a power with a negative exponent.
+isDenominator :: Expr -> Bool
+isDenominator = \case
+  Call p [_, Num e] | p == sPower -> toRational' e < 0
+  d -> maybe False ((< 0) . snd) (symbolicPower d)
 
 -- * Variables
 
@@ -387,19 +382,32 @@ readTerm deep vs u = foldl' add (Rat 1 [] []) (factorsOf u)
       | deep, Call p ts <- b, p == sPlus, any hasDenominator ts = combine vs ts
       | otherwise = withContent (Factor b (toPolynomial vs b) False)
     hasDenominator t = any isDenominator (factorsOf t) || any (\case Call p ts | p == sPlus -> any hasDenominator ts; _ -> False) (factorsOf t)
-    isDenominator = \case
-      Call p [_, Num e] | p == sPower -> toRational' e < 0
-      d -> maybe False ((< 0) . snd) (symbolicPower d)
+
+-- | A term over one denominator: a sum combined, anything else read deeply.
+overOneDenominator :: Vars Expr -> Expr -> Rat
+overOneDenominator vs = \case
+  Call p ts | p == sPlus -> combine vs ts
+  e -> readTerm True vs e
+
+-- | The factors' polynomials with their exponents; 'Nothing' if one is not a
+-- polynomial.
+polyFactors :: [(Factor, Integer)] -> Maybe [(P, Integer)]
+polyFactors = traverse (\(f, a) -> (,a) <$> f.fPoly)
+
+-- | The product of the factors' polynomials to their exponents; 'Nothing' if
+-- one is not a polynomial.
+polyProduct :: [(Factor, Integer)] -> Maybe P
+polyProduct fs = foldl' (S.*) S.one . map (uncurry (S.^)) <$> polyFactors fs
 
 -- | A factor alone, its content taken out when it is a sum whose content is
 -- not ±1.
 withContent :: Factor -> Rat
 withContent f = case f.fPoly of
   Just p
-    | length (Multi.toTerms p) >= 2,
-      let c = rationalContent p,
+    | Multi.termCount p >= 2,
+      (c, pp) <- integerParts p,
       abs c /= 1 ->
-        Rat c [(polyFactor (Multi.scale (recip c) p), 1)] []
+        Rat c [(polyFactor pp, 1)] []
   Just p | Just c <- Multi.constantValue p -> Rat c [] []
   _ -> Rat 1 [(f, 1)] []
 
@@ -419,40 +427,34 @@ power (Rat c n d) k
 cancelFactors :: Rat -> Rat
 cancelFactors r = case firstPair of
   Nothing -> r
-  Just (i, j, g) -> cancelFactors (split i j g)
+  Just (num, den, g) -> cancelFactors (split num den g)
   where
-    indexed = zip [0 :: Int ..]
     firstPair =
       listToMaybe
-        [ (i, j, g)
-        | (i, (Factor _ (Just p) _, _)) <- indexed r.rNum,
-          (j, (Factor _ (Just q) _, _)) <- indexed r.rDen,
+        [ ((p, a, restNum), (q, b, restDen), g)
+        | ((Factor _ (Just p) _, a), restNum) <- picks r.rNum,
+          ((Factor _ (Just q) _, b), restDen) <- picks r.rDen,
           let g = gcdQ p q,
           isNothing (Multi.constantValue g)
         ]
-    split i j g =
-      let (np, a) = at i r.rNum
-          (dq, b) = at j r.rDen
-          m = min a b
-          piece f = fromPoly (exact f g)
-          fromPoly p = power (withPolynomial p)
-          rest xs k = [x | (l, x) <- indexed xs, l /= k]
-          numPart = times (piece np a) (power (withPolynomial g) (a - m))
-          denPart = times (piece dq b) (power (withPolynomial g) (b - m))
-       in times (Rat r.rCoeff (rest r.rNum i) (rest r.rDen j)) (times numPart (power denPart (-1)))
-    at k xs = case drop k xs of
-      x : _ -> x
-      [] -> (Factor (Int_ 1) Nothing False, 0)
-    exact f g = case f.fPoly of
-      Just p -> fromMaybe p (E.divide p g)
-      Nothing -> S.one
+    split (p, a, restNum) (q, b, restDen) g =
+      let m = min a b
+          -- a factor to the power k, g's share of it cancelled
+          piece f k = times (power (withPolynomial (divideExactly f g)) k) (power (withPolynomial g) (k - m))
+       in times (Rat r.rCoeff restNum restDen) (times (piece p a) (power (piece q b) (-1)))
+
+-- | Each element with the others, in order.
+picks :: [a] -> [(a, [a])]
+picks = \case
+  [] -> []
+  x : xs -> (x, xs) : [(y, x : ys) | (y, ys) <- picks xs]
 
 -- | A polynomial as a touched factor, its rational content taken out and its
 -- leading coefficient made positive.
 withPolynomial :: P -> Rat
 withPolynomial p = case Multi.constantValue p of
   Just c -> Rat c [] []
-  Nothing -> let c = rationalContent p in Rat c [(polyFactor (Multi.scale (recip c) p), 1)] []
+  Nothing -> let (c, pp) = integerParts p in Rat c [(polyFactor pp, 1)] []
 
 -- | A combined numerator, as WL writes it: a content of ±1 is left in the
 -- sum, whatever its leading coefficient's sign, and any other content is
@@ -495,9 +497,7 @@ cancel e = case e of
 together :: Expr -> Expr
 together e =
   let vs = rationalVariables e
-      r0 = case e of
-        Call p ts | p == sPlus -> combine vs ts
-        _ -> readTerm True vs e
+      r0 = overOneDenominator vs e
       r = cancelFactors r0
    in if untouched r0 r then e else writeRat r
 
@@ -507,18 +507,19 @@ together e =
 combine :: Vars Expr -> [Expr] -> Rat
 combine vs ts = fromMaybe opaque $ do
   -- every factor must be a polynomial for the sum to be combined
-  dens <- traverse (traverse (\(f, b) -> (,b) <$> f.fPoly) . (.rDen)) rats
-  nums <- traverse (\r -> (r.rCoeff,) <$> traverse (\(f, a) -> (S.^ a) <$> f.fPoly) r.rNum) rats
+  dens <- traverse (polyFactors . (.rDen)) rats
+  nums <- traverse (\r -> (r.rCoeff,) <$> polyProduct r.rNum) rats
   let basis = coprimeBasis (concatMap (map fst) dens)
       -- each term's denominator over the basis, and the unit left over
       expressed = map (express basis) dens
-      top = [foldl' max 0 [ms !! l | (ms, _) <- expressed] | l <- [0 .. length basis - 1]]
+      -- each basis element's greatest exponent over the terms
+      top = foldl' (zipWith max) (0 <$ basis) (map fst expressed)
       summed =
         foldl'
           (S.+)
           S.zero
-          [ Multi.scale (c / u) (foldl' (S.*) S.one ns S.* foldl' (S.*) S.one (zipWith (S.^) basis (zipWith (-) top ms)))
-          | ((c, ns), (ms, u)) <- zip nums expressed
+          [ Multi.scale (c / u) (n S.* foldl' (S.*) S.one (zipWith (S.^) basis (zipWith (-) top ms)))
+          | ((c, n), (ms, u)) <- zip nums expressed
           ]
   Just $
     times
@@ -527,7 +528,6 @@ combine vs ts = fromMaybe opaque $ do
   where
     rats = map (readTerm True vs) ts
     opaque = Rat 1 [(Factor (apply sPlus ts) Nothing False, 1)] []
-    (!!) xs k = fromMaybe 0 (listToMaybe (drop k xs))
 
 -- | A coprime basis of a list of polynomials: pairwise coprime, normal,
 -- non-constant polynomials whose products give each input up to a unit,
@@ -537,25 +537,21 @@ coprimeBasis = foldl' insert []
   where
     insert basis p
       | isJust (Multi.constantValue p) = basis
-      | otherwise = case break (\b -> isNothing (Multi.constantValue (gcdQ b p))) basis of
+      | otherwise = case break (isNothing . Multi.constantValue . snd) [(b, gcdQ b p) | b <- basis] of
           (_, []) -> basis <> [normal p]
-          (before, b : after) ->
-            let g = gcdQ b p
-                b' = exactly b g
-                p' = exactly p g
-             in foldl' insert (before <> after) [g, b', p']
-    exactly a b = fromMaybe a (E.divide a b)
+          (before, (b, g) : after) ->
+            foldl' insert (map fst (before <> after)) [g, divideExactly b g, divideExactly p g]
 
 -- | A product of polynomials with exponents over a coprime basis: each basis
 -- element's exponent, and the constant left over.
 express :: [P] -> [(P, Integer)] -> ([Integer], Rational)
-express basis fs = (map snd counted, leftover)
+express basis fs = (counted, leftover)
   where
     whole = foldl' (S.*) S.one [p S.^ k | (p, k) <- fs]
-    (counted, rest) = foldl' (\(acc, q) b -> let (k, q') = strip b q 0 in (acc <> [(b, k)], q')) ([], whole) basis
+    (rest, counted) = mapAccumL (\q b -> strip b q 0) whole basis
     strip b q k = case E.divide q b of
       Just q' -> strip b q' (k + 1)
-      Nothing -> (k, q)
+      Nothing -> (q, k)
     leftover = fromMaybe 1 (Multi.constantValue rest)
 
 -- * FactorSquareFree
@@ -566,9 +562,8 @@ express basis fs = (map snd counted, leftover)
 factorSquareFree :: Expr -> Expr
 factorSquareFree e =
   let vs = rationalVariables e
-      Rat c n d = cancelFactors (case e of Call p ts | p == sPlus -> combine vs ts; _ -> readTerm True vs e)
-      whole xs = traverse (\(f, a) -> (S.^ a) <$> f.fPoly) xs <&> foldl' (S.*) S.one
-   in case (whole n, whole d) of
+      Rat c n d = cancelFactors (overOneDenominator vs e)
+   in case (polyProduct n, polyProduct d) of
         (Just top, Just bottom) ->
           let (ut, ft) = decompose top
               (ub, fb) = decompose bottom
@@ -578,7 +573,7 @@ factorSquareFree e =
   where
     decompose p =
       let (u, fs) = squarefreeRational p
-          parts = [(rationalContent f, Multi.scale (recip (rationalContent f)) f, k) | (f, k) <- fs]
+          parts = [(r, f', k) | (f, k) <- fs, let (r, f') = integerParts f]
        in ( u * product [r ^ k | (r, _, k) <- parts],
             [(polyFactor f, toInteger k) | (_, f, k) <- parts]
           )

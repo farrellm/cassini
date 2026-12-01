@@ -5,7 +5,7 @@
 module Test.Cassini.Poly (tests) where
 
 import Cassini.Algebra.Class (UnitNormal (..))
-import Cassini.Core.Expr (Expr, mkString)
+import Cassini.Core.Expr (Expr)
 import Cassini.Poly.Convert (fromPolynomial, toPolynomial, variables)
 import Cassini.Poly.Factor (squarefree, squarefreeRational)
 import Cassini.Poly.GCD (Rung (..), gcdRational, gcdUni, gcdWith, prsEuclidean, prsPrimitive, prsSubresultant, rungs)
@@ -14,13 +14,11 @@ import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Resultant (discriminantIn, resultant, resultantIn)
 import Cassini.Poly.Uni (Uni)
 import Cassini.Poly.Uni qualified as Uni
-import Cassini.Script (resolveName)
-import Cassini.Syntax.Parser (parseExpr)
 import Data.Euclidean qualified as E
 import Data.Ratio ((%))
 import Data.Semiring (Ring)
 import Data.Semiring qualified as S
-import Test.Kernel (eval, ff, std)
+import Test.Kernel (eval, ff, parseInfix, std)
 import Test.QuickCheck (Gen, Property, chooseInt, chooseInteger, counterexample, elements, forAll, property, shuffle, sublistOf, vectorOf, (.&&.), (===), (==>))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
@@ -271,9 +269,7 @@ genRung = elements rungs
 -- * Fixtures
 
 expr :: Text -> Expr
-expr t = case parseExpr resolveName t of
-  Right e -> fst (eval std e)
-  Left err -> mkString ("parse error: " <> err)
+expr = fst . eval std . parseInfix
 
 -- | A polynomial written infix, in its own variables; zero if it is not
 -- one, which no expected value here is.

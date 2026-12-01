@@ -40,6 +40,7 @@ import Cassini.Core.Expr (Expr, apply, pattern Call, pattern Int_, pattern Num)
 import Cassini.Core.Expr qualified as Expr
 import Cassini.Core.Symbol (sPlus, sPower, sTimes)
 import Cassini.Number (fromRational', toRational')
+import Cassini.Number.Integer (powMod)
 import Cassini.Poly.Multi (MonomialOrder, Multi, Vars)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Structure (freeOf)
@@ -103,13 +104,18 @@ number = Expr.mkNumber . fromRational'
 -- >>> varList (variables (apply sPlus [apply sTimes [x, apply sPlus [y, Int_ 1]], apply sPower [sinx, Int_ 2]]))
 -- [Sin[x],x,y]
 variables :: Expr -> Vars Expr
-variables = Multi.vars . Set.toAscList . go
+variables = variablesBy (>= 1)
+
+-- | The generalized variables, in canonical order, when a power whose
+-- integer exponent passes the test is read as its base's.
+variablesBy :: (Integer -> Bool) -> Expr -> Vars Expr
+variablesBy readable = Multi.vars . Set.toAscList . go
   where
     go u = case u of
       Num _ -> Set.empty
       Call p ts | p == sPlus || p == sTimes -> Set.unions (map go ts)
-      Call p [b, Int_ n] | p == sPower, n >= 1 -> go b
-      _ | Just (v, k) <- symbolicPower u, k >= 1 -> Set.singleton v
+      Call p [b, Int_ n] | p == sPower, readable n -> go b
+      _ | Just (v, k) <- symbolicPower u, readable k -> Set.singleton v
       _ -> Set.singleton u
 
 -- | A power whose exponent is an integer multiple of a symbolic one,
@@ -155,14 +161,7 @@ exponentsFit u = degreeBound u <= toInteger (maxBound :: Word)
 -- >>> varList (rationalVariables (apply sPower [apply sPlus [x, Int_ 1], Int_ (-2)]))
 -- [x]
 rationalVariables :: Expr -> Vars Expr
-rationalVariables = Multi.vars . Set.toAscList . go
-  where
-    go u = case u of
-      Num _ -> Set.empty
-      Call p ts | p == sPlus || p == sTimes -> Set.unions (map go ts)
-      Call p [b, Int_ n] | p == sPower, n /= 0 -> go b
-      _ | Just (v, _) <- symbolicPower u -> Set.singleton v
-      _ -> Set.singleton u
+rationalVariables = variablesBy (/= 0)
 
 -- | An expression as a quotient of polynomials in the given variables,
 -- neither reduced nor normalized; 'Nothing' if it is not a rational
@@ -231,16 +230,12 @@ nonZeroAtSample vs u = any (maybe False (/= 0) . residue . point) [1, 2]
               Call t fs | t == sTimes -> foldlM (\a f -> (\b -> a * b `mod` modulus) <$> go f) 1 fs
               Call p [b, Int_ n] | p == sPower -> do
                 r <- go b
-                if n >= 0 then Just (powMod r n) else (`powMod` negate n) <$> inverse r
+                if n >= 0 then Just (powMod r n modulus) else (\i -> powMod i (negate n) modulus) <$> inverse r
               _ | Just (v, k) <- symbolicPower e -> go (apply sPower [v, Int_ k])
               _ -> Nothing
     inverse r
       | r `mod` modulus == 0 = Nothing
-      | otherwise = Just (powMod r (modulus - 2))
-    powMod b0 e0 = loop (b0 `mod` modulus) e0 1
-      where
-        loop _ 0 acc = acc
-        loop b e acc = loop (b * b `mod` modulus) (e `div` 2) (if odd e then acc * b `mod` modulus else acc)
+      | otherwise = Just (powMod r (modulus - 2) modulus)
 
 -- | The Mersenne prime \(2^{61} - 1\), 'nonZeroAtSample'\'s modulus.
 modulus :: Integer

@@ -119,7 +119,7 @@ expansionCost e = let (t, d) = go e in t * max 1 d
     multipliers = \case
       Call p ts | p == sPlus -> concatMap multipliers ts
       Call t [Num c, Call p ts] | t == sTimes, p == sPlus -> map (* scale c) (concatMap multipliers ts)
-      Call t (Num c : _ : _) | t == sTimes -> [min (trigonometricBudget + 1) (scale c)]
+      Call t (Num c : _ : _) | t == sTimes -> [cap (scale c)]
       _ -> [1]
     scale c = max 1 (abs (numerator (toRational' c)))
     -- The multisets of size n from t terms, capped: the factors are each

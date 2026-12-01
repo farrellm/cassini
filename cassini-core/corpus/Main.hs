@@ -48,7 +48,7 @@ import Test.Corpus.Expreduce qualified as Expreduce
 import Test.Corpus.Mathics qualified as Mathics
 import Test.Corpus.SymPy qualified as SymPy
 import Test.Corpus.Wolfram qualified as Wolfram
-import Test.Script (Entries, entries, sameOutput)
+import Test.Script (Entries, entries, equalInCassini, sameOutput)
 
 data Options = Options
   { sources :: ![Text],
@@ -158,7 +158,7 @@ semantically only expected actual = allM same ks
     ac = entries actual
     ks = maybe (ordNub (map fst (Map.keys ex))) pure only
     same k = case (Map.lookup (k, "Out") ex, Map.lookup (k, "Out") ac) of
-      (Just [e], Just [a]) -> runScript ("Equal[" <> e <> ", " <> a <> "]") <&> \out -> Map.lookup (1, "Out") (entries out) == Just ["True"]
+      (Just [e], Just [a]) -> equalInCassini e a
       _ -> pure False
 
 -- | The lines up to and including the @n@th input: script mode's inputs are

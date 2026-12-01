@@ -27,10 +27,11 @@ module Cassini.Poly.Uni
     pseudoQuotRem,
     pseudoRemainder,
     exactQuotient,
+    divideBy,
   )
 where
 
-import Cassini.Algebra.Class (UnitNormal (..))
+import Cassini.Algebra.Class (UnitNormal (..), divideExactly)
 import Data.Euclidean (Euclidean, Field, GcdDomain)
 import Data.Euclidean qualified as E
 import Data.Poly.Semiring (VPoly)
@@ -66,9 +67,7 @@ instance (Eq a, UnitNormal a) => UnitNormal (Uni a) where
   unit p = constant (unit (leadingCoefficient p))
   normal p = case leadingCoefficient p of
     c | c == S.zero -> p
-    c -> exactQuotientBy (unit c) p
-    where
-      exactQuotientBy u = mapCoefficients (\x -> fromMaybe x (E.divide x u))
+    c -> divideBy (unit c) p
 
 -- | From coefficients, lowest degree first; trailing zeros are dropped.
 --
@@ -132,6 +131,11 @@ derivative (Uni p) = Uni (P.deriv p)
 evaluateAt :: (Semiring a) => a -> Uni a -> a
 evaluateAt x = foldr (\c acc -> c `S.plus` (x `S.times` acc)) S.zero . coefficients
 
+-- | Every coefficient divided exactly by a non-zero element known to divide
+-- it ('divideExactly').
+divideBy :: (Eq a, GcdDomain a) => a -> Uni a -> Uni a
+divideBy d = mapCoefficients (`divideExactly` d)
+
 -- | Pseudo-division (Geddes et al. §2.3): for @b ≠ 0@ of degree @n@ and @a@
 -- of degree @m@, @(q, r)@ with @lc(b)^(m−n+1) a = q b + r@ and
 -- @deg r < n@. When @m < n@ it is @(0, a)@, with no scaling.
@@ -148,15 +152,29 @@ pseudoQuotRem a b = case (degree a, degree b) of
     go e q r = case degree r of
       Just dr
         | dr >= n0 ->
-            let s = monomial (dr - n0) (leadingCoefficient r)
-             in go (e - 1 :: Word) (scale lb q `S.plus` s) (scale lb r `S.minus` (s `S.times` b))
+            let c = leadingCoefficient r
+             in go (e - 1 :: Word) (scale lb q `S.plus` monomial (dr - n0) c) (scale lb r `S.minus` shifted (dr - n0) c b)
       _ ->
         let f = lb S.^ e
          in (scale f q, scale f r)
 
--- | The pseudo-remainder, @prem(a, b)@.
+-- | The pseudo-remainder, @prem(a, b)@: 'pseudoQuotRem'\'s, without
+-- building the quotient.
 pseudoRemainder :: (Eq a, Ring a) => Uni a -> Uni a -> Uni a
-pseudoRemainder a b = snd (pseudoQuotRem a b)
+pseudoRemainder a b = case (degree a, degree b) of
+  (Just m, Just n) | m >= n -> go (m - n + 1) a
+  _ -> a
+  where
+    n0 = fromMaybe 0 (degree b)
+    lb = leadingCoefficient b
+    go e r = case degree r of
+      Just dr | dr >= n0 -> go (e - 1 :: Word) (scale lb r `S.minus` shifted (dr - n0) (leadingCoefficient r) b)
+      _ -> scale (lb S.^ e) r
+
+-- | @c x^k b@, by shifting and scaling @b@: a product with the dense
+-- monomial would multiply its @k@ zeros too.
+shifted :: (Eq a, Semiring a) => Word -> a -> Uni a -> Uni a
+shifted k c (Uni b) = Uni (P.scale k c b)
 
 -- | @a / b@ when @b@ divides @a@ exactly; 'Nothing' otherwise, and for
 -- @b = 0@.
@@ -177,8 +195,7 @@ exactQuotient a b
         | dr < n -> Nothing
         | otherwise -> do
             c <- E.divide (leadingCoefficient r) lb
-            let s = monomial (dr - n) c
-                r' = r `S.minus` (s `S.times` b)
+            let r' = r `S.minus` shifted (dr - n) c b
             -- a division that does not lower the degree is not exact
             guard (maybe True (< dr) (degree r'))
-            go (q `S.plus` s) r'
+            go (q `S.plus` monomial (dr - n) c) r'

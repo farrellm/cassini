@@ -11,9 +11,10 @@
 -- by a sign, or over ℚ by any non-zero factor. 'UnitNormal' fixes the
 -- choice, which is what lets the GCD ladder's rungs be compared (§7.3) and
 -- a content be divided out exactly.
-module Cassini.Algebra.Class (UnitNormal (..), normalize) where
+module Cassini.Algebra.Class (UnitNormal (..), divideExactly) where
 
 import Data.Euclidean (GcdDomain)
+import Data.Euclidean qualified as E
 import Data.Semiring (Ring)
 
 -- | An integral domain whose elements have a chosen associate.
@@ -33,9 +34,11 @@ class (Ring a, GcdDomain a) => UnitNormal a where
   -- | The normal part, the chosen associate.
   normal :: a -> a
 
--- | The normal part, under the name the GCD code reads best with.
-normalize :: (UnitNormal a) => a -> a
-normalize = normal
+-- | @a / b@ for a @b@ known to divide @a@ exactly. Where it does not, @a@ is
+-- returned as it is, which no caller reaches: each divides by a GCD, a
+-- content or a unit of what it divides.
+divideExactly :: (GcdDomain a) => a -> a -> a
+divideExactly a b = fromMaybe a (E.divide a b)
 
 -- | The sign is the unit: normal integers are non-negative.
 instance UnitNormal Integer where

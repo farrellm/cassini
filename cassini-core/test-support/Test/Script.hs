@@ -8,6 +8,7 @@ module Test.Script
     entries,
     sameOutput,
     canonical,
+    equalInCassini,
   )
 where
 
@@ -17,7 +18,7 @@ import Cassini.Core.Expr (Expr, mkApp, pattern App, pattern Sym)
 import Cassini.Core.Order (compareCanonical)
 import Cassini.Eval.Kernel (KernelState (..))
 import Cassini.Rules (SymbolInfo (..))
-import Cassini.Script (resolveName)
+import Cassini.Script (resolveName, runScript)
 import Cassini.Syntax.FullForm (parseFullForm)
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
@@ -26,6 +27,11 @@ import Data.Vector qualified as V
 -- | A script's output: @Label[k]: text@ lines, by input number and label
 -- (@Out@, @Message@, @Trace@), in order.
 type Entries = Map (Int, Text) [Text]
+
+-- | Whether Cassini evaluates @Equal@ of two FullForm expressions to @True@,
+-- which is 'Cassini.Zero.isZero' of their difference (§5.6).
+equalInCassini :: Text -> Text -> IO Bool
+equalInCassini a b = runScript ("Equal[" <> a <> ", " <> b <> "]") <&> \out -> Map.lookup (1, "Out") (entries out) == Just ["True"]
 
 -- | Parse a script's output.
 entries :: Text -> Entries

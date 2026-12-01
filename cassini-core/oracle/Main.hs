@@ -36,7 +36,7 @@ import System.Directory (doesFileExist, listDirectory)
 import System.Exit (ExitCode (ExitSuccess))
 import System.FilePath (takeBaseName, takeExtension, (</>))
 import System.Process (readProcessWithExitCode)
-import Test.Script (Entries, entries, sameOutput)
+import Test.Script (Entries, entries, equalInCassini, sameOutput)
 
 data Verdict = Agree | Disagree !Text | Inconclusive !Text
 
@@ -172,13 +172,16 @@ compareRuns messages ours theirs = forM ks $ \k -> do
 semantic :: Text -> Text -> IO Verdict
 semantic ours theirs = case (parse ours, parse theirs) of
   (Just a, Just b) -> do
-    equal <- entries <$> runScript ("Equal[" <> fullForm a <> ", " <> fullForm b <> "]")
-    out <- entries <$> runScript ("Plus[" <> fullForm a <> ", Times[-1, " <> fullForm b <> "]]")
-    pure $ case (Map.lookup (1, "Out") equal, Map.lookup (1, "Out") out) of
-      (Just ["True"], _) -> Agree
-      (_, Just ["0"]) -> Agree
-      (_, Just [d]) | isNumber d -> Disagree (ours <> " /= " <> theirs)
-      _ -> Inconclusive (ours <> " vs " <> theirs)
+    equal <- equalInCassini (fullForm a) (fullForm b)
+    if equal
+      then pure Agree
+      else do
+        -- the difference is evaluated only when Equal did not settle it
+        out <- entries <$> runScript ("Plus[" <> fullForm a <> ", Times[-1, " <> fullForm b <> "]]")
+        pure $ case Map.lookup (1, "Out") out of
+          Just ["0"] -> Agree
+          Just [d] | isNumber d -> Disagree (ours <> " /= " <> theirs)
+          _ -> Inconclusive (ours <> " vs " <> theirs)
   _ -> pure (Inconclusive (ours <> " vs " <> theirs))
   where
     parse t = rightToMaybe (parseFullForm resolveName t)

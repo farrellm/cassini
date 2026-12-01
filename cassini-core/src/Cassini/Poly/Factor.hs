@@ -16,8 +16,8 @@
 -- polynomial, which is §5.5 step 2's variant, at 2b.
 module Cassini.Poly.Factor (squarefree, squarefreeRational, squarefreeIn) where
 
-import Cassini.Algebra.Class (UnitNormal (..))
-import Cassini.Poly.GCD (contentIn, gcdMulti, overIntegers, primitivePartIn)
+import Cassini.Algebra.Class (UnitNormal (..), divideExactly)
+import Cassini.Poly.GCD (clearDenominators, contentAndPrimitivePartIn, gcdMulti)
 import Cassini.Poly.Multi (MonomialOrder, Multi)
 import Cassini.Poly.Multi qualified as Multi
 import Data.Euclidean qualified as E
@@ -42,20 +42,22 @@ squarefree p
   | Multi.isZero p = (S.zero, [])
   | otherwise =
       let fs = decompose p
-          rest = foldl' (\acc (f, k) -> fromMaybe acc (E.divide acc (f S.^ k))) p fs
-       in (fromMaybe S.one (Multi.constantValue rest), fs)
+          -- leading coefficients multiply in a monomial order, so the unit
+          -- is lc(p) / ∏ lc(fᵢ)^kᵢ, with no polynomial divided
+          lcs = foldl' (S.*) S.one [Multi.leadingCoefficient f S.^ k | (f, k) <- fs]
+       in (fromMaybe S.one (E.divide (Multi.leadingCoefficient p) lcs), fs)
   where
     decompose q = case Multi.occurring q of
       [] -> []
-      v : _ -> decompose (contentIn v q) <> squarefreeIn v (primitivePartIn v q)
+      v : _ -> let (c, pp) = contentAndPrimitivePartIn v q in decompose c <> squarefreeIn v pp
 
 -- | 'squarefree' over ℚ, computed over ℤ with the denominators cleared
 -- (as "Cassini.Poly.GCD"'s 'Cassini.Poly.GCD.gcdRational' is), each factor
 -- primitive over ℤ.
 squarefreeRational :: (Ord v, MonomialOrder ord) => Multi v ord Rational -> (Rational, [(Multi v ord Rational, Word)])
 squarefreeRational p =
-  let d = foldl' lcm 1 [denominator c | (_, c) <- Multi.toTerms p]
-      (u, fs) = squarefree (overIntegers p)
+  let (d, pz) = clearDenominators p
+      (u, fs) = squarefree pz
    in (fromInteger u / fromInteger d, [(Multi.mapCoefficients fromInteger f, k) | (f, k) <- fs])
 
 -- | Yun's algorithm in one variable, for a polynomial primitive in it: its
@@ -67,16 +69,15 @@ squarefreeIn v f
   | otherwise =
       let f' = Multi.derivative v f
           a0 = gcdMulti f f'
-          b1 = exactly f a0
-          c1 = exactly f' a0
+          b1 = divideExactly f a0
+          c1 = divideExactly f' a0
        in go 1 b1 (c1 S.- Multi.derivative v b1)
   where
-    exactly a b = fromMaybe a (E.divide a b)
     go i b d
       | maybe True (== 0) (Multi.degreeIn v b) = []
       | otherwise =
           let a = gcdMulti b d
-              b' = exactly b a
-              c' = exactly d a
+              b' = divideExactly b a
+              c' = divideExactly d a
               rest = go (i + 1) b' (c' S.- Multi.derivative v b')
            in if isJust (Multi.constantValue a) then rest else (normal a, i) : rest

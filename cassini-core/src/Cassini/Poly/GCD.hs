@@ -28,19 +28,22 @@ module Cassini.Poly.GCD
     gcdMulti,
     gcdRational,
     overIntegers,
+    clearDenominators,
     content,
     primitivePart,
     contentIn,
     primitivePartIn,
+    contentAndPrimitivePartIn,
     rationalContent,
+    rationalGcd,
   )
 where
 
 import Cassini.Algebra.Class (UnitNormal (..))
 import Cassini.Poly.Multi (MonomialOrder, Multi)
 import Cassini.Poly.Multi qualified as Multi
-import Cassini.Poly.Resultant (content, divideBy, primitivePart, prsSubresultant)
-import Cassini.Poly.Uni (Uni)
+import Cassini.Poly.Resultant (content, primitivePart, prsSubresultant)
+import Cassini.Poly.Uni (Uni, divideBy)
 import Cassini.Poly.Uni qualified as Uni
 import Data.Euclidean qualified as E
 import Data.Semiring qualified as S
@@ -104,8 +107,12 @@ gcdUni rung a b
   | Uni.isZero a = normal b
   | Uni.isZero b = normal a
   | otherwise =
-      let c = normal (E.gcd (content a) (content b))
-          final = foldl' (\_ r -> r) S.one (prs rung (primitivePart a) (primitivePart b))
+      let ca = content a
+          cb = content b
+          c = normal (E.gcd ca cb)
+          -- the primitive parts, from the contents already in hand
+          pp x cx = normal (divideBy cx x)
+          final = foldl' (\_ r -> r) S.one (prs rung (pp a ca) (pp b cb))
           g = if Uni.degree final == Just 0 then S.one else primitivePart final
        in normal (Uni.scale c g)
   where
@@ -128,14 +135,16 @@ gcdWith rung p q
   | Multi.isZero p = normal q
   | Multi.isZero q = normal p
   | otherwise =
-      let (layout, _, _) = Multi.align p q
+      let -- each reindexed once: q to p's variables and its extras, p to that
+          q' = Multi.withVars (Multi.multiVars p) q
+          layout = Multi.multiVars q'
           p' = Multi.withVars layout p
-          q' = Multi.withVars layout q
-          occurring = [v | v <- Multi.varList layout, v `elem` Multi.occurring p' || v `elem` Multi.occurring q']
           degree v = max (fromMaybe 0 (Multi.degreeIn v p')) (fromMaybe 0 (Multi.degreeIn v q'))
-       in case viaNonEmpty (minimumOn1 degree) occurring of
+          -- the occurring variables, each with its degree
+          occurring = [(d, v) | v <- Multi.varList layout, let d = degree v, d > 0]
+       in case viaNonEmpty (minimumOn1 fst) occurring of
             Nothing -> Multi.constant (normal (E.gcd (Multi.leadingCoefficient p) (Multi.leadingCoefficient q)))
-            Just v ->
+            Just (_, v) ->
               normal . Multi.withVars layout . Multi.fromRecursive v $
                 gcdUni rung (Multi.asRecursive v p') (Multi.asRecursive v q')
   where
@@ -156,9 +165,14 @@ gcdRational rung p q = normal (Multi.mapCoefficients fromInteger (gcdWith rung (
 
 -- | A polynomial over ℚ times the LCM of its denominators, over ℤ.
 overIntegers :: Multi v ord Rational -> Multi v ord Integer
-overIntegers p =
-  let d = foldl' lcm 1 [denominator c | (_, c) <- Multi.toTerms p]
-   in Multi.mapCoefficients (\c -> numerator (c * fromInteger d)) p
+overIntegers = snd . clearDenominators
+
+-- | The LCM of a polynomial's denominators, and the polynomial times it, over
+-- ℤ.
+clearDenominators :: Multi v ord Rational -> (Integer, Multi v ord Integer)
+clearDenominators p =
+  let d = foldl' lcm 1 (map denominator (Multi.coefficients p))
+   in (d, Multi.mapCoefficients (\c -> numerator (c * fromInteger d)) p)
 
 -- | The content with respect to a variable: the GCD of the coefficients of
 -- its powers, a polynomial in the others.
@@ -167,15 +181,28 @@ contentIn v = content . Multi.asRecursive v
 
 -- | The primitive part with respect to a variable.
 primitivePartIn :: (Ord v, MonomialOrder ord, Eq a, UnitNormal a) => v -> Multi v ord a -> Multi v ord a
-primitivePartIn v p = Multi.withVars (Multi.multiVars p) (Multi.fromRecursive v (divideBy (contentIn v p) (Multi.asRecursive v p)))
+primitivePartIn v = snd . contentAndPrimitivePartIn v
+
+-- | 'contentIn' and 'primitivePartIn' together, the recursive view and the
+-- content computed once.
+contentAndPrimitivePartIn :: (Ord v, MonomialOrder ord, Eq a, UnitNormal a) => v -> Multi v ord a -> (Multi v ord a, Multi v ord a)
+contentAndPrimitivePartIn v p =
+  let r = Multi.asRecursive v p
+      c = content r
+   in (c, Multi.withVars (Multi.multiVars p) (Multi.fromRecursive v (divideBy c r)))
 
 -- | The rational content of a polynomial over ℚ: the GCD of the numerators
 -- over the LCM of the denominators, signed so that the quotient's leading
 -- coefficient is positive, which makes the quotient a primitive polynomial
 -- over ℤ. Zero for zero.
 rationalContent :: Multi v ord Rational -> Rational
-rationalContent p = case map snd (Multi.toTerms p) of
+rationalContent p =
+  let c = rationalGcd (Multi.coefficients p)
+   in if Multi.leadingCoefficient p < 0 then negate c else c
+
+-- | The non-negative GCD of rationals: the GCD of the numerators over the LCM
+-- of the denominators. Zero for none.
+rationalGcd :: [Rational] -> Rational
+rationalGcd = \case
   [] -> 0
-  cs ->
-    let c = fromInteger (foldl' gcd 0 (map numerator cs)) / fromInteger (foldl' lcm 1 (map denominator cs))
-     in if Multi.leadingCoefficient p < 0 then negate c else c
+  cs -> fromInteger (foldl' gcd 0 (map numerator cs)) / fromInteger (foldl' lcm 1 (map denominator cs))
