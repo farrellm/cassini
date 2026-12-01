@@ -43,6 +43,12 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   tolerance ignored cancellation inside a power. `simplifyE`, `D`, `expandTrig` and the zero test
   were right throughout; no regression case, since the fix is to a test.
 
+* Fix: the matcher's soundness law failed falsely on seed 27 at 1,000 tests. `h_[s___]` matches
+  `1/2` with `h` bound to `Rational`, as WL does (D37), and instantiating the pattern builds the
+  application `Rational[1, 2]`, which prints as the number but is not equal to it. The law now
+  reads a canonical `Rational[n, d]` as the number. The matcher was right; no regression case, since
+  the fix is to a test.
+
 * Control flow (DESIGN.md §4.13): `If`, `Which`, `Switch`, `Module`, `With`, `Block` (which
   localizes attributes and restores on every exit), `Catch`, `Throw`, `Break`, `Continue`,
   `Return`, `Abort`, `Do`, `While`, `For`, `Until`, `Scan`, `Table`, `Sum` and `Product` over
