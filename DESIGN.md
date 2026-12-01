@@ -3081,7 +3081,12 @@ builtins and `isZero`:
   Cohen's §6.5: a power with any non-zero integer exponent contributes its base's variables. A base
   raised to a negative power that is the zero polynomial fails recognition, since the expression is
   undefined there. `nonZeroAtSample` reads it the same way, but evaluates it modulo a prime at a
-  point instead of building it, for `isZero`'s shortcut (§5.6).
+  point instead of building it, for `isZero`'s shortcut (§5.6). "The same way" is by construction:
+  `toPolynomial`, `toRationalFunction` and `nonZeroAtSample` are one fold, `readRational`, over a
+  `Target` that supplies the ring operations. A polynomial target has no inverses, a quotient of
+  polynomials inverts a non-zero numerator, and a residue mod p inverts a unit. D54's soundness
+  needs the residue to be read from the same quotient `toRationalFunction` builds, and a grammar
+  change in one hand-kept copy and not the other would have broken that silently.
 - **A power whose exponent is an integer multiple of a symbolic one is a power of one generalized
   variable**: `E^(2 x)` is `(E^x)^2` and `E^(-x)` is `(E^x)^-1`. `(b^e)^k = b^(k e)` holds for every
   principal power, so this is sound for `isZero`, and it is what lets

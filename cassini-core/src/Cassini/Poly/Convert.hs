@@ -63,17 +63,64 @@ import Data.Set qualified as Set
 -- >>> fmap Multi.toTerms (toPolynomial @Lex (Multi.vars [x]) (apply sPower [apply sPlus [x, Int_ 1], Int_ 2]))
 -- Just [([],1 % 1),([(x,1)],2 % 1),([(x,2)],1 % 1)]
 toPolynomial :: (MonomialOrder ord) => Vars Expr -> Expr -> Maybe (Multi Expr ord Rational)
-toPolynomial vs u = Multi.withVars vs <$> go u
+toPolynomial vs u = Multi.withVars vs <$> readRational target u
   where
     known = Set.fromList (Multi.varList vs)
+    target =
+      Target
+        { tVariable = \e -> if Set.member e known then Just (Multi.variable e) else Nothing,
+          tNumber = Just . Multi.constant,
+          tZero = S.zero,
+          tOne = S.one,
+          tPlus = \a b -> Just (a S.+ b),
+          tTimes = Multi.timesChecked,
+          tPower = Multi.powerChecked,
+          -- a polynomial has no inverses
+          tInverse = const Nothing
+        }
+
+-- | What 'readRational' evaluates an expression into: a commutative ring,
+-- partial where building a value can fail, with partial inverses.
+-- 'toPolynomial', 'toRationalFunction' and 'nonZeroAtSample' are its
+-- instances, so they read one grammar by construction, which D54's
+-- soundness needs: a residue vouches for the numerator 'toRationalFunction'
+-- reads only if the two read alike.
+data Target r = Target
+  { -- | A generalized variable's value; 'Nothing' for anything else.
+    tVariable :: Expr -> Maybe r,
+    tNumber :: Rational -> Maybe r,
+    tZero :: r,
+    tOne :: r,
+    tPlus :: r -> r -> Maybe r,
+    tTimes :: r -> r -> Maybe r,
+    -- | To a non-negative integer power.
+    tPower :: r -> Integer -> Maybe r,
+    -- | 'Nothing' where there is none, as for zero.
+    tInverse :: r -> Maybe r
+  }
+
+-- | An expression evaluated into a target, read as a rational function of
+-- its generalized variables (Cohen §6.5): rationals and variables, built up
+-- by @Plus@, @Times@ and integer @Power@, a negative power being the
+-- inverse of the positive one, and a power whose exponent is an integer
+-- multiple of a symbolic one read as a power of one variable
+-- ('symbolicPower'). 'Nothing' for anything else, or where the target
+-- fails.
+readRational :: Target r -> Expr -> Maybe r
+readRational t = go
+  where
     go e
-      | Set.member e known = Just (Multi.variable e)
+      | Just r <- t.tVariable e = Just r
       | otherwise = case e of
-          Num n -> Just (Multi.constant (toRational' n))
-          Call p ts | p == sPlus -> foldl' (S.+) S.zero <$> traverse go ts
-          Call t fs | t == sTimes -> foldlM (\acc f -> Multi.timesChecked acc =<< go f) S.one fs
-          Call p [b, Int_ n] | p == sPower, n >= 0 -> (`Multi.powerChecked` n) =<< go b
-          _ | Just (v, k) <- symbolicPower e, k >= 1 -> (`Multi.powerChecked` k) =<< go v
+          Num n -> t.tNumber (toRational' n)
+          Call p ts | p == sPlus -> foldlM (\acc x -> t.tPlus acc =<< go x) t.tZero ts
+          Call p fs | p == sTimes -> foldlM (\acc x -> t.tTimes acc =<< go x) t.tOne fs
+          Call p [b, Int_ n] | p == sPower -> do
+            r <- go b
+            -- inverted first, so a target with no inverses fails before it
+            -- builds the power
+            if n >= 0 then t.tPower r n else (\i -> t.tPower i (negate n)) =<< t.tInverse r
+          _ | Just (v, k) <- symbolicPower e -> go (apply sPower [v, Int_ k])
           _ -> Nothing
 
 -- | The polynomial as an expression: a sum of products of a rational and
@@ -146,24 +193,21 @@ rationalVariables = variablesBy (/= 0)
 -- polynomial, where the expression is undefined, or if an exponent would
 -- pass @maxBound :: Word@ ('Multi.timesChecked').
 toRationalFunction :: (MonomialOrder ord) => Vars Expr -> Expr -> Maybe (Multi Expr ord Rational, Multi Expr ord Rational)
-toRationalFunction vs u = bimap (Multi.withVars vs) (Multi.withVars vs) <$> go u
+toRationalFunction vs u = bimap (Multi.withVars vs) (Multi.withVars vs) <$> readRational target u
   where
     known = Set.fromList (Multi.varList vs)
-    go e
-      | Set.member e known = Just (Multi.variable e, S.one)
-      | otherwise = case e of
-          Num n -> Just (Multi.constant (toRational' n), S.one)
-          Call p ts | p == sPlus -> foldlM (\acc t -> add acc =<< go t) (S.zero, S.one) ts
-          Call t fs | t == sTimes -> foldlM (\(a, b) f -> go f >>= \(c, d) -> (,) <$> times a c <*> times b d) (S.one, S.one) fs
-          Call p [b, Int_ n] | p == sPower -> do
-            (c, d) <- go b
-            if n >= 0
-              then (,) <$> power c n <*> power d n
-              else do
-                guard (not (Multi.isZero c))
-                (,) <$> power d (negate n) <*> power c (negate n)
-          _ | Just (v, k) <- symbolicPower e -> go (apply sPower [v, Int_ k])
-          _ -> Nothing
+    target =
+      Target
+        { tVariable = \e -> if Set.member e known then Just (Multi.variable e, S.one) else Nothing,
+          tNumber = \c -> Just (Multi.constant c, S.one),
+          tZero = (S.zero, S.one),
+          tOne = (S.one, S.one),
+          tPlus = add,
+          tTimes = \(a, b) (c, d) -> (,) <$> times a c <*> times b d,
+          tPower = \(c, d) n -> (,) <$> power c n <*> power d n,
+          -- a zero numerator to a negative power is undefined
+          tInverse = \(c, d) -> if Multi.isZero c then Nothing else Just (d, c)
+        }
     times = Multi.timesChecked
     power = Multi.powerChecked
     add (a, b) (c, d)
@@ -200,19 +244,20 @@ nonZeroAtSample vs u = any (maybe False (/= 0) . residue . point) [1, 2]
     -- by accident; a vanishing only costs the expansion.
     sample :: Integer -> Integer -> Integer
     sample k i = (0x9E3779B97F4A7C15 * (k * 65536 + i)) `mod` modulus
-    residue pt = go u
-      where
-        go e
-          | Just r <- Map.lookup e pt = Just r
-          | otherwise = case e of
-              Num n -> let r = toRational' n in (\d -> numerator r * d `mod` modulus) <$> inverse (denominator r)
-              Call p ts | p == sPlus -> foldlM (\a t -> (\b -> (a + b) `mod` modulus) <$> go t) 0 ts
-              Call t fs | t == sTimes -> foldlM (\a f -> (\b -> a * b `mod` modulus) <$> go f) 1 fs
-              Call p [b, Int_ n] | p == sPower -> do
-                r <- go b
-                if n >= 0 then Just (powMod r n modulus) else (\i -> powMod i (negate n) modulus) <$> inverse r
-              _ | Just (v, k) <- symbolicPower e -> go (apply sPower [v, Int_ k])
-              _ -> Nothing
+    -- the residue of toRationalFunction's quotient, read by the same fold
+    residue pt =
+      readRational
+        Target
+          { tVariable = (`Map.lookup` pt),
+            tNumber = \r -> (\d -> numerator r * d `mod` modulus) <$> inverse (denominator r),
+            tZero = 0,
+            tOne = 1,
+            tPlus = \a b -> Just ((a + b) `mod` modulus),
+            tTimes = \a b -> Just (a * b `mod` modulus),
+            tPower = \r n -> Just (powMod r n modulus),
+            tInverse = inverse
+          }
+        u
     inverse r
       | r `mod` modulus == 0 = Nothing
       | otherwise = Just (powMod r (modulus - 2) modulus)
