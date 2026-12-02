@@ -113,22 +113,33 @@ scaled c p = fromPolynomial (Multi.scale c p)
 -- of their factors and keeps that form: @PolynomialGCD[2 (1 + x) (2 + x),
 -- 4 (1 + x)]@ is @2 (1 + x)@, and the GCD of two quotients is the GCD of
 -- the numerators over the LCM of the denominators. All as in WL.
+--
+-- Each input is read once, shallowly, which decides whether it is
+-- expanded; an expanded one is then its polynomial already, and a factored
+-- one is read again, deeply, only where it has a sum with a denominator
+-- inside.
 polynomialGCD :: [Expr] -> Maybe Expr
 polynomialGCD es = do
   guard (not (null es))
-  if all expanded es then expandedGCD es else factoredGCD vs es
+  let vs = variablesOfAll rationalVariables es
+      shallow = map (\e -> (e, readTerm False vs e)) es
+  if all (expanded . snd) shallow
+    then -- x + 1/x is expanded but no polynomial in x: read in variables instead
+      maybe (expandedGCD es) (Just . polynomialsGCD) (traverse (asPolynomial . snd) shallow)
+    else factoredGCD [if any (combinable . (.fExpr) . fst) (r.rNum <> r.rDen) then readTerm True vs e else r | (e, r) <- shallow, e /= Int_ 0]
   where
-    vs = variablesOfAll rationalVariables es
-    expanded e = case readTerm False vs e of
+    expanded = \case
       Rat _ [(_, 1)] [] -> True
       Rat _ [] [] -> True
       _ -> False
+    asPolynomial = \case
+      Rat c [(f, 1)] [] -> Multi.scale c <$> f.fPoly
+      Rat c _ _ -> Just (Multi.constant c)
 
--- | The GCD of rational functions, factor by factor: on each element of a
--- coprime basis of all their factors, the least net exponent.
-factoredGCD :: Vars Expr -> [Expr] -> Maybe Expr
-factoredGCD vs es = do
-  let rats = [readTerm True vs e | e <- es, e /= Int_ 0]
+-- | The GCD of rational functions, read deeply, factor by factor: on each
+-- element of a coprime basis of all their factors, the least net exponent.
+factoredGCD :: [Rat] -> Maybe Expr
+factoredGCD rats = do
   sides <- traverse (\r -> (r.rCoeff,,) <$> polyFactors r.rNum <*> polyFactors r.rDen) rats
   case sides of
     [] -> Just (Int_ 0)
@@ -147,11 +158,15 @@ factoredGCD vs es = do
 
 -- | The GCD of expanded polynomials, expanded.
 expandedGCD :: [Expr] -> Maybe Expr
-expandedGCD es = do
-  (_, ps) <- polynomials es
+expandedGCD es = polynomialsGCD . snd <$> polynomials es
+
+-- | The GCD of polynomials in one layout, with the GCD of their rational
+-- contents, expanded.
+polynomialsGCD :: [P] -> Expr
+polynomialsGCD ps =
   let g = foldl' gcdQ S.zero ps
       c = rationalGcd [rationalContent p | p <- ps, not (Multi.isZero p)]
-  Just (scaled c (snd (integerParts g)))
+   in scaled c (snd (integerParts g))
 
 -- * Resultant and Discriminant
 
@@ -381,9 +396,17 @@ readTerm deep vs u = foldl' add (Rat 1 [] []) (factorsOf u)
       _ | Just (v, k) <- symbolicPower f, k < 0 -> times r (power (base v) k)
       _ -> times r (base f)
     base b
-      | deep, Call p ts <- b, p == sPlus, any hasDenominator ts = combine vs ts
+      | deep, Call _ ts <- b, combinable b = combine vs ts
       | otherwise = withContent (Factor b (toPolynomial vs b) False)
-    hasDenominator t = any isDenominator (factorsOf t) || any (\case Call p ts | p == sPlus -> any hasDenominator ts; _ -> False) (factorsOf t)
+
+-- | Whether a factor is a sum with a denominator inside, which a deep
+-- 'readTerm' puts over one denominator.
+combinable :: Expr -> Bool
+combinable = \case
+  Call p ts | p == sPlus -> any hasDenominator ts
+  _ -> False
+  where
+    hasDenominator t = any isDenominator (factorsOf t) || any combinable (factorsOf t)
 
 -- | A term over one denominator: a sum combined, anything else read deeply.
 overOneDenominator :: Vars Expr -> Expr -> Rat
