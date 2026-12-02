@@ -2399,7 +2399,10 @@ own sums, its integer multiples, and a number times a sum, which distributes (`S
 as §7.1 Exercise 8 reads, multiplies out: `Sin[(x + 1)^7]` becomes multiple angles of `21 x^5`,
 `35 x^4` and the rest, and `Sinh[Cosh[7 Pi]]` multiple angles of `Cosh[Pi]`'s binomial
 coefficients. Either has millions of terms, and both ran for minutes in `TrigExpand`, `Simplify`
-and `Equal`. Contraction still expands the arguments it rebuilds, so `Simplify` still sees
+and `Equal`. That reading is one function, `Cassini.Structure.angleTerms`, which gives the argument
+as rational multiples of angles: expansion takes it, Definition 7.4's test reads it, and layer 3′'s
+budget bounds an expansion's size by it (§5.6), so the three cannot disagree about which arguments
+expand. It sits at L1 because `Cassini.Zero` may not import L4. Contraction still expands the arguments it rebuilds, so `Simplify` still sees
 `Sin[(x + 1)^2]` and `Sin[x^2 + 2 x + 1]` as one. The builtins pass the procedures their evaluated argument as it
 is: the evaluator's normal form is `simplifyE`'s (§4.11), so normalizing it again would only
 rebuild it. `Expand_trig` runs bottom up and algebraically expands each node it rebuilds; the

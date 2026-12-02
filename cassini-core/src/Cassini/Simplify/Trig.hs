@@ -41,10 +41,11 @@ where
 
 import Cassini.Core.Expr (Expr, mkNumber, pattern App, pattern Call, pattern Int_, pattern Num)
 import Cassini.Core.Symbol (sPlus, sPower, sTimes)
-import Cassini.Number (Number (NInt), fromRational')
+import Cassini.Number (fromRational')
 import Cassini.Simplify.Automatic (Undefined (..))
 import Cassini.Simplify.Elementary (Fn (..), call, everyNode, fnOf, negateE, plus, power, rebuildArgs, rebuildE, subterms, times)
 import Cassini.Simplify.Rational (algebraicExpand, algebraicExpandFrom, choose, denominator', expandMainOp, isAlgebraicExpanded, isAlgebraicExpandedNode, numerator', rationalizeExpression)
+import Cassini.Structure (angleTerms)
 
 -- $setup
 -- >>> import Cassini.Core.Expr (apply, mkSymbol)
@@ -148,22 +149,30 @@ expandSubstituted = go
 expandTrigRules :: Expr -> Either Undefined (Expr, Expr)
 expandTrigRules = rulesFor Circular
 
--- | @Expand_trig_rules@ for either family.
+-- | @Expand_trig_rules@ for either family, over the argument's
+-- 'angleTerms'.
 rulesFor :: Family -> Expr -> Either Undefined (Expr, Expr)
-rulesFor fam a = case a of
-  Call p (t : ts@(_ : _)) | p == sPlus -> sumRules fam (t :| ts)
-  -- a number distributes over a sum, as in WL: Sin[(x + y)/2], Sin[2 (x + y)]
-  Call t [c@(Num _), Call p ss] | t == sTimes, p == sPlus -> traverse (\v -> times [c, v]) ss >>= plus >>= rulesFor fam
-  Call t (Int_ n : _ : _) | t == sTimes -> do
-    theta <- times [mkNumber (fromRational' (1 / fromInteger n)), a]
-    (s1, c1) <- rulesFor fam theta
-    let m = abs n
-    sinN <- multiple fam True m s1 c1
-    cosN <- multiple fam False m s1 c1
-    -- sin and sinh are odd, cos and cosh even (§7.1 Exercise 5)
-    sinN' <- if n < 0 then negateE sinN else Right sinN
-    pure (sinN', cosN)
-  _ -> (,) <$> call (sinOf fam) a <*> call (cosOf fam) a
+rulesFor fam = sumRules fam . angleTerms
+
+-- | The pair for one term: an integer multiple other than 1 by the
+-- multiple-angle formulas, and any other term as it stands.
+angleRules :: Family -> (Rational, Expr) -> Either Undefined (Expr, Expr)
+angleRules fam (q, theta)
+  | denominator q == 1,
+    n /= 1,
+    n /= 0 = do
+      (s1, c1) <- angleRules fam (1, theta)
+      let m = abs n
+      sinN <- multiple fam True m s1 c1
+      cosN <- multiple fam False m s1 c1
+      -- sin and sinh are odd, cos and cosh even (§7.1 Exercise 5)
+      sinN' <- if n < 0 then negateE sinN else Right sinN
+      pure (sinN', cosN)
+  | otherwise = do
+      a <- if q == 1 then Right theta else times [mkNumber (fromRational' q), theta]
+      (,) <$> call (sinOf fam) a <*> call (cosOf fam) a
+  where
+    n = numerator q
 
 -- | Lines 1–6 of @Expand_trig_rules@, on the terms of the sum: the first
 -- term's pair, and the pair of the rest by recursion. Cohen's line 3 forms
@@ -171,11 +180,11 @@ rulesFor fam a = case a of
 -- instead gives the same pairs without building a sum of the remaining terms
 -- at every level, which would make the construction quadratic in the
 -- number of terms (§8.4).
-sumRules :: Family -> NonEmpty Expr -> Either Undefined (Expr, Expr)
+sumRules :: Family -> NonEmpty (Rational, Expr) -> Either Undefined (Expr, Expr)
 sumRules fam = \case
-  t :| [] -> rulesFor fam t
+  t :| [] -> angleRules fam t
   t :| (r : rest) -> do
-    (sf, cf) <- rulesFor fam t
+    (sf, cf) <- angleRules fam t
     (sr, cr) <- sumRules fam (r :| rest)
     s <- sequence [times [sf, cr], times [cf, sr]] >>= plus
     c <- sequence [times [cf, cr], times ([Int_ (-1) | fam == Circular] <> [sf, sr])] >>= plus
@@ -352,14 +361,10 @@ isTrigExpanded = outside
         isAlgebraicExpandedNode v && case v of
           App h as -> outside h && all outside as
           _ -> True
-    expandable = \case
-      Call p _ | p == sPlus -> True
-      Call t [Num _, Call p _] | t == sTimes, p == sPlus -> True
-      Call t fs | t == sTimes -> any isInteger fs
-      _ -> False
-    isInteger = \case
-      Num (NInt _) -> True
-      _ -> False
+    -- the formulas would expand it: a sum, or an integer multiple other than 1
+    expandable a = case angleTerms a of
+      (q, _) :| [] -> denominator q == 1 && q /= 1
+      _ -> True
 
 -- | Definition 7.11, extended to the hyperbolic pair: every product has at
 -- most one circular and at most one hyperbolic sine or cosine operand, no

@@ -42,6 +42,9 @@ module Cassini.Structure
     -- * Pure functions
     Parameters (..),
     functionForm,
+
+    -- * Angles
+    angleTerms,
   )
 where
 
@@ -69,6 +72,7 @@ import Cassini.Core.Symbol
     symName,
     symbol,
   )
+import Cassini.Number (toRational')
 import Data.Map.Strict qualified as Map
 import Data.Vector qualified as V
 
@@ -415,3 +419,23 @@ patternNames = \case
   App (Sym p) xs | p == sPattern, [Sym x, q] <- V.toList xs -> x : patternNames q
   App h xs -> patternNames h <> concatMap patternNames (V.toList xs)
   _ -> []
+
+-- | A sine's or cosine's argument as the sum and multiple-angle formulas
+-- read it, as written (§4.12, D51): its terms, each a rational multiple of
+-- an angle. A sum gives its terms, a number distributes over a sum, and a
+-- product with a number operand is that multiple of the rest. Each angle is
+-- read as one: the formulas expand a term only by an integer multiple other
+-- than 1, and a term with any other multiple is a sine of the term as it
+-- stands. 'Cassini.Simplify.Trig' expands by it, Definition 7.4's test reads
+-- it, and 'Cassini.Zero' bounds an expansion's size by it, so the three
+-- cannot drift apart.
+--
+-- >>> let x = mkSymbol (globalSymbol "x"); y = mkSymbol (globalSymbol "y")
+-- >>> angleTerms (apply sTimes [Int_ 2, apply sPlus [x, apply sTimes [Int_ 3, y]]])
+-- (2 % 1,x) :| [(6 % 1,y)]
+angleTerms :: Expr -> NonEmpty (Rational, Expr)
+angleTerms = \case
+  Call p (t : ts) | p == sPlus -> sconcat (angleTerms t :| map angleTerms ts)
+  Call t [Num c, Call p (s : ss)] | t == sTimes, p == sPlus -> first (toRational' c *) <$> sconcat (angleTerms s :| map angleTerms ss)
+  Call t (Num c : f : fs) | t == sTimes -> (toRational' c, if null fs then f else apply sTimes (f : fs)) :| []
+  a -> (1, a) :| []

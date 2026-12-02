@@ -34,11 +34,12 @@ import Cassini.Attributes (Attribute (Constant, Protected), member)
 import Cassini.Core.Expr (Expr, apply, pattern App, pattern Call, pattern Int_, pattern Num, pattern Sym)
 import Cassini.Core.Symbol (Symbol, sComplexInfinity, sDirectedInfinity, sIndeterminate, sPlus, sPower, sTimes, symbol, systemSymbol)
 import Cassini.Eval.Kernel (Kernel, evaluate, lookupSymbol, quietly)
-import Cassini.Number (Number (NInt), toRational')
+import Cassini.Number (Number (NInt))
 import Cassini.Poly.Convert (nonZeroAtSample, rationalVariables, toRationalFunction)
 import Cassini.Poly.Multi (Lex, varList)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Rules (SymbolInfo (..), ValueKind (OwnValue), hasRulesOf)
+import Cassini.Structure (angleTerms)
 import Effectful (Eff, (:>))
 
 -- | Whether an expression is zero, by the layers above.
@@ -113,15 +114,9 @@ expansionCost e = let (t, d) = go e in t * max 1 d
       Call p [b, Int_ n] | p == sPower -> let (t, d) = go b in (multisets t (abs n), cap (abs n * d))
       Call f [a] | f `elem` circularAndHyperbolic -> let ms = multipliers a in (cap (2 ^ max 0 (length ms - 1) * product (map (\m -> m `div` 2 + 1) ms)), cap (sum ms))
       _ -> (1, 1)
-    -- The multiple of each term of an argument as the formulas read it: a
-    -- number times a sum distributes, an integer times anything else is a
-    -- multiple angle, and a rational coefficient is bounded by its numerator.
-    multipliers = \case
-      Call p ts | p == sPlus -> concatMap multipliers ts
-      Call t [Num c, Call p ts] | t == sTimes, p == sPlus -> map (* scale c) (concatMap multipliers ts)
-      Call t (Num c : _ : _) | t == sTimes -> [cap (scale c)]
-      _ -> [1]
-    scale c = max 1 (abs (numerator (toRational' c)))
+    -- An integer multiple other than 1 is a multiple angle, and any other
+    -- term stands as it is (Cassini.Structure.angleTerms).
+    multipliers = map (\(q, _) -> if denominator q == 1 then cap (abs (numerator q)) else 1) . toList . angleTerms
     -- The multisets of size n from t terms, capped: the factors are each
     -- at least one, so stopping once past the cap is safe.
     multisets t n = loop 1 1
