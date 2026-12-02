@@ -31,13 +31,11 @@ module Cassini.Poly.Multi
     coefficients,
     termCount,
     withVars,
-    prune,
     align,
     isZero,
     constantValue,
     occurring,
     degreeIn,
-    totalDegree,
     leadingTerm,
     leadingCoefficient,
     scale,
@@ -54,7 +52,6 @@ where
 import Cassini.Algebra.Class (UnitNormal (..), divideExactly)
 import {-# SOURCE #-} Cassini.Poly.GCD (gcdMulti)
 import Cassini.Poly.Multi.Internal (GRevLex, GrLex, Lex, Monomial (..), MonomialOrder (..), Terms, Vars (..), addTerms, divMonomial, mulMonomial, mulTerms, negateTerms, scaleTerms)
-import Cassini.Poly.Multi.Internal qualified as I
 import Cassini.Poly.Uni (Uni)
 import Cassini.Poly.Uni qualified as Uni
 import Data.Euclidean (GcdDomain)
@@ -145,16 +142,6 @@ withVars target p
   | p.mVars == target = p
   | otherwise = let (layout, ts) = alignTo target p in Multi layout ts
 
--- | The variables that do not occur dropped from the layout.
-prune :: (MonomialOrder ord) => Multi v ord a -> Multi v ord a
-prune p
-  | length keep == V.length vs = p
-  | otherwise = Multi (Vars (V.fromList (mapMaybe (vs V.!?) keep))) (Map.mapKeys pick p.mTerms)
-  where
-    Vars vs = p.mVars
-    keep = [i | i <- [0 .. V.length vs - 1], any (\(Monomial m) -> exponentAt i m > 0) (Map.keys p.mTerms)]
-    pick (Monomial m) = Monomial (U.fromList [exponentAt i m | i <- keep])
-
 -- | Both operands' terms on one layout: the left's variables, then the
 -- right's extras in the right's order. Equal layouts are not reindexed.
 align :: (Ord v, MonomialOrder ord) => Multi v ord a -> Multi v ord b -> (Vars v, Terms ord a, Terms ord b)
@@ -216,12 +203,6 @@ degreeIn v (Multi (Vars vs) ts)
   | otherwise = Just $ case V.elemIndex v vs of
       Nothing -> 0
       Just i -> foldl' max 0 [exponentAt i m | Monomial m <- Map.keys ts]
-
--- | The total degree; 'Nothing' for zero.
-totalDegree :: Multi v ord a -> Maybe Word
-totalDegree (Multi _ ts)
-  | Map.null ts = Nothing
-  | otherwise = Just (foldl' max 0 (map I.totalDegree (Map.keys ts)))
 
 -- | The leading term in the monomial order; 'Nothing' for zero.
 leadingTerm :: Multi v ord a -> Maybe (Monomial ord, a)

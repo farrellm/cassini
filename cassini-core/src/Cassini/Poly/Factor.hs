@@ -14,7 +14,7 @@
 -- exact division throughout. The coefficient domain must have
 -- characteristic zero: over 𝔽ₚ a derivative can vanish on a non-constant
 -- polynomial, which is §5.5 step 2's variant, at 2b.
-module Cassini.Poly.Factor (squarefree, squarefreeRational, squarefreeIn) where
+module Cassini.Poly.Factor (squarefree, squarefreeRational) where
 
 import Cassini.Algebra.Class (UnitNormal (..), divideExactly)
 import Cassini.Poly.GCD (clearDenominators, contentAndPrimitivePartIn, gcdMulti)

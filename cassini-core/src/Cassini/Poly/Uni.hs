@@ -12,21 +12,15 @@ module Cassini.Poly.Uni
   ( Uni,
     fromCoefficients,
     coefficients,
-    fromVPoly,
-    toVPoly,
     constant,
     monomial,
     isZero,
     degree,
     leadingCoefficient,
-    coefficient,
     scale,
     mapCoefficients,
-    derivative,
-    evaluateAt,
     pseudoQuotRem,
     pseudoRemainder,
-    exactQuotient,
     divideBy,
   )
 where
@@ -34,7 +28,6 @@ where
 import Cassini.Algebra.Class (UnitNormal (..), divideExactly)
 import Control.Monad.ST (runST)
 import Data.Euclidean (Euclidean, Field, GcdDomain)
-import Data.Euclidean qualified as E
 import Data.Poly.Semiring (VPoly)
 import Data.Poly.Semiring qualified as P
 import Data.Semiring (Ring, Semiring)
@@ -83,14 +76,6 @@ fromCoefficients = Uni . P.toPoly . V.fromList
 coefficients :: Uni a -> [a]
 coefficients (Uni p) = V.toList (P.unPoly p)
 
--- | From @poly@'s representation.
-fromVPoly :: VPoly a -> Uni a
-fromVPoly = Uni
-
--- | To @poly@'s representation, for the benchmark's reference operations.
-toVPoly :: Uni a -> VPoly a
-toVPoly (Uni p) = p
-
 -- | A constant.
 constant :: (Eq a, Semiring a) => a -> Uni a
 constant c = fromCoefficients [c]
@@ -111,10 +96,6 @@ degree (Uni p) = fst <$> P.leading p
 leadingCoefficient :: (Semiring a) => Uni a -> a
 leadingCoefficient (Uni p) = maybe S.zero snd (P.leading p)
 
--- | The coefficient of @x^k@.
-coefficient :: (Semiring a) => Word -> Uni a -> a
-coefficient k (Uni p) = fromMaybe S.zero (P.unPoly p V.!? fromIntegral k)
-
 -- | Every coefficient times @c@.
 scale :: (Eq a, Semiring a) => a -> Uni a -> Uni a
 scale c = mapCoefficients (S.times c)
@@ -122,17 +103,6 @@ scale c = mapCoefficients (S.times c)
 -- | Apply a function to every coefficient; zeros it makes are dropped.
 mapCoefficients :: (Eq b, Semiring b) => (a -> b) -> Uni a -> Uni b
 mapCoefficients f = fromCoefficients . map f . coefficients
-
--- | The derivative.
---
--- >>> coefficients (derivative (fromCoefficients [1, 2, 3 :: Integer]))
--- [2,6]
-derivative :: (Eq a, Semiring a) => Uni a -> Uni a
-derivative (Uni p) = Uni (P.deriv p)
-
--- | The value at a point, by Horner's rule.
-evaluateAt :: (Semiring a) => a -> Uni a -> a
-evaluateAt x = foldr (\c acc -> c `S.plus` (x `S.times` acc)) S.zero . coefficients
 
 -- | Every coefficient divided exactly by a non-zero element known to divide
 -- it ('divideExactly').
@@ -213,27 +183,3 @@ pseudoRemainder a@(Uni pa) b@(Uni pb) = case (degree a, degree b) of
 -- monomial would multiply its @k@ zeros too.
 shifted :: (Eq a, Semiring a) => Word -> a -> Uni a -> Uni a
 shifted k c (Uni b) = Uni (P.scale k c b)
-
--- | @a / b@ when @b@ divides @a@ exactly; 'Nothing' otherwise, and for
--- @b = 0@.
---
--- >>> exactQuotient (fromCoefficients [-1, 0, 1 :: Integer]) (fromCoefficients [1, 1])
--- Just (fromCoefficients [-1,1])
-exactQuotient :: (Eq a, Ring a, GcdDomain a) => Uni a -> Uni a -> Maybe (Uni a)
-exactQuotient a b
-  | isZero b = Nothing
-  | isZero a = Just S.zero
-  | otherwise = go S.zero a
-  where
-    n = fromMaybe 0 (degree b)
-    lb = leadingCoefficient b
-    go q r = case degree r of
-      Nothing -> Just q
-      Just dr
-        | dr < n -> Nothing
-        | otherwise -> do
-            c <- E.divide (leadingCoefficient r) lb
-            let r' = r `S.minus` shifted (dr - n) c b
-            -- a division that does not lower the degree is not exact
-            guard (maybe True (< dr) (degree r'))
-            go (q `S.plus` monomial (dr - n) c) r'

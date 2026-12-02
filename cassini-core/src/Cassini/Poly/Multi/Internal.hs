@@ -24,7 +24,6 @@ module Cassini.Poly.Multi.Internal
     scaleTerms,
     mulMonomial,
     divMonomial,
-    totalDegree,
   )
 where
 
@@ -110,10 +109,6 @@ divMonomial :: Monomial ord -> Monomial ord -> Maybe (Monomial ord)
 divMonomial (Monomial a) (Monomial b)
   | U.and (U.zipWith (>=) a b) = Just (Monomial (U.zipWith (-) a b))
   | otherwise = Nothing
-
--- | The total degree of a monomial.
-totalDegree :: Monomial ord -> Word
-totalDegree (Monomial a) = U.sum a
 
 nonZero :: (Eq a, Semiring a) => a -> Maybe a
 nonZero x = if x == S.zero then Nothing else Just x
