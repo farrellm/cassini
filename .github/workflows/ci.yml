@@ -45,6 +45,10 @@ jobs:
           cabal-version: ${{ env.CABAL_VERSION }}
           cabal-update: true
 
+      # rounded, cassini-test's second precision, binds MPFR (§7.3)
+      - name: Install MPFR
+        run: sudo apt-get install --yes --no-install-recommends libmpfr-dev
+
       - name: Resolve the build plan
         run: cabal build all $CABAL_FLAGS --dry-run
 
@@ -115,6 +119,10 @@ jobs:
           ghc-version: ${{ env.GHC_VERSION }}
           cabal-version: ${{ env.CABAL_VERSION }}
           cabal-update: true
+
+      # rounded, cassini-test's second precision, binds MPFR (§7.3)
+      - name: Install MPFR
+        run: sudo apt-get install --yes --no-install-recommends libmpfr-dev
 
       - name: Resolve the build plan
         run: cabal build all $CABAL_FLAGS --dry-run

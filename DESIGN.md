@@ -3597,7 +3597,7 @@ test/
   Test/Cassini/Poly/...
   Test/Gen.hs                 -- shared generators (§7.3)
   Test/Golden.hs              -- the regression driver (§7.4)
-  Test/Numeric.hs             -- test-only Double evaluator (§7.3)
+  Test/Numeric.hs             -- test-only evaluator, in two precisions (§7.3)
   regress/                    -- the regression corpus (§7.4)
 oracle/
   Main.hs                     -- the differential suite (§7.5)
@@ -3680,25 +3680,25 @@ are the smaller cost (D4).
 
 **Numeric checks use a test-only evaluator.** Several laws compare values at random points, and most
 expressions do not evaluate to exact rationals there (`2^(1/2)`, `Sin[1/3]`). `Test/Numeric.hs`
-evaluates an `Expr` to `Double` at a point and compares with a relative tolerance, skipping points
-near singularities, and skipping the test functions `f` and `g`, which are periodic, at arguments
-beyond 10⁶, where rounding the argument alone costs more than the tolerance. An exact zero such as
-`Cot[3π/2]` or `Sin[π]` rounds to about ±10⁻¹⁶, so the evaluator also skips a point where that
-difference is more than rounding. That covers two cases:
-
-- **Any intermediate value past 10⁹, not just the result.** `Cot[3π/2] Sinh[8π]` is exactly 0, and
-  missed the tolerance by the factor's 4×10¹⁰. Below 10⁹, the absolute error that a factor or a
-  cancelling sum carries stays within the tolerance.
-- **Within 10⁻⁸ of a point where a function is not Lipschitz:** a pole, `ArcCot`'s jump at 0, `Log`
-  at 0, and a power's base at 0, unless the exponent is a positive integer. `ArcCot[Cos[3π/2]]` is
-  π/2 but −π/2 on the far side; `Sin[π]^0` is `0^0`, which is undefined, but `(10⁻¹⁶)^0` is 1; and
-  `Sin[π]^(1/2)` is 0, but 10⁻⁸ in `Double`s.
+evaluates an `Expr` at a point twice, in `Double` and in 256-bit MPFR (`rounded`, §11.1), skips the
+point where the two disagree by more than the tolerance, and gives the high-precision value. The
+high-precision pass reads a value within 10⁻⁴⁰ of zero as an exact zero: rounding at 256 bits leaves
+about 10⁻⁶⁸ of a value up to 10⁹, and `Cot[3π/2]` and `Sin[π]` are exact zeros, which `Double` rounds
+to about ±10⁻¹⁶. So that pass sees the pole, the `0^0` or the `Log[0]` the expression has, and wherever
+the difference matters, at any point where a function is not Lipschitz, the passes disagree and the
+point is skipped. `ArcCot[Cos[3π/2]]` is π/2 but −π/2 on the far side; `Sin[π]^0` is `0^0`, which is
+undefined, but `(10⁻¹⁶)^0` is 1; and `Sin[π]^(1/2)` is 0, but 10⁻⁸ in `Double`s. The same comparison
+skips a periodic function of an argument too large for `Double` to keep its value, and a sum that
+cancels past `Double`'s digits. The evaluator once listed each of these by hand, as thresholds within
+10⁻⁸ of a pole or a jump and beyond 10⁶ in a periodic argument; the second precision replaces the list.
+What remains by hand is semantic: no intermediate value past 10⁹, so that what is compared is in the
+range the tolerance is relative to; real values only; and the domains of the inverses and `Log`.
 
 Two laws compare more than one value. `D`'s finite-difference law discards a point where its two
 steps' differences disagree by more than a tenth of the tolerance: where the step is not yet small
 enough for the error to fall as its square, extrapolation does not remove the error. The trigonometric
-laws scale their tolerance by the size of the terms that cancel, and an integer power's size is its
-value times its condition, the exponent times its base's size over its base's value.
+laws compare to a relative tolerance of 10⁻⁹, tighter than the others: their expansions have terms
+near 10⁹ that cancel to hundreds, which the high-precision values keep exactly.
 
 It lives in the test tree because it is a heuristic oracle, not a decision
 procedure — which is exactly why the library's zero test has no such layer (§5.6).
@@ -5004,6 +5004,7 @@ document requires it.
 | `haskeline`, `unix` | the interactive loop's line editing and history, and its SIGINT handler (§4.10); in `cassini-repl` only (D7) | L5 |
 | `poly`, `semirings` | polynomial substrate and coefficient classes (§5.3) | A |
 | `tasty`, `tasty-hunit`, `tasty-quickcheck`, `tasty-golden`, `tasty-bench` | §7, §8 | test |
+| `rounded` | the numeric laws' second precision, 256-bit MPFR beside `Double` (§7.3); binds the C library MPFR, which CI installs. Test-only: the library's numbers stay exact (D9) | test |
 
 Deliberately *not* dependencies: `enummapset`, whose `EnumMap` held the four rule tables until a
 record replaced it (§4.2); `lens`, for which `optics-core` stands in (§2.3). The structure

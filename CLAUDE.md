@@ -148,6 +148,9 @@ What spans packages stays at the root:
 
 GHC 9.12.4, cabal 3.16.1.0, `default-language: GHC2024`. Installed locally: `ormolu` 0.8.0.2,
 `hlint` 3.10, and `doctest` 0.25.0 (`cabal install doctest`). CI pins the same versions.
+`cassini-test` also needs the C library MPFR with its headers and pkg-config file (`libmpfr-dev`
+on Debian and Ubuntu), for `rounded`'s second precision (§7.3). cabal checks for it when it resolves
+the plan, so without it even `cabal build all --enable-tests` fails before compiling anything.
 
 CI (`.github/workflows/ci.yml`) runs `DESIGN.md` §2.8 steps 1–8 on every push and PR;
 `.github/workflows/nightly.yml` runs the random-seed property run, the corpus and the oracle daily
