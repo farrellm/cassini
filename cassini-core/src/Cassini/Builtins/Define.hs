@@ -25,7 +25,6 @@ module Cassini.Builtins.Define
     sFailedE,
     truth,
     rational,
-    number,
     Extended (..),
     extendedOf,
     extended,
@@ -46,11 +45,11 @@ module Cassini.Builtins.Define
 where
 
 import Cassini.Attributes (Attribute)
-import Cassini.Core.Expr (Expr, apply, exprArgs, mkApp, mkNumber, pattern App, pattern Call, pattern Infinity, pattern Int_, pattern Num, pattern Sym)
+import Cassini.Core.Expr (Expr, apply, exprArgs, mkApp, mkRational, pattern App, pattern Call, pattern Infinity, pattern Int_, pattern Num, pattern Sym)
 import Cassini.Core.Symbol (Symbol, sDirectedInfinity, sFalse, sList, sNull, sPlus, sPower, sSettled, sTimes, sTrue, systemSymbol)
 import Cassini.Eval.Kernel (BuiltinFn (..), Kernel, emitMessage, evaluate)
 import Cassini.Eval.Message (MessageTag (..))
-import Cassini.Number (fromRational', toRational')
+import Cassini.Number (toRational')
 import Cassini.Rules (ValueKind (..))
 import Data.Vector qualified as V
 import Effectful (Eff, (:>))
@@ -119,10 +118,6 @@ rational = \case
   Num n -> Just (toRational' n)
   _ -> Nothing
 
--- | A rational as an expression.
-number :: Rational -> Expr
-number = mkNumber . fromRational'
-
 -- | A number on the extended real line: a rational, or @±Infinity@.
 data Extended = NegInf | Finite !Rational | PosInf
   deriving stock (Eq, Ord)
@@ -139,7 +134,7 @@ extendedOf = \case
 extended :: Extended -> Expr
 extended = \case
   NegInf -> infinity (-1)
-  Finite r -> number r
+  Finite r -> mkRational r
   PosInf -> infinity 1
 
 -- | @DirectedInfinity[d]@.

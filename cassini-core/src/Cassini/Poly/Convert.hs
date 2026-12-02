@@ -35,10 +35,9 @@ module Cassini.Poly.Convert
   )
 where
 
-import Cassini.Core.Expr (Expr, apply, pattern Call, pattern Int_, pattern Num)
-import Cassini.Core.Expr qualified as Expr
+import Cassini.Core.Expr (Expr, apply, mkPlus, mkRational, mkTimes, pattern Call, pattern Int_, pattern Num)
 import Cassini.Core.Symbol (sPlus, sPower, sTimes)
-import Cassini.Number (fromRational', toRational')
+import Cassini.Number (toRational')
 import Cassini.Number.Integer (powMod)
 import Cassini.Poly.Multi (MonomialOrder, Multi, Vars)
 import Cassini.Poly.Multi qualified as Multi
@@ -130,19 +129,13 @@ readRational t = go
 -- powers of the variables, unevaluated. The evaluator puts it in normal
 -- form; the layout never reaches the output.
 fromPolynomial :: Multi Expr ord Rational -> Expr
-fromPolynomial p = case map term (Multi.toTerms p) of
-  [] -> Int_ 0
-  [t] -> t
-  ts -> apply sPlus ts
+fromPolynomial p = mkPlus (map term (Multi.toTerms p))
   where
     term (ps, c) = case (c, map power ps) of
       (1, [f]) -> f
-      (_, []) -> number c
-      (_, fs) -> apply sTimes (number c : fs)
+      (_, []) -> mkRational c
+      (_, fs) -> apply sTimes (mkRational c : fs)
     power (v, e) = if e == 1 then v else apply sPower [v, Int_ (toInteger e)]
-
-number :: Rational -> Expr
-number = Expr.mkNumber . fromRational'
 
 -- | The generalized variables of the polynomial an expression expands to,
 -- in 'Cassini.Core.Order.compareCanonical' order: nothing for a rational,
@@ -328,10 +321,7 @@ coefficientGPE x j u = case u of
     | p == sPlus,
       u /= x -> do
         parts <- traverse monomial ts
-        Just $ case [c | (c, m) <- parts, m == j] of
-          [] -> Int_ 0
-          [c] -> c
-          cs -> apply sPlus cs
+        Just (mkPlus [c | (c, m) <- parts, m == j])
   _ -> do
     (c, m) <- monomial u
     Just (if m == j then c else Int_ 0)
@@ -345,10 +335,6 @@ coefficientGPE x j u = case u of
             parts <- traverse monomial fs
             let degree = sum (map snd parts)
                 rest = [f | (f, (_, 0)) <- zip fs parts]
-            Just (product' rest, degree)
+            Just (mkTimes rest, degree)
           _ | freeOf e x -> Just (e, 0)
           _ -> Nothing
-    product' = \case
-      [] -> Int_ 1
-      [f] -> f
-      fs -> apply sTimes fs

@@ -15,9 +15,8 @@ module Cassini.Builtins.Elementary (definitions) where
 import Cassini.Attributes (Attribute (..))
 import Cassini.Builtins.Arithmetic (fromSimplified)
 import Cassini.Builtins.Define (Definition, define, down, sub)
-import Cassini.Core.Expr (Expr, apply, exprArgs, mkApp, mkNumber, pattern App, pattern Call, pattern Int_, pattern Sym)
+import Cassini.Core.Expr (Expr, apply, exprArgs, mkApp, mkRational, pattern App, pattern Call, pattern Int_, pattern Sym)
 import Cassini.Core.Symbol (sDerivative, sE, sFunction, sPlus, sPower, sSlot, sTimes)
-import Cassini.Number (fromRational')
 import Cassini.Simplify.Elementary (Fn (..), fnOf, fnSymbol, simplifyElementary)
 import Data.Vector qualified as V
 
@@ -74,6 +73,6 @@ derivativeBody = \case
     neg x = times [Int_ (-1), x]
     times = apply sTimes
     sq x = pow x 2
-    pow x (e :: Rational) = apply sPower [x, mkNumber (fromRational' e)]
+    pow x (e :: Rational) = apply sPower [x, mkRational e]
     oneMinus x = apply sPlus [Int_ 1, neg x]
     onePlus x = apply sPlus [Int_ 1, x]

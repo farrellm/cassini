@@ -18,9 +18,9 @@ module Cassini.Syntax.FullForm
   )
 where
 
-import Cassini.Core.Expr (Expr, mkApp, mkNumber, pattern App, pattern Int_, pattern Num, pattern Str, pattern Sym)
+import Cassini.Core.Expr (Expr, mkApp, mkRational, pattern App, pattern Int_, pattern Num, pattern Str, pattern Sym)
 import Cassini.Core.Symbol (Symbol, globalSymbol, qualifiedName, sRational, symContext, symName)
-import Cassini.Number (Number (NInt, NRat), fromRational')
+import Cassini.Number (Number (NInt, NRat))
 import Cassini.Syntax.Lexer (Name (..), nameTok, quoteString, stringLiteral)
 import Data.Ratio ((%))
 import Data.Text.Lazy qualified as TL
@@ -70,7 +70,7 @@ parseFullForm resolve src = first (toText . errorBundlePretty) (parse (space *> 
 
     -- Rational[p, q] of two integers is the number.
     rational e = case e of
-      App (Sym r) as | r == sRational, [Int_ p, Int_ q] <- V.toList as, q /= 0 -> mkNumber (fromRational' (p % q))
+      App (Sym r) as | r == sRational, [Int_ p, Int_ q] <- V.toList as, q /= 0 -> mkRational (p % q)
       _ -> e
 
     readInteger = foldl' (\acc d -> acc * 10 + toInteger (ord d - ord '0')) 0

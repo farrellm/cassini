@@ -54,7 +54,7 @@ module Cassini.Simplify.Automatic
   )
 where
 
-import Cassini.Core.Expr (Expr, apply, exprArgs, mkApp, mkNumber, pattern App, pattern Call, pattern Int_, pattern Num, pattern Str, pattern Sym)
+import Cassini.Core.Expr (Expr, apply, exprArgs, mkApp, mkNumber, mkPlus, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Str, pattern Sym)
 import Cassini.Core.Order (compareCanonical)
 import Cassini.Core.Symbol (sDivide, sFactorial, sMinus, sPlus, sPower, sSubtract, sTimes)
 import Cassini.Number (Number (NInt), add, compareNumber, divide, mul, neg, normalize, pow)
@@ -189,10 +189,7 @@ simplifyProduct us
   -- SPRD-4
   | otherwise = do
       v <- combineConstants <$> simplifyProductRec (V.toList us)
-      pure $ case v of
-        [] -> Int_ 1
-        [x] -> x
-        _ -> apply sTimes v
+      pure (mkTimes v)
 
 -- | Multiply the constants of a merged operand list into one leading
 -- constant, dropped if it is 1. See the module header: MPRD can leave two.
@@ -262,10 +259,7 @@ simplifySum us
   | [u] <- V.toList us = Right u
   | otherwise = do
       v <- simplifySumRec (V.toList us)
-      pure $ case v of
-        [] -> Int_ 0
-        [x] -> x
-        _ -> apply sPlus v
+      pure (mkPlus v)
 
 -- | Cohen's @Simplify_sum_rec@: merge the operands of a sum into an ordered
 -- list of admissible terms, collecting like terms.

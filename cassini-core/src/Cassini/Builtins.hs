@@ -26,7 +26,7 @@ import Cassini.Builtins.Arithmetic qualified as Arithmetic
 import Cassini.Builtins.Assign qualified as Assign
 import Cassini.Builtins.Calculus qualified as Calculus
 import Cassini.Builtins.Control qualified as Control
-import Cassini.Builtins.Define (Definition (..), NativeRule (..), args, define, down, message, number)
+import Cassini.Builtins.Define (Definition (..), NativeRule (..), args, define, down, message)
 import Cassini.Builtins.Elementary qualified as Elementary
 import Cassini.Builtins.Integer qualified as Integer
 import Cassini.Builtins.List qualified as List
@@ -37,7 +37,7 @@ import Cassini.Builtins.Polynomial qualified as Polynomial
 import Cassini.Builtins.Session qualified as Session
 import Cassini.Builtins.Simplify qualified as Simplify
 import Cassini.Builtins.Structural qualified as Structural
-import Cassini.Core.Expr (apply, pattern Int_, pattern Str, pattern Sym)
+import Cassini.Core.Expr (apply, mkRational, pattern Int_, pattern Str, pattern Sym)
 import Cassini.Core.Symbol (Symbol, globalSymbol, parseName, sBlankNullSequence, sDivide, sSequence, symName, systemSymbol)
 import Cassini.Eval.Kernel (KernelState (..), emptyState, symbolEntry)
 import Cassini.Rules (BuiltinId (..), Origin (..), RuleBody (..), SymbolInfo (..), ValueKind (..), insertRule, mkRule, rulesAt)
@@ -122,7 +122,7 @@ kernel =
     rationalRule e = pure $ case args e of
       [Int_ p, Int_ q]
         | q == 0 -> Just (apply sDivide [Int_ p, Int_ q])
-        | otherwise -> Just (number (fromInteger p / fromInteger q))
+        | otherwise -> Just (mkRational (fromInteger p / fromInteger q))
       _ -> Nothing
     -- Evaluate[x] is x; with several arguments, their Sequence.
     evaluateRule e = pure $ case args e of

@@ -19,10 +19,10 @@ module Cassini.Builtins.Arithmetic (definitions, fromSimplified) where
 
 import Cassini.Attributes (Attribute (..))
 import Cassini.Builtins.Define (Definition, args, complexInfinity, define, down, message, own)
-import Cassini.Core.Expr (Expr, apply, mkNumber, pattern Infinity, pattern Int_, pattern Num, pattern Sym)
+import Cassini.Core.Expr (Expr, apply, mkRational, pattern Infinity, pattern Int_, pattern Num, pattern Sym)
 import Cassini.Core.Symbol (sDirectedInfinity, sIndeterminate, sPlus, sPower, sTimes)
 import Cassini.Eval.Kernel (Kernel)
-import Cassini.Number (fromRational', toRational')
+import Cassini.Number (toRational')
 import Cassini.Simplify.Automatic (Undefined (..))
 import Cassini.Simplify.Elementary (simplifyPowerE, simplifyProductE)
 import Cassini.Simplify.Numeric (simplifySumE)
@@ -39,7 +39,7 @@ definitions =
     define "Divide" numeric [down (rewrite2 (\a b -> apply sTimes [a, apply sPower [b, Int_ (-1)]]))],
     define "Subtract" numeric [down (rewrite2 (\a b -> apply sPlus [a, apply sTimes [Int_ (-1), b]]))],
     define "Minus" numeric [down (rewrite1 (\a -> apply sTimes [Int_ (-1), a]))],
-    define "Sqrt" numeric [down (rewrite1 (\a -> apply sPower [a, mkNumber (fromRational' (1 % 2))]))],
+    define "Sqrt" numeric [down (rewrite1 (\a -> apply sPower [a, mkRational (1 % 2)]))],
     -- The infinities are symbols that evaluate to their FullForm (§4.15).
     define "Infinity" [Constant, Protected, ReadProtected] [own (const (pure (Just Infinity)))],
     define "ComplexInfinity" [Constant, Protected, ReadProtected] [own (const (pure (Just complexInfinity)))],

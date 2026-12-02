@@ -31,9 +31,9 @@ module Cassini.Builtins.Polynomial (definitions) where
 
 import Cassini.Algebra.Class (UnitNormal (..), divideExactly)
 import Cassini.Attributes (Attribute (..), isNumericFunction, member)
-import Cassini.Builtins.Define (Definition, args, define, down, infinity, number)
+import Cassini.Builtins.Define (Definition, args, define, down, infinity)
 import Cassini.Builtins.Held (overList, unary)
-import Cassini.Core.Expr (Expr, apply, pattern App, pattern Call, pattern Int_, pattern Num, pattern Str, pattern Sym)
+import Cassini.Core.Expr (Expr, apply, mkRational, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Str, pattern Sym)
 import Cassini.Core.Symbol (sList, sPlus, sPower, sTimes, systemSymbol)
 import Cassini.Eval.Kernel (Kernel, lookupAttributes)
 import Cassini.Number (toRational')
@@ -254,13 +254,7 @@ coefficientRule = \case
           matching = [rest | t <- ts, let (es, rest) = splitTerm bases t, Map.filter (/= 0) (Map.fromListWith (+) es) == wanted]
       Just $ case matching of
         [] -> Int_ 0
-        cs -> apply sPlus (map product' cs)
-
-product' :: [Expr] -> Expr
-product' = \case
-  [] -> Int_ 1
-  [f] -> f
-  fs -> apply sTimes fs
+        cs -> apply sPlus (map mkTimes cs)
 
 -- | @Exponent[expr, form, h]@: @h@ applied to the distinct exponents of the
 -- form in the terms of the expansion, @Max@ by default; of 0, @h[]@, which
@@ -289,10 +283,10 @@ exponentRule = \case
     termExponent base k t = do
       let (symbolic, numeric, rest) = foldr (classify base) ([], 0, []) (factorsOf t)
       guard (not (any (\f -> isDenominator f && not (freeOf f base)) rest))
-      let n = number (numeric / k)
+      let n = mkRational (numeric / k)
       Just $ case symbolic of
         [] -> n
-        ss -> apply sPlus (n : [apply sTimes [number (recip k), s] | s <- ss])
+        ss -> apply sPlus (n : [apply sTimes [mkRational (recip k), s] | s <- ss])
     classify base f (ss, n, rest) = case f of
       _ | f == base -> (ss, n + 1, rest)
       Call p [b, Num e] | p == sPower, b == base -> (ss, n + toRational' e, rest)
@@ -522,7 +516,7 @@ withNumerator p = case Multi.constantValue p of
 writeRat :: Rat -> Expr
 writeRat (Rat c n d) = case (c, n, d) of
   (-1, [(f, 1)], []) | Just p <- f.fPoly, f.fTouched || isSum f.fExpr -> fromPolynomial (S.negate p)
-  _ -> product' ([number c | c /= 1] <> [pow f a | (f, a) <- n] <> [pow f (negate b) | (f, b) <- d])
+  _ -> mkTimes ([mkRational c | c /= 1] <> [pow f a | (f, a) <- n] <> [pow f (negate b) | (f, b) <- d])
   where
     pow f k = if k == 1 then f.fExpr else apply sPower [f.fExpr, Int_ k]
     isSum = \case

@@ -47,7 +47,7 @@ module Cassini.Syntax.Parser
   )
 where
 
-import Cassini.Core.Expr (Expr, apply, mkApp, mkNumber, pattern App, pattern Int_, pattern Num, pattern Str, pattern Sym)
+import Cassini.Core.Expr (Expr, apply, mkApp, mkNumber, mkRational, pattern App, pattern Int_, pattern Num, pattern Str, pattern Sym)
 import Cassini.Core.Symbol (Symbol, qualifiedName, sBlank, sBlankNullSequence, sBlankSequence, sDerivative, sList, sNull, sOptional, sPattern, sPlus, sPower, sSlot, sSlotSequence, sTimes, symbol)
 import Cassini.Number (Number (NInt, NRat), fromRational')
 import Cassini.Syntax.Lexer
@@ -422,5 +422,5 @@ negateTerm t = case t.tExpr of
 -- operators.
 divide :: Term -> Term -> Term
 divide n d = case (n, d) of
-  (Term (Int_ p) Literal, Term (Int_ q) Literal) | q > 0 -> Term (mkNumber (fromRational' (p % q))) Plain
+  (Term (Int_ p) Literal, Term (Int_ q) Literal) | q > 0 -> Term (mkRational (p % q)) Plain
   _ -> Term (apply sTimes (factors n <> [apply sPower [d.tExpr, Int_ (-1)]])) Written

@@ -39,9 +39,8 @@ module Cassini.Simplify.Trig
   )
 where
 
-import Cassini.Core.Expr (Expr, mkNumber, pattern App, pattern Call, pattern Int_, pattern Num)
+import Cassini.Core.Expr (Expr, mkRational, pattern App, pattern Call, pattern Int_, pattern Num)
 import Cassini.Core.Symbol (sPlus, sPower, sTimes)
-import Cassini.Number (fromRational')
 import Cassini.Simplify.Automatic (Undefined (..))
 import Cassini.Simplify.Elementary (Fn (..), call, everyNode, fnOf, negateE, plus, power, rebuildArgs, rebuildE, subterms, times)
 import Cassini.Simplify.Rational (algebraicExpand, algebraicExpandFrom, choose, denominator', expandMainOp, isAlgebraicExpanded, isAlgebraicExpandedNode, numerator', rationalizeExpression)
@@ -169,7 +168,7 @@ angleRules fam (q, theta)
       sinN' <- if n < 0 then negateE sinN else Right sinN
       pure (sinN', cosN)
   | otherwise = do
-      a <- if q == 1 then Right theta else times [mkNumber (fromRational' q), theta]
+      a <- if q == 1 then Right theta else times [mkRational q, theta]
       (,) <$> call (sinOf fam) a <*> call (cosOf fam) a
   where
     n = numerator q
@@ -285,7 +284,7 @@ contractPower v = case v of
         terms <- forM [0 .. n] $ \j -> do
           arg <- times [Int_ (n - 2 * j), theta] >>= algebraicExpand
           f <- call fn arg
-          times [mkNumber (fromRational' (fromInteger (signOf j * choose n j) / 2 ^ n)), f]
+          times [mkRational (fromInteger (signOf j * choose n j) / 2 ^ n), f]
         plus terms
   _ -> Right v
 
@@ -302,7 +301,7 @@ contractProduct u = case u of
           sumArg <- plus [theta, phi] >>= algebraicExpand
           diffArg <- difference theta phi
           revArg <- difference phi theta
-          let half f x = call f x >>= \y -> times [mkNumber (fromRational' (1 / 2)), y]
+          let half f x = call f x >>= \y -> times [mkRational (1 / 2), y]
               neg x = x >>= negateE
               (cosF, sinF) = (cosOf fam, sinOf fam)
           terms <- case (sinA, sinB) of

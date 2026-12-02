@@ -15,8 +15,8 @@
 module Cassini.Builtins.List (definitions) where
 
 import Cassini.Attributes (Attribute (..))
-import Cassini.Builtins.Define (Definition, args, curried, define, down, inLevel, isList, levelSpec, message, number, rational, sTrueE, stepCount, steppedFrom, sub)
-import Cassini.Core.Expr (Expr, apply, mkApp, pattern App, pattern Call, pattern Infinity, pattern Int_, pattern Num, pattern Sym)
+import Cassini.Builtins.Define (Definition, args, curried, define, down, inLevel, isList, levelSpec, message, rational, sTrueE, stepCount, steppedFrom, sub)
+import Cassini.Core.Expr (Expr, apply, mkApp, mkRational, pattern App, pattern Call, pattern Infinity, pattern Int_, pattern Num, pattern Sym)
 import Cassini.Core.Order (compareCanonical)
 import Cassini.Core.Symbol (sList, sRule, sRuleDelayed, symbol, systemSymbol)
 import Cassini.Eval.Kernel (Kernel, evaluate)
@@ -149,7 +149,7 @@ rangeRule e = case traverse rational (args e) of
       | denominator a == 1,
         denominator d == 1 =
           list [Int_ (numerator a + i * numerator d) | i <- [0 .. k]]
-      | otherwise = list [number (a + fromInteger i * d) | i <- [0 .. k]]
+      | otherwise = list [mkRational (a + fromInteger i * d) | i <- [0 .. k]]
       where
         k = floor ((b - a) / d) :: Integer
 
