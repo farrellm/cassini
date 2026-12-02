@@ -449,24 +449,42 @@ power (Rat c n d) k
 
 -- | Cancel every pair of a numerator and a denominator factor that share a
 -- polynomial factor, until none do. Constant pieces go to the coefficient.
+--
+-- The pairs are searched in order, numerator then denominator, and the
+-- first that shares a factor is split; the search then starts again. Each
+-- factor carries an id, and a pair found coprime is remembered by its ids,
+-- so a search after a split takes a GCD only of pairs with a new factor in
+-- them: a pair of unchanged factors is still coprime.
 cancelFactors :: Rat -> Rat
-cancelFactors r = case firstPair of
-  Nothing -> r
-  Just (num, den, g) -> cancelFactors (split num den g)
+cancelFactors r0 = go Set.empty (Tagged r0.rCoeff (zip [0 ..] r0.rNum) (zip [length r0.rNum ..] r0.rDen)) (length r0.rNum + length r0.rDen)
   where
-    firstPair =
-      listToMaybe
-        [ ((p, a, restNum), (q, b, restDen), g)
-        | ((Factor _ (Just p) _, a), restNum) <- picks r.rNum,
-          ((Factor _ (Just q) _, b), restDen) <- picks r.rDen,
-          let g = gcdQ p q,
-          isNothing (Multi.constantValue g)
-        ]
-    split (p, a, restNum) (q, b, restDen) g =
-      let m = min a b
-          -- a factor to the power k, g's share of it cancelled
-          piece f k = times (power (withPolynomial (divideExactly f g)) k) (power (withPolynomial g) (k - m))
-       in times (Rat r.rCoeff restNum restDen) (times (piece p a) (power (piece q b) (-1)))
+    go known t next = case firstPair known t of
+      (_, Nothing) -> Rat t.tCoeff (map snd t.tNum) (map snd t.tDen)
+      (known', Just (((p, a), restNum), ((q, b), restDen), g)) ->
+        let m = min a b
+            -- a factor to the power k, g's share of it cancelled
+            piece f k = times (power (withPolynomial (divideExactly f g)) k) (power (withPolynomial g) (k - m))
+            Rat c n d = times (piece p a) (power (piece q b) (-1))
+            n' = zip [next ..] n
+            d' = zip [next + length n ..] d
+         in go known' (Tagged (t.tCoeff * c) (restNum <> n') (restDen <> d')) (next + length n + length d)
+    firstPair known t = search known [(x, y) | x <- picks t.tNum, y <- picks t.tDen]
+    search known = \case
+      [] -> (known, Nothing)
+      (((i, (Factor _ (Just p) _, a)), restNum), ((j, (Factor _ (Just q) _, b)), restDen)) : rest
+        | not (Set.member (i, j) known) ->
+            let g = gcdQ p q
+             in if isNothing (Multi.constantValue g)
+                  then (known, Just (((p, a), restNum), ((q, b), restDen), g))
+                  else search (Set.insert (i, j) known) rest
+      _ : rest -> search known rest
+
+-- | A 'Rat' whose factors carry ids, for 'cancelFactors'.
+data Tagged = Tagged
+  { tCoeff :: !Rational,
+    tNum :: ![(Int, (Factor, Integer))],
+    tDen :: ![(Int, (Factor, Integer))]
+  }
 
 -- | Each element with the others, in order.
 picks :: [a] -> [(a, [a])]
