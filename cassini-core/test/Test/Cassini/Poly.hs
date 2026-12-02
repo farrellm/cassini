@@ -19,7 +19,7 @@ import Data.Ratio ((%))
 import Data.Semiring (Ring)
 import Data.Semiring qualified as S
 import Test.Kernel (eval, ff, parseInfix, std)
-import Test.QuickCheck (Gen, Property, chooseInt, chooseInteger, counterexample, elements, forAll, property, shuffle, sublistOf, vectorOf, (.&&.), (===), (==>))
+import Test.QuickCheck (Gen, Property, chooseInt, chooseInteger, counterexample, elements, forAll, oneof, property, shuffle, sublistOf, vectorOf, (.&&.), (===), (==>))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
 import Test.Tasty.QuickCheck (testProperty)
@@ -77,7 +77,10 @@ tests =
         ],
       testGroup
         "Poly (§7.3)"
-        [ testProperty "for q ≠ 0, p q / q = p" $
+        [ testProperty "the one-pass pseudo-remainder is the textbook loop's, over ℤ and over ℚ[x, y, z]" $
+            forAll ((,) <$> genSparseUni (chooseInteger (-4, 4)) <*> genSparseUni (chooseInteger (-4, 4))) samePrem
+              .&&. forAll ((,) <$> genSparseUni genMulti <*> genSparseUni genMulti) samePrem,
+          testProperty "for q ≠ 0, p q / q = p" $
             forAll genMulti $ \p -> forAll genMulti $ \q ->
               not (Multi.isZero q) ==> E.divide (p S.* q) q === Just p,
           testProperty "every rung's GCD divides both operands" $
@@ -226,6 +229,17 @@ genUni :: (Eq a, S.Semiring a) => Gen a -> Gen (Uni a)
 genUni g = do
   k <- chooseInt (0, 4)
   Uni.fromCoefficients <$> vectorOf k g
+
+-- | A univariate polynomial of degree up to 11, about half its
+-- coefficients zero, so that a pseudo-remainder meets degree gaps and
+-- leading coefficients that vanish part way.
+genSparseUni :: (Eq a, S.Semiring a) => Gen a -> Gen (Uni a)
+genSparseUni g = do
+  k <- chooseInt (0, 12)
+  Uni.fromCoefficients <$> vectorOf k (oneof [pure S.zero, g])
+
+samePrem :: (Eq a, S.Ring a, Show a) => (Uni a, Uni a) -> Property
+samePrem (a, b) = Uni.pseudoRemainder a b === snd (Uni.pseudoQuotRem a b)
 
 -- | The variables the generated polynomials are in, and one more.
 pool :: [Expr]

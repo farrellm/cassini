@@ -3264,6 +3264,30 @@ the same inputs ran ten times faster with a quarter of the allocation. So `gcdRa
 `squarefreeRational` clear denominators, run over `Integer`, and map back; the builtins use them.
 The generic `gcdWith` stays, and §7.3's laws hold the two to one answer.
 
+**The recursive view is dense, so a degree is a length.** `Multi.asRecursive` builds a `Uni` with
+one coefficient per power of its variable, and `gcd(1 + x^(2^40), x)` asked for 2^40 of them. Two
+things keep that in bounds. `gcdWith` divides out each operand's monomial content `x^μ` first, and
+multiplies the GCD's back, `x^min(μp, μq)`. That is exact because no variable divides both remaining
+parts, and it means `x^(2^40) (1 + x)` is a polynomial of degree one to the view. And the builtins
+take the GCD only within `denseDegreeLimit`, which is WL 15.0.1's: an operand whose degree in some
+variable, its monomial content divided out, is 2^20 or more makes `PolynomialGCD` stay
+unevaluated, and `Cancel` and `Together` return their input. WL does the same at the same degree,
+with `PolynomialGCD::lrgexp`, which is not issued here. `PolynomialGCD[x + x^(2^20), 1 + x]` is
+`1 + x` in both, and `PolynomialGCD[1 + x^(2^20), x]` stays unevaluated in both (regression case
+0132). `Resultant`, `Discriminant` and `FactorSquareFree` divide out no monomial content, and refuse
+a degree of 2^20 or more as it stands. WL has no such limit on `Resultant`:
+`Resultant[1 + x^(2^22), 1 + x, x]` is 2 there.
+
+**The pseudo-remainder is one pass.** The textbook loop, `r := lc(b) r − c x^k b`, copies and
+rescales the whole remainder at every step. Dividing by a linear `b` was therefore quadratic in
+`deg a`, and the lazy coefficients held a chain of thunks per step. `1 + x^4096` by `1 + x` took 27 s,
+and `1 + x^16384` exhausted memory. `Uni.pseudoRemainder` changes only the `deg b` coefficients a
+step touches, and defers the factor `lc(b)` the step applies to the rest. Each coefficient
+records the step it was last brought up to date at, and catches up by a power of `lc(b)` when it is
+next read. That is O(deg a · deg b) ring operations in O(deg a) space: 0.05 s for `1 + x^4096`, and
+about 10 s at the limit's `x + x^(2^20)`. `pseudoQuotRem` keeps the textbook loop, and a §7.3 law
+holds the two to one remainder.
+
 ### 5.5 Factorization
 
 The pipeline for ℤ[x], each stage a module-level function:

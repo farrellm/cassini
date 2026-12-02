@@ -27,6 +27,9 @@ module Cassini.Poly.GCD
     gcdWith,
     gcdMulti,
     gcdRational,
+    denseDegreeLimit,
+    withinDenseLimit,
+    gcdFits,
     overIntegers,
     clearDenominators,
     content,
@@ -39,7 +42,7 @@ module Cassini.Poly.GCD
   )
 where
 
-import Cassini.Algebra.Class (UnitNormal (..))
+import Cassini.Algebra.Class (UnitNormal (..), divideExactly)
 import Cassini.Poly.Multi (MonomialOrder, Multi)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Resultant (content, primitivePart, prsSubresultant)
@@ -139,17 +142,74 @@ gcdWith rung p q
           q' = Multi.withVars (Multi.multiVars p) q
           layout = Multi.multiVars q'
           p' = Multi.withVars layout p
-          degree v = max (fromMaybe 0 (Multi.degreeIn v p')) (fromMaybe 0 (Multi.degreeIn v q'))
-          -- the occurring variables, each with its degree
-          occurring = [(d, v) | v <- Multi.varList layout, let d = degree v, d > 0]
-       in case viaNonEmpty (minimumOn1 fst) occurring of
-            Nothing -> Multi.constant (normal (E.gcd (Multi.leadingCoefficient p) (Multi.leadingCoefficient q)))
-            Just (_, v) ->
-              normal . Multi.withVars layout . Multi.fromRecursive v $
-                gcdUni rung (Multi.asRecursive v p') (Multi.asRecursive v q')
+          vs = Multi.varList layout
+          -- each operand's monomial content, x^μ, and the GCD's, x^min(μp, μq)
+          mp = leastExponents vs p'
+          mq = leastExponents vs q'
+          shared = monomial (zip vs (zipWith min mp mq))
+       in if all (== 0) mp && all (== 0) mq
+            then gcdPrimitive rung layout p' q'
+            else
+              normal . Multi.withVars layout $
+                shared S.* gcdPrimitive rung layout (divideExactly p' (monomial (zip vs mp))) (divideExactly q' (monomial (zip vs mq)))
+
+-- | 'gcdWith' of aligned operands. With their monomial contents divided out,
+-- as 'gcdWith' does, no variable divides both, and a degree is a length of
+-- the recursive view: @x^(2^40) (1 + x)@ is not 2^40 coefficients long.
+gcdPrimitive :: (Ord v, MonomialOrder ord, Eq a, UnitNormal a) => Rung -> Multi.Vars v -> Multi v ord a -> Multi v ord a -> Multi v ord a
+gcdPrimitive rung layout p q =
+  let degree v = max (fromMaybe 0 (Multi.degreeIn v p)) (fromMaybe 0 (Multi.degreeIn v q))
+      -- the occurring variables, each with its degree
+      occurring = [(d, v) | v <- Multi.varList layout, let d = degree v, d > 0]
+   in case viaNonEmpty (minimumOn1 fst) occurring of
+        Nothing -> Multi.constant (normal (E.gcd (Multi.leadingCoefficient p) (Multi.leadingCoefficient q)))
+        _
+          -- a constant against anything: the GCD of the coefficients
+          | Multi.termCount p == 1 || Multi.termCount q == 1 ->
+              Multi.constant (normal (foldl' E.gcd S.zero (Multi.coefficients p <> Multi.coefficients q)))
+        Just (_, v) ->
+          normal . Multi.withVars layout . Multi.fromRecursive v $
+            gcdUni rung (Multi.asRecursive v p) (Multi.asRecursive v q)
   where
     -- the first of least degree, so that ties keep the layout's order
     minimumOn1 f (x :| xs) = foldl' (\a b -> if f b < f a then b else a) x xs
+
+-- | Each variable's least exponent over a polynomial's terms: the exponents
+-- of its monomial content. Zero for the zero polynomial.
+leastExponents :: (Eq v) => [v] -> Multi v ord a -> [Word]
+leastExponents vs p = case Multi.toTerms p of
+  [] -> 0 <$ vs
+  ts -> [foldl' min maxBound [sum [e | (w, e) <- es, w == v] | (es, _) <- ts] | v <- vs]
+
+-- | A monomial with coefficient one.
+monomial :: (Ord v, MonomialOrder ord, Eq a, S.Semiring a) => [(v, Word)] -> Multi v ord a
+monomial es = Multi.fromTerms [(es, S.one)]
+
+-- | The exclusive bound on a polynomial's degree in any one variable, its
+-- monomial content divided out, that the builtins give 'gcdWith' and the
+-- other algorithms over the recursive view: WL 15.0.1's, past which
+-- @PolynomialGCD@ issues @PolynomialGCD::lrgexp@ and @Cancel@ and
+-- @Together@ stay unevaluated (§5.4). The recursive view is dense in its
+-- variable, so it is also a bound on a length.
+denseDegreeLimit :: Word
+denseDegreeLimit = 2 ^ (20 :: Int)
+
+-- | Whether every variable's degree is below 'denseDegreeLimit', as it
+-- stands: for an algorithm over the recursive view that does not divide out
+-- a monomial content, as a resultant's or Yun's do not.
+withinDenseLimit :: (Eq v) => Multi v ord a -> Bool
+withinDenseLimit p = all (\v -> fromMaybe 0 (Multi.degreeIn v p) < denseDegreeLimit) (Multi.varList (Multi.multiVars p))
+
+-- | Whether 'gcdWith' takes these operands within 'denseDegreeLimit': each
+-- one's degrees, its monomial content divided out, below it.
+-- @PolynomialGCD[x^2 + x^(2^20 + 1), x^3]@ does, and
+-- @PolynomialGCD[1 + x^(2^20), x]@ does not, as in WL.
+gcdFits :: (Eq v) => Multi v ord a -> Multi v ord a -> Bool
+gcdFits p q = fits p && fits q
+  where
+    fits r =
+      let vs = Multi.varList (Multi.multiVars r)
+       in and (zipWith (\v m -> fromMaybe 0 (Multi.degreeIn v r) - m < denseDegreeLimit) vs (leastExponents vs r))
 
 -- | The default rung's multivariate GCD, which is 'E.gcd' on 'Multi'.
 gcdMulti :: (Ord v, MonomialOrder ord, Eq a, UnitNormal a) => Multi v ord a -> Multi v ord a -> Multi v ord a

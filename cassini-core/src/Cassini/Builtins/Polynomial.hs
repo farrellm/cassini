@@ -39,7 +39,7 @@ import Cassini.Eval.Kernel (Kernel, lookupAttributes)
 import Cassini.Number (toRational')
 import Cassini.Poly.Convert (fromPolynomial, rationalVariables, symbolicPower, toPolynomial, variables)
 import Cassini.Poly.Factor (squarefreeRational)
-import Cassini.Poly.GCD (Rung (Subresultant), gcdRational, rationalContent, rationalGcd)
+import Cassini.Poly.GCD (Rung (Subresultant), gcdFits, gcdRational, rationalContent, rationalGcd, withinDenseLimit)
 import Cassini.Poly.Multi (Lex, Multi, Vars, varList)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Resultant (discriminantIn, resultantIn)
@@ -76,9 +76,10 @@ definitions =
 
 -- * Reading and writing polynomials
 
--- | The default rung's GCD, over ℤ.
-gcdQ :: P -> P -> P
-gcdQ = gcdRational Subresultant
+-- | The default rung's GCD, over ℤ; 'Nothing' past 'denseDegreeLimit',
+-- where a builtin that needs it stays unevaluated.
+gcdQ :: P -> P -> Maybe P
+gcdQ p q = gcdRational Subresultant p q <$ guard (gcdFits p q)
 
 -- | Each expression as a polynomial in the generalized variables of all of
 -- them; 'Nothing' if one is not a polynomial in them.
@@ -125,7 +126,7 @@ polynomialGCD es = do
       shallow = map (\e -> (e, readTerm False vs e)) es
   if all (expanded . snd) shallow
     then -- x + 1/x is expanded but no polynomial in x: read in variables instead
-      maybe (expandedGCD es) (Just . polynomialsGCD) (traverse (asPolynomial . snd) shallow)
+      maybe (expandedGCD es) polynomialsGCD (traverse (asPolynomial . snd) shallow)
     else factoredGCD [if any (combinable . (.fExpr) . fst) (r.rNum <> r.rDen) then readTerm True vs e else r | (e, r) <- shallow, e /= Int_ 0]
   where
     expanded = \case
@@ -144,7 +145,7 @@ factoredGCD rats = do
   case sides of
     [] -> Just (Int_ 0)
     _ -> do
-      let basis = map (snd . integerParts) (coprimeBasis (concat [map fst n <> map fst d | (_, n, d) <- sides]))
+      basis <- map (snd . integerParts) <$> coprimeBasis (concat [map fst n <> map fst d | (_, n, d) <- sides])
       let exponents =
             [ (k0 * un / ud, zipWith (-) en ed)
             | (k0, n, d) <- sides,
@@ -160,15 +161,15 @@ factoredGCD rats = do
 
 -- | The GCD of expanded polynomials, expanded.
 expandedGCD :: [Expr] -> Maybe Expr
-expandedGCD es = polynomialsGCD . snd <$> polynomials es
+expandedGCD es = polynomialsGCD . snd =<< polynomials es
 
 -- | The GCD of polynomials in one layout, with the GCD of their rational
 -- contents, expanded.
-polynomialsGCD :: [P] -> Expr
-polynomialsGCD ps =
-  let g = foldl' gcdQ S.zero ps
-      c = rationalGcd [rationalContent p | p <- ps, not (Multi.isZero p)]
-   in scaled c (snd (integerParts g))
+polynomialsGCD :: [P] -> Maybe Expr
+polynomialsGCD ps = do
+  g <- foldlM gcdQ S.zero ps
+  let c = rationalGcd [rationalContent p | p <- ps, not (Multi.isZero p)]
+  Just (scaled c (snd (integerParts g)))
 
 -- * Resultant and Discriminant
 
@@ -180,7 +181,7 @@ resultantRule = \case
   [p, q, x] -> do
     (vs, ps) <- polynomials [p, q, x]
     -- the eliminated variable must be one, not an expression of them
-    guard (x `elem` varList vs)
+    guard (x `elem` varList vs && all withinDenseLimit ps)
     case ps of
       [pp, qq, _] -> Just (fromPolynomial (resultantIn x pp qq))
       _ -> Nothing
@@ -193,7 +194,7 @@ discriminantRule :: [Expr] -> Maybe Expr
 discriminantRule = \case
   [p, x] -> do
     (vs, ps) <- polynomials [p, x]
-    guard (x `elem` varList vs)
+    guard (x `elem` varList vs && all withinDenseLimit ps)
     pp <- viaNonEmpty head ps
     Just $ case discriminantIn x pp of
       Just d -> fromPolynomial d
@@ -451,34 +452,36 @@ power (Rat c n d) k
 
 -- | Cancel every pair of a numerator and a denominator factor that share a
 -- polynomial factor, until none do. Constant pieces go to the coefficient.
+-- 'Nothing' if a GCD it needs is past 'denseDegreeLimit'.
 --
 -- The pairs are searched in order, numerator then denominator, and the
 -- first that shares a factor is split; the search then starts again. Each
 -- factor carries an id, and a pair found coprime is remembered by its ids,
 -- so a search after a split takes a GCD only of pairs with a new factor in
 -- them: a pair of unchanged factors is still coprime.
-cancelFactors :: Rat -> Rat
+cancelFactors :: Rat -> Maybe Rat
 cancelFactors r0 = go Set.empty (Tagged r0.rCoeff (zip [0 ..] r0.rNum) (zip [length r0.rNum ..] r0.rDen)) (length r0.rNum + length r0.rDen)
   where
-    go known t next = case firstPair known t of
-      (_, Nothing) -> Rat t.tCoeff (map snd t.tNum) (map snd t.tDen)
-      (known', Just (((p, a), restNum), ((q, b), restDen), g)) ->
-        let m = min a b
-            -- a factor to the power k, g's share of it cancelled
-            piece f k = times (power (withPolynomial (divideExactly f g)) k) (power (withPolynomial g) (k - m))
-            Rat c n d = times (piece p a) (power (piece q b) (-1))
-            n' = zip [next ..] n
-            d' = zip [next + length n ..] d
-         in go known' (Tagged (t.tCoeff * c) (restNum <> n') (restDen <> d')) (next + length n + length d)
+    go known t next =
+      firstPair known t >>= \case
+        (_, Nothing) -> Just (Rat t.tCoeff (map snd t.tNum) (map snd t.tDen))
+        (known', Just (((p, a), restNum), ((q, b), restDen), g)) ->
+          let m = min a b
+              -- a factor to the power k, g's share of it cancelled
+              piece f k = times (power (withPolynomial (divideExactly f g)) k) (power (withPolynomial g) (k - m))
+              Rat c n d = times (piece p a) (power (piece q b) (-1))
+              n' = zip [next ..] n
+              d' = zip [next + length n ..] d
+           in go known' (Tagged (t.tCoeff * c) (restNum <> n') (restDen <> d')) (next + length n + length d)
     firstPair known t = search known [(x, y) | x <- picks t.tNum, y <- picks t.tDen]
     search known = \case
-      [] -> (known, Nothing)
+      [] -> Just (known, Nothing)
       (((i, (Factor _ (Just p) _, a)), restNum), ((j, (Factor _ (Just q) _, b)), restDen)) : rest
-        | not (Set.member (i, j) known) ->
-            let g = gcdQ p q
-             in if isNothing (Multi.constantValue g)
-                  then (known, Just (((p, a), restNum), ((q, b), restDen), g))
-                  else search (Set.insert (i, j) known) rest
+        | not (Set.member (i, j) known) -> do
+            g <- gcdQ p q
+            if isNothing (Multi.constantValue g)
+              then Just (known, Just (((p, a), restNum), ((q, b), restDen), g))
+              else search (Set.insert (i, j) known) rest
       _ : rest -> search known rest
 
 -- | A 'Rat' whose factors carry ids, for 'cancelFactors'.
@@ -534,8 +537,9 @@ cancel e = case e of
   Call p ts | p == sPlus -> apply sPlus (map cancel ts)
   _ ->
     let r0 = readTerm False (rationalVariables e) e
-        r = cancelFactors r0
-     in if untouched r0 r then e else writeRat r
+     in case cancelFactors r0 of
+          Just r | not (untouched r0 r) -> writeRat r
+          _ -> e
 
 -- | @Together@: a sum put over one denominator and cancelled; a term with
 -- sums inside that have denominators, those first.
@@ -543,8 +547,9 @@ together :: Expr -> Expr
 together e =
   let vs = rationalVariables e
       r0 = overOneDenominator vs e
-      r = cancelFactors r0
-   in if untouched r0 r then e else writeRat r
+   in case cancelFactors r0 of
+        Just r | not (untouched r0 r) -> writeRat r
+        _ -> e
 
 -- | The terms of a sum over one denominator: the least common multiple of
 -- their denominators, over a coprime basis of the denominators' factors;
@@ -554,7 +559,7 @@ combine vs ts = fromMaybe opaque $ do
   -- every factor must be a polynomial for the sum to be combined
   dens <- traverse (polyFactors . (.rDen)) rats
   nums <- traverse (\r -> (r.rCoeff,) <$> polyProduct r.rNum) rats
-  let basis = coprimeBasis (concatMap (map fst) dens)
+  basis <- coprimeBasis (concatMap (map fst) dens)
   -- each term's denominator over the basis, and the unit left over
   let expressed = map (express basis) dens
   let -- each basis element's greatest exponent over the terms
@@ -573,15 +578,22 @@ combine vs ts = fromMaybe opaque $ do
 -- | A coprime basis of a list of polynomials: pairwise coprime, normal,
 -- non-constant polynomials whose products give each input up to a unit,
 -- by repeated splitting on GCDs (factor refinement).
-coprimeBasis :: [P] -> [P]
-coprimeBasis = foldl' insert []
+--
+-- 'Nothing' if a GCD it needs is past 'denseDegreeLimit'.
+coprimeBasis :: [P] -> Maybe [P]
+coprimeBasis = foldlM insert []
   where
     insert basis p
-      | isJust (Multi.constantValue p) = basis
-      | otherwise = case break (isNothing . Multi.constantValue . snd) [(b, gcdQ b p) | b <- basis] of
-          (_, []) -> basis <> [normal p]
-          (before, (b, g) : after) ->
-            foldl' insert (map fst (before <> after)) [g, divideExactly b g, divideExactly p g]
+      | isJust (Multi.constantValue p) = Just basis
+      | otherwise = split [] basis
+      where
+        -- the first element p shares a factor with is split on their GCD
+        split _ [] = Just (basis <> [normal p])
+        split before (b : after) = do
+          g <- gcdQ b p
+          if isJust (Multi.constantValue g)
+            then split (b : before) after
+            else foldlM insert (reverse before <> after) [g, divideExactly b g, divideExactly p g]
 
 -- | A product of polynomials with exponents over a coprime basis that
 -- divides each of them: each basis element's exponent, and the constant
@@ -608,13 +620,16 @@ express basis = foldl' add (0 <$ basis, 1)
 factorSquareFree :: Expr -> Expr
 factorSquareFree e =
   let vs = rationalVariables e
-      Rat c n d = cancelFactors (overOneDenominator vs e)
-   in case (polyProduct n, polyProduct d) of
-        (Just top, Just bottom) ->
-          let (ut, ft) = decompose top
-              (ub, fb) = decompose bottom
-              result = Rat (c * ut / ub) ft fb
-           in writeRat result
+   in case cancelFactors (overOneDenominator vs e) of
+        Just (Rat c n d)
+          | Just top <- polyProduct n,
+            Just bottom <- polyProduct d,
+            -- Yun's algorithm runs over the recursive view
+            withinDenseLimit top && withinDenseLimit bottom ->
+              let (ut, ft) = decompose top
+                  (ub, fb) = decompose bottom
+                  result = Rat (c * ut / ub) ft fb
+               in writeRat result
         _ -> e
   where
     decompose p =

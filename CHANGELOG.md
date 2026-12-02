@@ -41,6 +41,13 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   where they multiplied them into one polynomial first. `PolynomialGCD[x^(2^64 + 1), x^2]` is `x^2`,
   as in WL, where the product's exponent passed a `Word` and the input stayed unevaluated.
 
+* Fixed: `PolynomialGCD`, `Cancel` and `Together` no longer exhaust memory on a sum of high degree.
+  `PolynomialGCD[1 + x^(2^40), x]` asked the GCD's dense recursive view for 2^40 coefficients, and
+  `PolynomialGCD[1 + x^16384, 1 + x]`'s pseudo-remainder rescaled the whole remainder at every step.
+  The GCD divides out monomial contents first, the pseudo-remainder is one pass (`1 + x^4096` by
+  `1 + x` took 27 s and takes 0.05 s), and a degree of 2^20 or more, once the monomial content is
+  divided out, leaves the input unevaluated, as WL 15.0.1 does.
+
 * Fixed: the multivariate GCD runs its remainder sequence in the variable of least degree, where it
   took the first variable whatever its degree. `FactorSquareFree` of a trivariate polynomial of
   degree 11 in its first variable and 8 in another took 2.7 s and takes 0.5 s; the same answer.
