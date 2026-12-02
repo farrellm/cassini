@@ -38,6 +38,7 @@ library
   import:           warnings, extensions
   exposed-modules:
     Cassini.Algebra.Class
+    Cassini.Algebra.Rational
     Cassini.Attributes
     Cassini.Builtins
     Cassini.Builtins.Arithmetic

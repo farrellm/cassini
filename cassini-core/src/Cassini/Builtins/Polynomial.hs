@@ -30,6 +30,7 @@
 module Cassini.Builtins.Polynomial (definitions) where
 
 import Cassini.Algebra.Class (UnitNormal (..), divideExactly)
+import Cassini.Algebra.Rational (Q (..))
 import Cassini.Attributes (Attribute (..), isNumericFunction, member)
 import Cassini.Builtins.Define (Definition, args, define, down, infinity)
 import Cassini.Builtins.Held (overList, unary)
@@ -53,7 +54,7 @@ import Effectful (Eff, (:>))
 import GHC.Num.Integer qualified as Integer
 
 -- | A polynomial over ℚ in generalized variables.
-type P = Multi Expr Lex Rational
+type P = Multi Expr Lex Q
 
 -- | The polynomial builtins, with WL's attributes.
 definitions :: [Definition]
@@ -97,13 +98,13 @@ variablesOfAll f es = Multi.vars (Set.toAscList (Set.fromList (concatMap (varLis
 
 -- | The rational content and the primitive integer part, whose leading
 -- coefficient is positive; @(0, 0)@ for zero.
-integerParts :: P -> (Rational, P)
+integerParts :: P -> (Q, P)
 integerParts p = case rationalContent p of
   0 -> (0, p)
   c -> (c, Multi.scale (recip c) p)
 
 -- | @c p@ as an expression, @p@ expanded.
-scaled :: Rational -> P -> Expr
+scaled :: Q -> P -> Expr
 scaled c p = fromPolynomial (Multi.scale c p)
 
 -- * PolynomialGCD
@@ -198,29 +199,51 @@ resultantRule = \case
   _ -> Nothing
 
 -- | What 'resultantReducing' may build: within the dense limit, which the
--- subresultant algorithm it ends in needs, and within 'reductionTerms' and
--- 'reductionBits'. The check is on each power as it is made, so it must
--- bound the next product's cost, not only its own size: two powers of
--- 'reductionTerms' terms multiply in about @reductionTerms²@ coefficient
--- products.
+-- subresultant algorithm it ends in needs, within 'reductionTerms', and
+-- within a bit budget that depends on whether every coefficient is an
+-- integer. The check is on each power as it is made, so it must bound the
+-- next product's cost, not only its own size: two powers of @n@ terms
+-- multiply in about @n²@ coefficient products. The budgets are measured, not
+-- derived: at them, every input tried answers or stays unevaluated within
+-- 0.2 s.
 reducible :: P -> Bool
-reducible p = withinDenseLimit p && Multi.termCount p <= reductionTerms && sum (map bits (Multi.coefficients p)) <= reductionBits
+reducible p =
+  withinDenseLimit p
+    && n <= reductionTerms
+    && if all (\(Q c) -> denominator c == 1) cs
+      then size <= reductionBits && toInteger n * size <= reductionCost
+      else size <= reductionFractionBits
   where
-    bits c = toInteger (Integer.integerLog2 (abs (numerator c) + 1) + Integer.integerLog2 (denominator c))
+    cs = Multi.coefficients p
+    n = Multi.termCount p
+    size = sum (map bits cs)
+    bits (Q c) = toInteger (Integer.integerLog2 (abs (numerator c) + 1) + Integer.integerLog2 (denominator c))
 
 -- | The terms a reduced power may have, 2^10: @x^(2^40)@ modulo
 -- @x^2 + y + 1@ is @(-1 - y)^(2^39)@, with @2^39 + 1@.
 reductionTerms :: Int
 reductionTerms = 2 ^ (10 :: Int)
 
--- | The bits a reduced power's coefficients may take, 2^17 (16 KiB):
--- @x^(2^40)@ modulo @x - 2@ is @2^(2^40)@. Measured, not derived: a
--- product of rationals this size takes about a second, because the
--- substrate's 'Rational' arithmetic normalizes with Haskell's polymorphic
--- 'gcd', not GMP's. So @Resultant[x^(2^20) + 1, x - 2, x]@, @2^(2^20) + 1@,
--- which WL 15.0.1 computes, stays unevaluated.
+-- | The bits a reduced power's integer coefficients may take, 2^22 (512 KiB):
+-- @x^(2^40)@ modulo @x - 2@ is @2^(2^40)@, and @Resultant[x^(2^20) + 1, x - 2, x]@
+-- is @2^(2^20) + 1@, which this admits, as WL 15.0.1 computes it. One large
+-- integer multiplies in GMP's subquadratic time: @2^(2^22) + 1@ takes 0.2 s.
 reductionBits :: Integer
-reductionBits = 2 ^ (17 :: Int)
+reductionBits = 2 ^ (22 :: Int)
+
+-- | The bound on terms times bits for integer coefficients, 2^25. Many
+-- mid-sized coefficients multiply pairwise in schoolbook time, so a power of
+-- 31 terms within 'reductionBits' took 0.45 s to refuse at 2^27; at 2^25 it
+-- takes 0.1 s, and a single coefficient still gets all of 'reductionBits'.
+reductionCost :: Integer
+reductionCost = 2 ^ (25 :: Int)
+
+-- | The bits a reduced power may take when a coefficient is a fraction, 2^17
+-- (16 KiB). Every product reduces its fractions by a GCD, which GMP computes
+-- far more slowly than a product: at 2^19, @x^(2^40)@ modulo
+-- @x^2 + 3/7 x y + 5/11 y + 1/3@ took 2.3 s to refuse; at 2^17 it takes 0.1 s.
+reductionFractionBits :: Integer
+reductionFractionBits = 2 ^ (17 :: Int)
 
 -- | @Discriminant[p, x]@, expanded. Of a constant @c ≠ 0@ it is @1/c^2@, as
 -- in WL, which is outside the polynomial ring; of 0 it is 0. Unevaluated
@@ -399,7 +422,7 @@ data Factor = Factor
 
 -- | @c ∏ nᵢ^aᵢ / ∏ dⱼ^bⱼ@, exponents positive.
 data Rat = Rat
-  { rCoeff :: !Rational,
+  { rCoeff :: !Q,
     rNum :: ![(Factor, Integer)],
     rDen :: ![(Factor, Integer)]
   }
@@ -423,7 +446,7 @@ readTerm :: Bool -> Vars Expr -> Expr -> Rat
 readTerm deep vs u = foldl' add (Rat 1 [] []) (factorsOf u)
   where
     add r f = case f of
-      Num n -> r {rCoeff = r.rCoeff * toRational' n}
+      Num n -> r {rCoeff = r.rCoeff * Q (toRational' n)}
       Call p [b, Int_ k] | p == sPower -> times r (power (base b) k)
       _ | Just (v, k) <- symbolicPower f, k < 0 -> times r (power (base v) k)
       _ -> times r (base f)
@@ -515,7 +538,7 @@ cancelFactors r0 = go Set.empty (Tagged r0.rCoeff (zip [0 ..] r0.rNum) (zip [len
 
 -- | A 'Rat' whose factors carry ids, for 'cancelFactors'.
 data Tagged = Tagged
-  { tCoeff :: !Rational,
+  { tCoeff :: !Q,
     tNum :: ![(Int, (Factor, Integer))],
     tDen :: ![(Int, (Factor, Integer))]
   }
@@ -551,7 +574,7 @@ withNumerator p = case Multi.constantValue p of
 writeRat :: Rat -> Expr
 writeRat (Rat c n d) = case (c, n, d) of
   (-1, [(f, 1)], []) | Just p <- f.fPoly, f.fTouched || isSum f.fExpr -> fromPolynomial (S.negate p)
-  _ -> mkTimes ([mkRational c | c /= 1] <> [pow f a | (f, a) <- n] <> [pow f (negate b) | (f, b) <- d])
+  _ -> mkTimes ([mkRational c.unQ | c /= 1] <> [pow f a | (f, a) <- n] <> [pow f (negate b) | (f, b) <- d])
   where
     pow f k = if k == 1 then f.fExpr else apply sPower [f.fExpr, Int_ k]
     isSum = \case
@@ -630,7 +653,7 @@ coprimeBasis = foldlM insert []
 -- which the basis being coprime makes equal to expressing the product,
 -- without building it: @x^(2^64 + 1)@ is @x@ to that exponent, though no
 -- monomial could hold it.
-express :: [P] -> [(P, Integer)] -> ([Integer], Rational)
+express :: [P] -> [(P, Integer)] -> ([Integer], Q)
 express basis = foldl' add (0 <$ basis, 1)
   where
     add (es, u) (f, k) = let (es', u') = single f in (zipWith (\e e' -> e + k * e') es es', u * u' ^^ k)

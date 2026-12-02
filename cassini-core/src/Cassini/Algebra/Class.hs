@@ -44,8 +44,3 @@ divideExactly a b = fromMaybe a (E.divide a b)
 instance UnitNormal Integer where
   unit x = if x < 0 then -1 else 1
   normal = abs
-
--- | Every non-zero rational is a unit, so its normal is one.
-instance UnitNormal Rational where
-  unit x = if x == 0 then 1 else x
-  normal x = if x == 0 then 0 else 1

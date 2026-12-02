@@ -17,6 +17,7 @@
 module Cassini.Poly.Factor (squarefree, squarefreeRational) where
 
 import Cassini.Algebra.Class (UnitNormal (..), divideExactly)
+import Cassini.Algebra.Rational (Q)
 import Cassini.Poly.GCD (clearDenominators, contentAndPrimitivePartIn, gcdMulti)
 import Cassini.Poly.Multi (MonomialOrder, Multi)
 import Cassini.Poly.Multi qualified as Multi
@@ -26,7 +27,8 @@ import Data.Semiring qualified as S
 -- $setup
 -- >>> import Cassini.Poly.Multi (Lex, constant, variable)
 -- >>> import Data.Semiring qualified as S
--- >>> let x = variable 'x' :: Multi Char Lex Rational
+-- >>> import Cassini.Algebra.Rational (Q)
+-- >>> let x = variable 'x' :: Multi Char Lex Q
 
 -- | The squarefree decomposition: a constant @u@ and pairwise coprime
 -- squarefree factors @fᵢ@ of positive degree, each with its multiplicity,
@@ -54,7 +56,7 @@ squarefree p
 -- | 'squarefree' over ℚ, computed over ℤ with the denominators cleared
 -- (as "Cassini.Poly.GCD"'s 'Cassini.Poly.GCD.gcdRational' is), each factor
 -- primitive over ℤ.
-squarefreeRational :: (Ord v, MonomialOrder ord) => Multi v ord Rational -> (Rational, [(Multi v ord Rational, Word)])
+squarefreeRational :: (Ord v, MonomialOrder ord) => Multi v ord Q -> (Q, [(Multi v ord Q, Word)])
 squarefreeRational p =
   let (d, pz) = clearDenominators p
       (u, fs) = squarefree pz

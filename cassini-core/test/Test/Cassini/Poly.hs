@@ -5,6 +5,7 @@
 module Test.Cassini.Poly (tests) where
 
 import Cassini.Algebra.Class (UnitNormal (..))
+import Cassini.Algebra.Rational (Q (..))
 import Cassini.Core.Expr (Expr)
 import Cassini.Poly.Convert (fromPolynomial, toPolynomial, variables)
 import Cassini.Poly.Factor (squarefree, squarefreeRational)
@@ -25,7 +26,7 @@ import Test.Tasty.HUnit (testCase, (@?=))
 import Test.Tasty.QuickCheck (testProperty)
 
 -- | A polynomial over ℚ in generalized variables, as the builtins use.
-type P = Multi Expr Lex Rational
+type P = Multi Expr Lex Q
 
 tests :: TestTree
 tests =
@@ -34,12 +35,12 @@ tests =
     [ testGroup
         "Algebra (§7.3)"
         [ ringLaws "Integer" (chooseInteger (-20, 20)),
-          ringLaws "Rational" genRational,
+          ringLaws "Q" genRational,
           ringLaws "Uni Integer" (genUni (chooseInteger (-5, 5))),
-          ringLaws "Uni Rational" (genUni genRational),
+          ringLaws "Uni Q" (genUni genRational),
           ringLaws "Multi" genMulti,
           unitLaws "Integer" (chooseInteger (-20, 20)),
-          unitLaws "Rational" genRational,
+          unitLaws "Q" genRational,
           unitLaws "Uni Integer" (genUni (chooseInteger (-5, 5))),
           unitLaws "Multi" genMulti
         ],
@@ -101,7 +102,7 @@ tests =
                in counterexample (show gs) $ all (== gcdWith Subresultant p q) gs,
           testProperty "the GCD over ℚ computed over ℤ is the GCD over ℚ" $
             forAll genRung $ \r -> forAll genWithCommon $ \(p, q) ->
-              let p' = Multi.scale (1 % 3) p
+              let p' = Multi.scale (1 / 3) p
                in gcdRational r p' q === gcdWith r p' q,
           testProperty "the rungs agree with poly's own GCD over ℤ" $
             forAll (genUni (chooseInteger (-4, 4))) $ \a -> forAll (genUni (chooseInteger (-4, 4))) $ \b -> forAll (genUni (chooseInteger (-4, 4))) $ \c ->
@@ -157,7 +158,7 @@ tests =
                in all (\f -> again f == (True, f)) fs,
           testProperty "over ℚ through ℤ, the factors multiply back to the input" $
             forAll genSquares $ \p ->
-              let p' = Multi.scale (2 % 5) p
+              let p' = Multi.scale (2 / 5) p
                   (u, fs) = squarefreeRational p'
                in Multi.constant u S.* foldl' (S.*) S.one [f S.^ k | (f, k) <- fs] === p',
           testCase "Yun's example: (x − 1)² (x³ + 2x² + 2x + 1)" $
@@ -172,7 +173,8 @@ tests =
           testProperty "reducing by repeated squaring is the subresultant algorithm's resultant" $
             -- b's leading coefficient in x a rational, and a with a power of
             -- x high enough for the squaring to run; past 10 the reference,
-            -- dense over ℚ[y, z], takes seconds a case
+            -- dense over ℚ[y, z], grows its coefficients: at 20, the nightly
+            -- run's 1000 cases took 12 s to over 100 s
             forAll genMulti $ \a0 -> forAll genMulti $ \b0 -> forAll ((,,) <$> chooseInteger (0, 10) <*> genRational <*> genRational) $ \(k, c, q) ->
               let x = expr "x"
                   a = a0 S.+ Multi.scale c (Multi.variable x S.^ k)
@@ -231,8 +233,8 @@ constantGcd f g = isJust (Multi.constantValue (gcdWith Subresultant f g))
 
 -- * Generators
 
-genRational :: Gen Rational
-genRational = (%) <$> chooseInteger (-6, 6) <*> chooseInteger (1, 4)
+genRational :: Gen Q
+genRational = fmap Q ((%) <$> chooseInteger (-6, 6) <*> chooseInteger (1, 4))
 
 genUni :: (Eq a, S.Semiring a) => Gen a -> Gen (Uni a)
 genUni g = do

@@ -43,6 +43,7 @@ module Cassini.Poly.GCD
 where
 
 import Cassini.Algebra.Class (UnitNormal (..), divideExactly)
+import Cassini.Algebra.Rational (Q (..))
 import Cassini.Poly.Multi (MonomialOrder, Multi)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Resultant (content, primitivePart, prsSubresultant)
@@ -220,19 +221,19 @@ gcdMulti = gcdWith Subresultant
 -- result made unit normal over ℚ, so that it is @gcdWith@'s answer. Over ℚ
 -- every coefficient operation reduces a fraction by an integer GCD; over ℤ
 -- none does, and §8.5's trivariate GCDs run ten times faster.
-gcdRational :: (Ord v, MonomialOrder ord) => Rung -> Multi v ord Rational -> Multi v ord Rational -> Multi v ord Rational
+gcdRational :: (Ord v, MonomialOrder ord) => Rung -> Multi v ord Q -> Multi v ord Q -> Multi v ord Q
 gcdRational rung p q = normal (Multi.mapCoefficients fromInteger (gcdWith rung (overIntegers p) (overIntegers q)))
 
 -- | A polynomial over ℚ times the LCM of its denominators, over ℤ.
-overIntegers :: Multi v ord Rational -> Multi v ord Integer
+overIntegers :: Multi v ord Q -> Multi v ord Integer
 overIntegers = snd . clearDenominators
 
 -- | The LCM of a polynomial's denominators, and the polynomial times it, over
 -- ℤ.
-clearDenominators :: Multi v ord Rational -> (Integer, Multi v ord Integer)
+clearDenominators :: Multi v ord Q -> (Integer, Multi v ord Integer)
 clearDenominators p =
-  let d = foldl' lcm 1 (map denominator (Multi.coefficients p))
-   in (d, Multi.mapCoefficients (\c -> numerator (c * fromInteger d)) p)
+  let d = foldl' lcm 1 [denominator c | Q c <- Multi.coefficients p]
+   in (d, Multi.mapCoefficients (\(Q c) -> numerator (c * fromInteger d)) p)
 
 -- | The content with respect to a variable: the GCD of the coefficients of
 -- its powers, a polynomial in the others.
@@ -255,14 +256,14 @@ contentAndPrimitivePartIn v p =
 -- over the LCM of the denominators, signed so that the quotient's leading
 -- coefficient is positive, which makes the quotient a primitive polynomial
 -- over ℤ. Zero for zero.
-rationalContent :: Multi v ord Rational -> Rational
+rationalContent :: Multi v ord Q -> Q
 rationalContent p =
   let c = rationalGcd (Multi.coefficients p)
    in if Multi.leadingCoefficient p < 0 then negate c else c
 
 -- | The non-negative GCD of rationals: the GCD of the numerators over the LCM
 -- of the denominators. Zero for none.
-rationalGcd :: [Rational] -> Rational
+rationalGcd :: [Q] -> Q
 rationalGcd = \case
   [] -> 0
-  cs -> fromInteger (foldl' gcd 0 (map numerator cs)) / fromInteger (foldl' lcm 1 (map denominator cs))
+  cs -> fromInteger (foldl' gcd 0 [numerator c | Q c <- cs]) / fromInteger (foldl' lcm 1 [denominator c | Q c <- cs])

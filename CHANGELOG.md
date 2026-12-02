@@ -46,6 +46,14 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   squaring: `Resultant[1 + x^(2^20), 1 + x^2, x]` is 4, and so is it at 2^40, which WL cannot reach.
   A reduction whose powers grow past 2^10 terms or 2^17 bits stays unevaluated (DESIGN.md §5.4,
   regression case 0133).
+
+* Fixed: rational arithmetic in the polynomial substrate reduced each fraction with Haskell's
+  generic `gcd` rather than GMP's, because `semirings`' instances for `Ratio a` are polymorphic and
+  were reached unspecialised. Coefficients are now `Cassini.Algebra.Rational.Q`, with instances of
+  their own: on 400,000-bit operands a quotient takes 0.15 s where it took 6.6 s, and §8.5's
+  trivariate GCDs over ℚ run up to 7× faster. A resultant reduced by squaring may now take 2^22 bits
+  when its coefficients are integers, so `Resultant[1 + x^(2^20), x - 2, x]`, `2^(2^20) + 1`, answers
+  as in WL (DESIGN.md §5.3, §5.4, regression case 0134).
 * Fixed: `PolynomialGCD`, `Cancel` and `Together` no longer exhaust memory on a sum of high degree.
   `PolynomialGCD[1 + x^(2^40), x]` asked the GCD's dense recursive view for 2^40 coefficients, and
   `PolynomialGCD[1 + x^16384, 1 + x]`'s pseudo-remainder rescaled the whole remainder at every step.

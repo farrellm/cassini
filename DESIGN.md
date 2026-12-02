@@ -234,6 +234,7 @@ expose the API (the `containers`/`vector` convention).
 | `Cassini.REPL` | The read-eval-print loop, `In[]`/`Out[]` (§4.10), from milestone 1c; the executable's body. The one L5 module in `cassini-repl`. |
 | **A** | |
 | `Cassini.Algebra.Class` | The coefficient-tower classes `semirings` does not supply (§5.3): from 2a, `UnitNormal`. |
+| `Cassini.Algebra.Rational` | `Q`, ℚ as a coefficient: `Rational` with `semirings` instances of its own (§5.3). |
 | `Cassini.Poly.Uni` | Dense univariate over a coefficient ring. |
 | `Cassini.Poly.Multi` | Sparse distributed multivariate carrying its variables; operations align them (§5.2). Monomial order a type parameter. `.Internal` is the positional core for aligned inputs, with `Vars`, `Monomial` and the orders; the `Multi` record and its instances are here (§5.2). |
 | `Cassini.Poly.Convert` | The `Expr` ↔ polynomial bridge (§5.1). |
@@ -3053,8 +3054,8 @@ deliberately asymmetric:
 -- qualify — so the bridge instantiates 'Multi''s variable type at 'Expr', whose
 -- 'Ord' is 'compareCanonical' (§3.5).
 
-toPolynomial   :: (MonomialOrder ord) => Vars Expr -> Expr -> Maybe (Multi Expr ord Rational)
-fromPolynomial :: (MonomialOrder ord) => Multi Expr ord Rational -> Expr
+toPolynomial   :: (MonomialOrder ord) => Vars Expr -> Expr -> Maybe (Multi Expr ord Q)
+fromPolynomial :: (MonomialOrder ord) => Multi Expr ord Q -> Expr
 
 isPolynomialGPE :: Vars Expr -> Expr -> Bool
 degreeGPE       :: Vars Expr -> Expr -> Maybe Integer
@@ -3204,8 +3205,19 @@ normal element of `references/papers/textbooks/geddes_czapor_labahn1992_*.pdf` �
 defines `gcd` only up to a unit: its `GcdDomain (Ratio a)` answers 1 for every pair, and its `divide`
 by zero is a runtime error, which the ladder never calls. A canonical associate is what makes the
 rungs' answers one polynomial rather than associates, and a content divide out exactly. Its
-instances are `Integer`, `Rational`, `Uni a` and `Multi v ord a`; `poly`'s own `GcdDomain` on `Uni`
+instances are `Integer`, `Q`, `Uni a` and `Multi v ord a`; `poly`'s own `GcdDomain` on `Uni`
 is kept, as §8.5's reference.
+
+**ℚ is `Q`, not `Rational`** (`Cassini.Algebra.Rational`): a newtype over `Rational` with its own
+`Semiring`, `Ring`, `GcdDomain`, `Euclidean`, `Field` and `UnitNormal`, each applying `Rational`'s
+operations at the concrete type. `semirings`' instances for `Ratio a` are polymorphic in `a`, and
+only `Semiring` is specialised at `Integer`. The `Ring (Ratio a)` dictionary builds its `Semiring`
+superclass unspecialised, so code constrained by `Ring` or `UnitNormal`, which is every algorithm
+in the substrate, multiplied and divided rationals through base's generic `reduce`. Its `gcd` is
+Euclid over an `Integral` dictionary, one `rem` at a time, where the rewrite to GMP's `integerGcd`
+fires only at a known `Integer`. On 400,000-bit operands a product reached through `Ring` took
+3.9 s against 0.13 s through `Semiring`, and a `Multi` quotient 4.8 s; over `Q` both take 0.15 s.
+`Q`'s `Show` is `Rational`'s, so a polynomial prints as it did.
 
 **`poly` is built with its `sparse` flag off.** Only its dense univariate `VPoly` is used —
 multivariate polynomials are `Cassini.Poly.Multi` (§5.2) — and the flag, on by default, enables
@@ -3258,16 +3270,12 @@ taking the layout's first variable whatever its degree, a squarefree decompositi
 `x` or `z`, and `FactorSquareFree` of such an input took seconds (regression case 0128).
 Rungs 4–5 choose their own evaluation variables, at 2b.
 
-**Over ℚ, the ladder runs over ℤ.** A `Multi` over `Rational` reduces a fraction by an integer GCD
-at every coefficient operation, and §8.5's trivariate GCDs spent most of their time there: over ℤ
-the same inputs ran ten times faster with a quarter of the allocation. That GCD is the slow one.
-The substrate reaches `Rational` arithmetic through `semirings`' instances for `Ratio a`, which are
-polymorphic in `a`. There `gcd` is base's Euclid over an `Integral` dictionary, not GMP's
-`integerGcd`, which the rewrite rule substitutes only where the type is `Integer` at compile time.
-On 800,000-bit operands, compiled with `-O`, the two take 4.3 s and 0.07 s, and a polymorphic
-`Rational` product 12.7 s against 0.024 s. Rational coefficients past a few thousand bits therefore
-cost far more than their size suggests. So `gcdRational` and
-`squarefreeRational` clear denominators, run over `Integer`, and map back; the builtins use them.
+**Over ℚ, the ladder runs over ℤ.** A `Multi` over `Q` reduces a fraction by an integer GCD at
+every coefficient operation. Over `Rational`, before `Q` (§5.3), that GCD was base's generic one,
+and §8.5's trivariate GCDs ran ten times faster over ℤ with a quarter of the allocation. Over `Q`
+the GCD is GMP's and the gap is about 2× (0.079 s against 0.039 s at total degree 3), which still
+pays for clearing denominators. So `gcdRational` and `squarefreeRational` clear denominators, run
+over `Integer`, and map back; the builtins use them.
 The generic `gcdWith` stays, and §7.3's laws hold the two to one answer.
 
 **The recursive view is dense, so a degree is a length.** `Multi.asRecursive` builds a `Uni` with
@@ -3293,12 +3301,17 @@ Then `res(a, b) = (−1)^(mn) c^m res(b / c, a mod (b / c))`, at a cost in `a`'s
 `log m`, not `m`, so `Resultant[1 + x^(2^40), 1 + x^2, x]` is 4, where WL cannot answer
 (regression case 0133). A reduced power can still be large: `x^(2^40)` modulo `x − 2` is
 `2^(2^40)`, and modulo `x^2 + y + 1` it has `2^39 + 1` terms. So each power, as it is made, must be
-within the dense limit and within at most 2^10 terms and 2^17 bits, or the input stays
-unevaluated. The bound is checked on each power as it is made, so it must also bound the next
-product: two powers of 2^10 terms multiply in about 2^20 coefficient products. The bits are
-measured, not derived, and are low because of the `Rational` cost below. So
-`Resultant[1 + x^(2^20), x − 2, x]`, `2^(2^20) + 1`, stays unevaluated where WL computes it. Both
-operands past the limit, or a leading coefficient that is not a number, still refuse. WL answers
+within the dense limit and within 2^10 terms, or the input stays unevaluated. The bound is checked
+on each power as it is made, so it must also bound the next product: two powers of 2^10 terms
+multiply in about 2^20 coefficient products. Its bits are bounded too, by budgets measured so that
+every input tried answers or stays unevaluated within 0.2 s. With integer coefficients a power may
+take 2^22 bits, and its terms times its bits at most 2^25: one large integer multiplies in GMP's
+subquadratic time, so `Resultant[1 + x^(2^20), x − 2, x]`, `2^(2^20) + 1`, answers as in WL, and
+`2^(2^22) + 1` in 0.2 s (regression case 0134). Many mid-sized coefficients multiply pairwise in
+schoolbook time, hence the product bound. With a fraction among them a power may take only 2^17
+bits, because every product also reduces its fractions by a GCD, which costs far more than the
+product: at 2^19 one such input took 2.3 s to refuse. Both operands past the limit, or a leading
+coefficient that is not a number, still refuse. WL answers
 `Resultant[1 + x^(2^20), 2 + x^(2^20), x]`, which is 1. A §7.3 law holds `resultantReducing` to
 `resultantIn`.
 
@@ -4371,8 +4384,8 @@ multiplication, on fixed pseudo-random inputs with a common factor of a third of
 4.5× at degree 6, where the PRS's set-up dominates; the Euclidean rung runs only at degree 6, past
 which its coefficients explode. `Multi`'s multiplication is 4× `Uni`'s at degree 64. The
 trivariate GCDs are run over ℚ and over ℤ on the same inputs, which is D1's measurement: at total
-degree 3 the subresultant rung takes 0.87 s over ℚ and 0.09 s over ℤ, and the primitive rung 3.9 s
-and 0.12 s (§5.4).
+degree 3 the subresultant rung takes 0.079 s over ℚ and 0.039 s over ℤ, and the primitive rung
+0.27 s and 0.040 s (§5.4). Before `Q` (§5.3) the same runs over ℚ took 0.31 s and 1.8 s.
 
 `toPolynomial` is measured too, on an expanded `(a + b + c + d + 1)^n` and on a product of powers of
 sums (§5.1). Its leaves, the variables, numbers, 0 and 1, are built in the target layout, so every
@@ -5079,7 +5092,7 @@ answer, not a deletion.
 
 | # | Decision | Trigger to revisit |
 | :--- | :--- | :--- |
-| D1 | `Integer` over a custom bignum (§3.1). **Checked 2026-11-29 at milestone 2a, and stands.** `perf` over §8.5's GCDs puts most of the time in GMP's division and `integerRem`, but it is `Ratio`'s reduction of every ℚ coefficient by an integer GCD, not bignum overhead: the same trivariate GCDs over ℤ ran ten times faster with a quarter of the allocation, and the builtins now run the ladder over ℤ (§5.4). A custom bignum would speed the same divisions, not remove them | milestone 2b's modular rungs (§8.5) showing `Integer` arithmetic dominating with ℚ out of the loop |
+| D1 | `Integer` over a custom bignum (§3.1). **Checked 2026-11-29 at milestone 2a, and stands.** `perf` over §8.5's GCDs puts most of the time in GMP's division and `integerRem`, but it is `Ratio`'s reduction of every ℚ coefficient by an integer GCD, not bignum overhead: the same trivariate GCDs over ℤ ran ten times faster with a quarter of the allocation, and the builtins now run the ladder over ℤ (§5.4). A custom bignum would speed the same divisions, not remove them. **Rechecked 2026-12-02:** most of that reduction was base's generic `gcd`, reached unspecialised through `semirings`' `Ratio` instances; with ℚ as `Q` (§5.3) the gap over ℤ is 2×, and `perf` on a dense resultant puts the time in GMP's multiplication, so `Integer` still stands | milestone 2b's modular rungs (§8.5) showing `Integer` arithmetic dominating with ℚ out of the loop |
 | D2 | Interning on or off (§3.4). **Answered 2026-11-18: off.** On §8.4's real `Expand` workload, `(a+b+c+d)^30`, hash-only takes 108 ms and allocates 194 MiB, and the weak table takes 230 ms and 339 MiB: the table loses the gate on both counts, by more than on the proxy. It still wins residency (60 MiB peak over the whole run, against 105 MiB). The row as it stood: **Provisionally off, 2026-10-04**, on §8.2's proxy (GHC 9.12.4, plain `cabal bench` as §8.1 requires, one developer machine; figures from `bench/baseline/ghc-9.12.4-{hash,intern}.csv` as regenerated 2026-10-06). The weak table loses the gate on both counts. For the `(a+b+c+d)^30` swell, hash-only takes 26 ms and allocates 31 MiB, and the table takes 36 ms and allocates 70 MiB. The table wins residency, with peak memory of 16 MiB against 82 MiB over the whole run, and it wins equality of equal terms built apart, 2.5 ns against 784 µs on a depth-14 tree. It also builds that tree in about the same time and deep-`substitute`s it in under 60% of the time, but it allocates about twice as much doing either. Most of the table's allocation is one `IORef`, one `Weak` and one `HashMap` path copy per new node. | a workload where residency, not time or allocation, is the limit, or a GHC release that changes the table's per-node cost |
 | D3 | `recursion-schemes` over `uniplate` (§3.6) | traversal showing up in the §8.4 profile |
 | D4 | QuickCheck over Hedgehog (§7.3) | shrinking quality becoming the reason counterexamples go uninvestigated |

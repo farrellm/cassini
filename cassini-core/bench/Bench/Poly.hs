@@ -12,6 +12,7 @@
 -- the sizes where the modular one overtakes the subresultant, are 2b's.
 module Bench.Poly (benchmarks) where
 
+import Cassini.Algebra.Rational (Q (..))
 import Cassini.Core.Expr (Expr, apply, mkSymbol, pattern Int_)
 import Cassini.Core.Symbol (globalSymbol, sPlus, sPower, sTimes)
 import Cassini.Poly.Convert (toPolynomial)
@@ -116,15 +117,15 @@ pair n =
    in (c S.* dense (n - k) 3, c S.* dense (n - k) 5)
 
 -- | A polynomial over ℚ with integer coefficients, over ℤ.
-integral :: Multi Char Lex Rational -> Multi Char Lex Integer
-integral = Multi.mapCoefficients numerator
+integral :: Multi Char Lex Q -> Multi Char Lex Integer
+integral = Multi.mapCoefficients (numerator . unQ)
 
 asMulti :: Uni Integer -> Multi Char Lex Integer
 asMulti p = Multi.fromTerms [([('x', fromIntegral i)], c) | (i, c) <- zip [0 :: Int ..] (Uni.coefficients p)]
 
 -- | Two polynomials in x, y, z with a common factor, each factor dense of
 -- total degree @n@.
-multiPair :: Int -> (Multi Char Lex Rational, Multi Char Lex Rational)
+multiPair :: Int -> (Multi Char Lex Q, Multi Char Lex Q)
 multiPair n = (c S.* a, c S.* b)
   where
     c = trivariate n 11

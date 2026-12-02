@@ -35,6 +35,7 @@ module Cassini.Poly.Convert
   )
 where
 
+import Cassini.Algebra.Rational (Q (..))
 import Cassini.Core.Expr (Expr, apply, mkPlus, mkRational, mkTimes, pattern Call, pattern Int_, pattern Num)
 import Cassini.Core.Symbol (sPlus, sPower, sTimes)
 import Cassini.Number (toRational')
@@ -61,7 +62,7 @@ import Data.Set qualified as Set
 --
 -- >>> fmap Multi.toTerms (toPolynomial @Lex (Multi.vars [x]) (apply sPower [apply sPlus [x, Int_ 1], Int_ 2]))
 -- Just [([],1 % 1),([(x,1)],2 % 1),([(x,2)],1 % 1)]
-toPolynomial :: (MonomialOrder ord) => Vars Expr -> Expr -> Maybe (Multi Expr ord Rational)
+toPolynomial :: (MonomialOrder ord) => Vars Expr -> Expr -> Maybe (Multi Expr ord Q)
 toPolynomial vs u = Multi.withVars vs <$> readRational target u
   where
     -- every leaf in the target layout, so that every sum and product
@@ -71,7 +72,7 @@ toPolynomial vs u = Multi.withVars vs <$> readRational target u
     target =
       Target
         { tVariable = (`Map.lookup` leaves),
-          tNumber = Just . inLayout . Multi.constant,
+          tNumber = Just . inLayout . Multi.constant . Q,
           tZero = inLayout S.zero,
           tOne = inLayout S.one,
           tPlus = \a b -> Just (a S.+ b),
@@ -128,13 +129,13 @@ readRational t = go
 -- | The polynomial as an expression: a sum of products of a rational and
 -- powers of the variables, unevaluated. The evaluator puts it in normal
 -- form; the layout never reaches the output.
-fromPolynomial :: Multi Expr ord Rational -> Expr
+fromPolynomial :: Multi Expr ord Q -> Expr
 fromPolynomial p = mkPlus (map term (Multi.toTerms p))
   where
     term (ps, c) = case (c, map power ps) of
       (1, [f]) -> f
-      (_, []) -> mkRational c
-      (_, fs) -> apply sTimes (mkRational c : fs)
+      (_, []) -> mkRational c.unQ
+      (_, fs) -> apply sTimes (mkRational c.unQ : fs)
     power (v, e) = if e == 1 then v else apply sPower [v, Int_ (toInteger e)]
 
 -- | The generalized variables of the polynomial an expression expands to,
@@ -188,7 +189,7 @@ rationalVariables = variablesBy (/= 0)
 -- function of them, if a base raised to a negative power is the zero
 -- polynomial, where the expression is undefined, or if an exponent would
 -- pass @maxBound :: Word@ ('Multi.timesChecked').
-toRationalFunction :: (MonomialOrder ord) => Vars Expr -> Expr -> Maybe (Multi Expr ord Rational, Multi Expr ord Rational)
+toRationalFunction :: (MonomialOrder ord) => Vars Expr -> Expr -> Maybe (Multi Expr ord Q, Multi Expr ord Q)
 toRationalFunction vs u = bimap (Multi.withVars vs) (Multi.withVars vs) <$> readRational target u
   where
     -- every leaf in the target layout, as in 'toPolynomial'
@@ -198,7 +199,7 @@ toRationalFunction vs u = bimap (Multi.withVars vs) (Multi.withVars vs) <$> read
     target =
       Target
         { tVariable = (`Map.lookup` leaves),
-          tNumber = \c -> Just (inLayout (Multi.constant c), one),
+          tNumber = \c -> Just (inLayout (Multi.constant (Q c)), one),
           tZero = (inLayout S.zero, one),
           tOne = (one, one),
           tPlus = add,

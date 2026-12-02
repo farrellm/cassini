@@ -154,8 +154,9 @@ resultantIn v p q = resultant (Multi.asRecursive v p) (Multi.asRecursive v q)
 -- @ok@, and 'Nothing' is the answer when one does not; also when the
 -- leading coefficient is not an invertible constant.
 --
+-- >>> import Cassini.Algebra.Rational (Q)
 -- >>> import Cassini.Poly.Multi (Lex, fromTerms)
--- >>> let p = fromTerms [([("x", 2 ^ (40 :: Int))], 1), ([], 1)] :: Multi String Lex Rational
+-- >>> let p = fromTerms [([("x", 2 ^ (40 :: Int))], 1), ([], 1)] :: Multi String Lex Q
 -- >>> resultantReducing (const True) "x" p (fromTerms [([("x", 2)], 1), ([], 1)])
 -- Just (fromTerms [([],4 % 1)])
 resultantReducing :: (Ord v, MonomialOrder ord, Eq a, UnitNormal a) => (Multi v ord a -> Bool) -> v -> Multi v ord a -> Multi v ord a -> Maybe (Multi v ord a)
