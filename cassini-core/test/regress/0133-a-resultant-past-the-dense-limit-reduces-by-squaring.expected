@@ -1,0 +1,12 @@
+Out[1]: 2
+Out[2]: 4
+Out[3]: 0
+Out[4]: 3
+Out[5]: Plus[-8, Times[-27, Power[y, 4]], Times[18, Power[y, 349527]], Times[-1, Power[y, 1048577]]]
+Out[6]: Plus[Power[y, 2], Times[2, Power[y, 524289]], Power[y, 1048576]]
+Out[7]: Resultant[Plus[1, Power[x, 1048576]], Plus[2, Power[x, 1048576]], x]
+Out[8]: Resultant[Plus[1, Power[x, 1048576]], Plus[-2, x], x]
+Out[9]: Resultant[Plus[1, Power[x, 1099511627776]], Plus[1, Power[x, 2], y], x]
+Out[10]: Resultant[Plus[2, Times[3, x], Power[x, 1048577]], Plus[1, x, Times[2, Power[x, 2]]], x]
+Out[11]: Resultant[Plus[1, Power[x, 1048576]], Plus[1, Times[x, y]], x]
+Out[12]: Discriminant[Plus[1, Power[x, 1048576]], x]

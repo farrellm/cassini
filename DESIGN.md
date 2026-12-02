@@ -3260,7 +3260,13 @@ Rungs 4–5 choose their own evaluation variables, at 2b.
 
 **Over ℚ, the ladder runs over ℤ.** A `Multi` over `Rational` reduces a fraction by an integer GCD
 at every coefficient operation, and §8.5's trivariate GCDs spent most of their time there: over ℤ
-the same inputs ran ten times faster with a quarter of the allocation. So `gcdRational` and
+the same inputs ran ten times faster with a quarter of the allocation. That GCD is the slow one.
+The substrate reaches `Rational` arithmetic through `semirings`' instances for `Ratio a`, which are
+polymorphic in `a`. There `gcd` is base's Euclid over an `Integral` dictionary, not GMP's
+`integerGcd`, which the rewrite rule substitutes only where the type is `Integer` at compile time.
+On 800,000-bit operands, compiled with `-O`, the two take 4.3 s and 0.07 s, and a polymorphic
+`Rational` product 12.7 s against 0.024 s. Rational coefficients past a few thousand bits therefore
+cost far more than their size suggests. So `gcdRational` and
 `squarefreeRational` clear denominators, run over `Integer`, and map back; the builtins use them.
 The generic `gcdWith` stays, and §7.3's laws hold the two to one answer.
 
@@ -3274,9 +3280,27 @@ variable, its monomial content divided out, is 2^20 or more makes `PolynomialGCD
 unevaluated, and `Cancel` and `Together` return their input. WL does the same at the same degree,
 with `PolynomialGCD::lrgexp`, which is not issued here. `PolynomialGCD[x + x^(2^20), 1 + x]` is
 `1 + x` in both, and `PolynomialGCD[1 + x^(2^20), x]` stays unevaluated in both (regression case
-0132). `Resultant`, `Discriminant` and `FactorSquareFree` divide out no monomial content, and refuse
-a degree of 2^20 or more as it stands. WL has no such limit on `Resultant`:
-`Resultant[1 + x^(2^22), 1 + x, x]` is 2 there.
+0132). `Discriminant` and `FactorSquareFree` divide out no monomial content, and refuse a degree of
+2^20 or more as it stands. WL refuses `FactorSquareFree` there too, with
+`FactorSquareFree::lrgexp`, but computes `Discriminant[1 + x^(2^20), x]`.
+
+**A resultant past the limit reduces by squaring.** WL has no limit on `Resultant`. It goes dense,
+in time linear in the degree: 0.07 s at 2^20 and 1.3 s at 2^24, and at 2^40 it exhausts memory.
+Dense here, the subresultant algorithm took 36 s at 2^20. When one operand is past the limit and
+the other, `b`, has a rational leading coefficient `c` in the variable, `resultantReducing`
+reduces the large one, `a`, modulo the monic `b / c`. Each `xᵏ` is reduced by repeated squaring.
+Then `res(a, b) = (−1)^(mn) c^m res(b / c, a mod (b / c))`, at a cost in `a`'s term count and
+`log m`, not `m`, so `Resultant[1 + x^(2^40), 1 + x^2, x]` is 4, where WL cannot answer
+(regression case 0133). A reduced power can still be large: `x^(2^40)` modulo `x − 2` is
+`2^(2^40)`, and modulo `x^2 + y + 1` it has `2^39 + 1` terms. So each power, as it is made, must be
+within the dense limit and within at most 2^10 terms and 2^17 bits, or the input stays
+unevaluated. The bound is checked on each power as it is made, so it must also bound the next
+product: two powers of 2^10 terms multiply in about 2^20 coefficient products. The bits are
+measured, not derived, and are low because of the `Rational` cost below. So
+`Resultant[1 + x^(2^20), x − 2, x]`, `2^(2^20) + 1`, stays unevaluated where WL computes it. Both
+operands past the limit, or a leading coefficient that is not a number, still refuse. WL answers
+`Resultant[1 + x^(2^20), 2 + x^(2^20), x]`, which is 1. A §7.3 law holds `resultantReducing` to
+`resultantIn`.
 
 **The pseudo-remainder is one pass.** The textbook loop, `r := lc(b) r − c x^k b`, copies and
 rescales the whole remainder at every step. Dividing by a linear `b` was therefore quadratic in

@@ -41,6 +41,11 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   where they multiplied them into one polynomial first. `PolynomialGCD[x^(2^64 + 1), x^2]` is `x^2`,
   as in WL, where the product's exponent passed a `Word` and the input stayed unevaluated.
 
+* Fixed: `Resultant` answers when one operand's degree is 2^20 or more and the other's leading
+  coefficient is a number, as WL does, by reducing the large one modulo the other with repeated
+  squaring: `Resultant[1 + x^(2^20), 1 + x^2, x]` is 4, and so is it at 2^40, which WL cannot reach.
+  A reduction whose powers grow past 2^10 terms or 2^17 bits stays unevaluated (DESIGN.md §5.4,
+  regression case 0133).
 * Fixed: `PolynomialGCD`, `Cancel` and `Together` no longer exhaust memory on a sum of high degree.
   `PolynomialGCD[1 + x^(2^40), x]` asked the GCD's dense recursive view for 2^40 coefficients, and
   `PolynomialGCD[1 + x^16384, 1 + x]`'s pseudo-remainder rescaled the whole remainder at every step.

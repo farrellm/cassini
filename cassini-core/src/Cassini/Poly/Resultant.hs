@@ -19,6 +19,7 @@ module Cassini.Poly.Resultant
   ( prsSubresultant,
     resultant,
     resultantIn,
+    resultantReducing,
     discriminantIn,
     content,
     primitivePart,
@@ -31,6 +32,8 @@ import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Uni (Uni, divideBy)
 import Cassini.Poly.Uni qualified as Uni
 import Data.Euclidean qualified as E
+import Data.List qualified as List
+import Data.Map.Strict qualified as Map
 import Data.Semiring qualified as S
 
 -- $setup
@@ -135,6 +138,69 @@ resultant a0 b0
 -- others.
 resultantIn :: (Ord v, MonomialOrder ord, Eq a, UnitNormal a) => v -> Multi v ord a -> Multi v ord a -> Multi v ord a
 resultantIn v p q = resultant (Multi.asRecursive v p) (Multi.asRecursive v q)
+
+-- | The resultant in @v@ of @a@, of any degree in @v@, and @b@, whose
+-- leading coefficient in @v@ is a constant @c@ with an inverse: by @a@'s
+-- remainder @r@ modulo the monic @b / c@, each @vᵏ@ of @a@ reduced by
+-- repeated squaring. With @m = deg a@ and @n = deg b@,
+-- @res(a, b) = (−1)^(mn) res(b, a)@, @res(c b̂, a) = c^m res(b̂, a)@, and
+-- for monic @b̂@, @res(b̂, a) = res(b̂, r)@ (Geddes et al. §9.5). So the cost
+-- is in @a@'s term count and @log m@, not in @m@: the dense 'resultant'
+-- takes @m@ steps over the recursive view, which is what makes
+-- @Resultant[x^(2^40) + 1, x^2 + 1, x]@ out of reach for it.
+--
+-- A power can be large even when @a@ is sparse: @x^(2^40)@ modulo @x - 2@
+-- is @2^(2^40)@. So every power and remainder, and @c^m@, must satisfy
+-- @ok@, and 'Nothing' is the answer when one does not; also when the
+-- leading coefficient is not an invertible constant.
+--
+-- >>> import Cassini.Poly.Multi (Lex, fromTerms)
+-- >>> let p = fromTerms [([("x", 2 ^ (40 :: Int))], 1), ([], 1)] :: Multi String Lex Rational
+-- >>> resultantReducing (const True) "x" p (fromTerms [([("x", 2)], 1), ([], 1)])
+-- Just (fromTerms [([],4 % 1)])
+resultantReducing :: (Ord v, MonomialOrder ord, Eq a, UnitNormal a) => (Multi v ord a -> Bool) -> v -> Multi v ord a -> Multi v ord a -> Maybe (Multi v ord a)
+resultantReducing ok v a b
+  | Multi.isZero a || Multi.isZero b = Just S.zero
+  | otherwise = do
+      m <- Multi.degreeIn v a
+      let bU = Multi.asRecursive v b
+          n = fromMaybe 0 (Uni.degree bU)
+          sign = if odd m && odd n then S.negate S.one else S.one
+      c <- Multi.constantValue (Uni.leadingCoefficient bU)
+      cInverse <- E.divide S.one c
+      cm <- powerWithin ok (S.*) S.one (Multi.constant c) m
+      if n == 0
+        then Just cm
+        else do
+          let monic = Uni.scale (Multi.constant cInverse) bU
+              -- a remainder modulo a monic polynomial is its pseudo-remainder
+              timesMod p q = Uni.pseudoRemainder (p S.* q) monic
+              okU = ok . Multi.fromRecursive v
+              x = Uni.pseudoRemainder (Uni.monomial 1 S.one) monic
+          parts <- traverse (\(k, ak) -> Uni.scale ak <$> powerWithin okU timesMod (Uni.constant S.one) x k) (powersOf v a)
+          let r = foldl' (S.+) S.zero parts
+          guard (okU r)
+          Just (sign S.* cm S.* resultant monic r)
+
+-- | A polynomial as its powers of @v@ with their coefficients, the
+-- non-zero ones only, without the dense view's zeros between them.
+powersOf :: (Ord v, MonomialOrder ord, Eq a, UnitNormal a) => v -> Multi v ord a -> [(Word, Multi v ord a)]
+powersOf v p =
+  [ (k, Multi.fromTerms ts)
+  | (k, ts) <- Map.toList (Map.fromListWith (<>) [(fromMaybe 0 (List.lookup v es), [([e | e@(w, _) <- es, w /= v], c)]) | (es, c) <- Multi.toTerms p])
+  ]
+
+-- | @x^k@, from the given identity, by repeated squaring, in at most @2 log k@ products, each of which
+-- must satisfy @ok@; 'Nothing' at the first that does not.
+powerWithin :: (t -> Bool) -> (t -> t -> t) -> t -> t -> Word -> Maybe t
+powerWithin ok times = go
+  where
+    go acc x k
+      | k == 0 = Just acc
+      | otherwise = do
+          acc' <- if odd k then checked (times acc x) else Just acc
+          if k == 1 then Just acc' else checked (times x x) >>= \x' -> go acc' x' (k `div` 2)
+    checked t = if ok t then Just t else Nothing
 
 -- | The discriminant with respect to the named variable,
 -- @(−1)^(n(n−1)/2) res(p, ∂p/∂v) / lc(p)@ for @p@ of degree @n ≥ 1@ in it;

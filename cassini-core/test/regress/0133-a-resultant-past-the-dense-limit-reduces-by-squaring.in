@@ -1,0 +1,13 @@
+(* Resultant refused a degree of 2^20 or more, which WL 15.0.1 answers: its subresultant algorithm runs over the recursive view, dense in the variable, and took 36 s at 2^20 here against WL's 0.07 s. When one operand is past the limit and the other's leading coefficient is a rational, the large one is now reduced modulo the other, each x^k by repeated squaring, at a cost in log k: Out[1] to Out[6] are WL's values, and Out[2] at 2^40 is one WL cannot reach (it goes dense, and on 1 + x^(2^40) and 1 + x it exhausts memory). WL prints Out[6] as (y + y^524288)^2; cassini expands, as below the limit. A reduced power is bounded in terms and bits, so x^(2^40) modulo 1 + y + x^2, which has 2^39 + 1 terms, stays unevaluated, as do 2^(2^20) + 1 (Out[8], which WL computes) and the rationals of Out[10], until the substrate's Rational arithmetic is faster. Both operands past the limit (Out[7], 1 in WL), a leading coefficient that is not a number (Out[11]) and Discriminant (Out[12], which WL computes) still refuse. *)
+Resultant[Plus[1, Power[x, 1048576]], Plus[1, x], x]
+Resultant[Plus[1, Power[x, 1099511627776]], Plus[1, Power[x, 2]], x]
+Resultant[Plus[1, x], Plus[1, Power[x, 1048577]], x]
+Resultant[Plus[1, x, Power[x, 2]], Plus[2, Times[3, x], Power[x, 1048577]], x]
+Resultant[Plus[2, Times[3, x, y], Power[x, 1048577]], Plus[Power[x, 3], Times[-1, y]], x]
+Resultant[Plus[y, Power[x, 1048576]], Plus[y, Power[x, 2]], x]
+Resultant[Plus[1, Power[x, 1048576]], Plus[2, Power[x, 1048576]], x]
+Resultant[Plus[1, Power[x, 1048576]], Plus[-2, x], x]
+Resultant[Plus[1, Power[x, 1099511627776]], Plus[1, y, Power[x, 2]], x]
+Resultant[Plus[2, Times[3, x], Power[x, 1048577]], Plus[1, x, Times[2, Power[x, 2]]], x]
+Resultant[Plus[1, Power[x, 1048576]], Plus[1, Times[x, y]], x]
+Discriminant[Plus[1, Power[x, 1048576]], x]

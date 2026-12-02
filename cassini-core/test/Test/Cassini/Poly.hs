@@ -11,7 +11,7 @@ import Cassini.Poly.Factor (squarefree, squarefreeRational)
 import Cassini.Poly.GCD (Rung (..), gcdRational, gcdUni, gcdWith, prsEuclidean, prsPrimitive, prsSubresultant, rungs)
 import Cassini.Poly.Multi (Lex, Multi)
 import Cassini.Poly.Multi qualified as Multi
-import Cassini.Poly.Resultant (discriminantIn, resultant, resultantIn)
+import Cassini.Poly.Resultant (discriminantIn, resultant, resultantIn, resultantReducing)
 import Cassini.Poly.Uni (Uni)
 import Cassini.Poly.Uni qualified as Uni
 import Data.Euclidean qualified as E
@@ -169,6 +169,15 @@ tests =
             forAll (genUni genRational) $ \a -> forAll (genUni genRational) $ \b ->
               (maybe False (> 0) (Uni.degree a) && maybe False (> 0) (Uni.degree b)) ==>
                 (resultant a b == 0) === (Uni.degree (gcdUni Subresultant a b) /= Just 0),
+          testProperty "reducing by repeated squaring is the subresultant algorithm's resultant" $
+            -- b's leading coefficient in x a rational, and a with a power of
+            -- x high enough for the squaring to run; past 10 the reference,
+            -- dense over ℚ[y, z], takes seconds a case
+            forAll genMulti $ \a0 -> forAll genMulti $ \b0 -> forAll ((,,) <$> chooseInteger (0, 10) <*> genRational <*> genRational) $ \(k, c, q) ->
+              let x = expr "x"
+                  a = a0 S.+ Multi.scale c (Multi.variable x S.^ k)
+                  b = b0 S.+ Multi.scale q (Multi.variable x S.^ (1 + toInteger (fromMaybe 0 (Multi.degreeIn x b0))))
+               in q /= 0 ==> resultantReducing (const True) x a b === Just (resultantIn x a b),
           testCase "Resultant[x y - 1, x^2 + y^2 - 4, y] eliminates y" $
             resultantIn (expr "y") (poly "x y - 1") (poly "x^2 + y^2 - 4") @?= poly "x^4 - 4x^2 + 1",
           testCase "the discriminant of a x^2 + b x + c" $

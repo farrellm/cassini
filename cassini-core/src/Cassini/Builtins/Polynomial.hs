@@ -42,7 +42,7 @@ import Cassini.Poly.Factor (squarefreeRational)
 import Cassini.Poly.GCD (Rung (Subresultant), gcdFits, gcdRational, rationalContent, rationalGcd, withinDenseLimit)
 import Cassini.Poly.Multi (Lex, Multi, Vars, varList)
 import Cassini.Poly.Multi qualified as Multi
-import Cassini.Poly.Resultant (discriminantIn, resultantIn)
+import Cassini.Poly.Resultant (discriminantIn, resultantIn, resultantReducing)
 import Cassini.Simplify.Rational (algebraicExpand)
 import Cassini.Structure (freeOf)
 import Data.Euclidean qualified as E
@@ -50,6 +50,7 @@ import Data.Map.Strict qualified as Map
 import Data.Semiring qualified as S
 import Data.Set qualified as Set
 import Effectful (Eff, (:>))
+import GHC.Num.Integer qualified as Integer
 
 -- | A polynomial over ℚ in generalized variables.
 type P = Multi Expr Lex Rational
@@ -175,17 +176,51 @@ polynomialsGCD ps = do
 
 -- | @Resultant[p, q, x]@, expanded; unevaluated when @x@ is not a
 -- generalized variable, as @Resultant[p, q, x^2]@ or @Resultant[p, q, 3]@ is,
--- which would otherwise read @p@ and @q@ as constants.
+-- which would otherwise read @p@ and @q@ as constants. Past the dense limit
+-- (DESIGN.md §5.4), one operand is reduced modulo the other by
+-- 'resultantReducing', within 'reducible'; both past it stay unevaluated.
 resultantRule :: [Expr] -> Maybe Expr
 resultantRule = \case
   [p, q, x] -> do
     (vs, ps) <- polynomials [p, q, x]
     -- the eliminated variable must be one, not an expression of them
-    guard (x `elem` varList vs && all withinDenseLimit ps)
+    guard (x `elem` varList vs)
     case ps of
-      [pp, qq, _] -> Just (fromPolynomial (resultantIn x pp qq))
+      [pp, qq, _]
+        | withinDenseLimit pp && withinDenseLimit qq -> Just (fromPolynomial (resultantIn x pp qq))
+        -- one operand past the dense limit: reduce it modulo the other
+        | withinDenseLimit qq -> fromPolynomial <$> resultantReducing reducible x pp qq
+        | withinDenseLimit pp -> do
+            let degree = fromMaybe 0 . Multi.degreeIn x
+                sign = if odd (degree pp) && odd (degree qq) then S.negate else id
+            fromPolynomial . sign <$> resultantReducing reducible x qq pp
       _ -> Nothing
   _ -> Nothing
+
+-- | What 'resultantReducing' may build: within the dense limit, which the
+-- subresultant algorithm it ends in needs, and within 'reductionTerms' and
+-- 'reductionBits'. The check is on each power as it is made, so it must
+-- bound the next product's cost, not only its own size: two powers of
+-- 'reductionTerms' terms multiply in about @reductionTerms²@ coefficient
+-- products.
+reducible :: P -> Bool
+reducible p = withinDenseLimit p && Multi.termCount p <= reductionTerms && sum (map bits (Multi.coefficients p)) <= reductionBits
+  where
+    bits c = toInteger (Integer.integerLog2 (abs (numerator c) + 1) + Integer.integerLog2 (denominator c))
+
+-- | The terms a reduced power may have, 2^10: @x^(2^40)@ modulo
+-- @x^2 + y + 1@ is @(-1 - y)^(2^39)@, with @2^39 + 1@.
+reductionTerms :: Int
+reductionTerms = 2 ^ (10 :: Int)
+
+-- | The bits a reduced power's coefficients may take, 2^17 (16 KiB):
+-- @x^(2^40)@ modulo @x - 2@ is @2^(2^40)@. Measured, not derived: a
+-- product of rationals this size takes about a second, because the
+-- substrate's 'Rational' arithmetic normalizes with Haskell's polymorphic
+-- 'gcd', not GMP's. So @Resultant[x^(2^20) + 1, x - 2, x]@, @2^(2^20) + 1@,
+-- which WL 15.0.1 computes, stays unevaluated.
+reductionBits :: Integer
+reductionBits = 2 ^ (17 :: Int)
 
 -- | @Discriminant[p, x]@, expanded. Of a constant @c ≠ 0@ it is @1/c^2@, as
 -- in WL, which is outside the polynomial ring; of 0 it is 0. Unevaluated
