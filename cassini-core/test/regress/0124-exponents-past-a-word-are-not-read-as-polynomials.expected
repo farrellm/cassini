@@ -1,5 +1,5 @@
 Out[1]: Equal[Power[x, 18446744073709551616], 1]
 Out[2]: Equal[Power[Plus[1, Power[x, 9223372036854775808]], 2], Plus[2, Times[2, Power[x, 9223372036854775808]]]]
-Out[3]: PolynomialGCD[Power[x, 18446744073709551617], Power[x, 2]]
+Out[3]: Power[x, 2]
 Out[4]: Power[x, 18446744073709551616]
 Out[5]: Power[x, 2]

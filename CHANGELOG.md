@@ -37,6 +37,10 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   and `FactorSquareFree[x^(2^64)]` is `x^(2^64)`, as in WL, where both stayed unevaluated. A
   product whose exponents would wrap is still refused.
 
+* Fixed: `PolynomialGCD` and `Together` express their factors over a coprime basis one at a time,
+  where they multiplied them into one polynomial first. `PolynomialGCD[x^(2^64 + 1), x^2]` is `x^2`,
+  as in WL, where the product's exponent passed a `Word` and the input stayed unevaluated.
+
 * Fixed: the multivariate GCD runs its remainder sequence in the variable of least degree, where it
   took the first variable whatever its degree. `FactorSquareFree` of a trivariate polynomial of
   degree 11 in its first variable and 8 in another took 2.7 s and takes 0.5 s; the same answer.

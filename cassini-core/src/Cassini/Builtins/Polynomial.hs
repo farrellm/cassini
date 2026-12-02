@@ -145,10 +145,12 @@ factoredGCD rats = do
     [] -> Just (Int_ 0)
     _ -> do
       let basis = map (snd . integerParts) (coprimeBasis (concat [map fst n <> map fst d | (_, n, d) <- sides]))
-      exponents <- forM sides $ \(k0, n, d) -> do
-        (en, un) <- express basis n
-        (ed, ud) <- express basis d
-        Just (k0 * un / ud, zipWith (-) en ed)
+      let exponents =
+            [ (k0 * un / ud, zipWith (-) en ed)
+            | (k0, n, d) <- sides,
+              let (en, un) = express basis n
+                  (ed, ud) = express basis d
+            ]
       let -- each basis element's least exponent over the inputs
           net = case map snd exponents of
             [] -> 0 <$ basis
@@ -554,7 +556,7 @@ combine vs ts = fromMaybe opaque $ do
   nums <- traverse (\r -> (r.rCoeff,) <$> polyProduct r.rNum) rats
   let basis = coprimeBasis (concatMap (map fst) dens)
   -- each term's denominator over the basis, and the unit left over
-  expressed <- traverse (express basis) dens
+  let expressed = map (express basis) dens
   let -- each basis element's greatest exponent over the terms
       top = foldl' (zipWith max) (0 <$ basis) (map fst expressed)
   terms <- forM (zip nums expressed) $ \((c, n), (ms, u)) ->
@@ -581,15 +583,19 @@ coprimeBasis = foldl' insert []
           (before, (b, g) : after) ->
             foldl' insert (map fst (before <> after)) [g, divideExactly b g, divideExactly p g]
 
--- | A product of polynomials with exponents over a coprime basis: each basis
--- element's exponent, and the constant left over; 'Nothing' if an exponent
--- of the product would pass a 'Word'.
-express :: [P] -> [(P, Integer)] -> Maybe ([Integer], Rational)
-express basis fs = do
-  whole <- Multi.productChecked fs
-  let (rest, counted) = mapAccumL (\q b -> strip b q 0) whole basis
-  Just (counted, fromMaybe 1 (Multi.constantValue rest))
+-- | A product of polynomials with exponents over a coprime basis that
+-- divides each of them: each basis element's exponent, and the constant
+-- left over. Each polynomial is expressed alone and the exponents summed,
+-- which the basis being coprime makes equal to expressing the product,
+-- without building it: @x^(2^64 + 1)@ is @x@ to that exponent, though no
+-- monomial could hold it.
+express :: [P] -> [(P, Integer)] -> ([Integer], Rational)
+express basis = foldl' add (0 <$ basis, 1)
   where
+    add (es, u) (f, k) = let (es', u') = single f in (zipWith (\e e' -> e + k * e') es es', u * u' ^^ k)
+    single f =
+      let (rest, counted) = mapAccumL (\q b -> strip b q 0) f basis
+       in (counted, fromMaybe 1 (Multi.constantValue rest))
     strip b q k = case E.divide q b of
       Just q' -> strip b q' (k + 1)
       Nothing -> (q, k)
