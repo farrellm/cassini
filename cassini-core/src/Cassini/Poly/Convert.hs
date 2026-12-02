@@ -65,13 +65,16 @@ import Data.Set qualified as Set
 toPolynomial :: (MonomialOrder ord) => Vars Expr -> Expr -> Maybe (Multi Expr ord Rational)
 toPolynomial vs u = Multi.withVars vs <$> readRational target u
   where
-    known = Set.fromList (Multi.varList vs)
+    -- every leaf in the target layout, so that every sum and product
+    -- meets equal layouts and none is reindexed
+    leaves = Map.fromList [(v, Multi.withVars vs (Multi.variable v)) | v <- Multi.varList vs]
+    inLayout = Multi.withVars vs
     target =
       Target
-        { tVariable = \e -> if Set.member e known then Just (Multi.variable e) else Nothing,
-          tNumber = Just . Multi.constant,
-          tZero = S.zero,
-          tOne = S.one,
+        { tVariable = (`Map.lookup` leaves),
+          tNumber = Just . inLayout . Multi.constant,
+          tZero = inLayout S.zero,
+          tOne = inLayout S.one,
           tPlus = \a b -> Just (a S.+ b),
           tTimes = Multi.timesChecked,
           tPower = Multi.powerChecked,
@@ -195,13 +198,16 @@ rationalVariables = variablesBy (/= 0)
 toRationalFunction :: (MonomialOrder ord) => Vars Expr -> Expr -> Maybe (Multi Expr ord Rational, Multi Expr ord Rational)
 toRationalFunction vs u = bimap (Multi.withVars vs) (Multi.withVars vs) <$> readRational target u
   where
-    known = Set.fromList (Multi.varList vs)
+    -- every leaf in the target layout, as in 'toPolynomial'
+    inLayout = Multi.withVars vs
+    one = inLayout S.one
+    leaves = Map.fromList [(v, (Multi.withVars vs (Multi.variable v), one)) | v <- Multi.varList vs]
     target =
       Target
-        { tVariable = \e -> if Set.member e known then Just (Multi.variable e, S.one) else Nothing,
-          tNumber = \c -> Just (Multi.constant c, S.one),
-          tZero = (S.zero, S.one),
-          tOne = (S.one, S.one),
+        { tVariable = (`Map.lookup` leaves),
+          tNumber = \c -> Just (inLayout (Multi.constant c), one),
+          tZero = (inLayout S.zero, one),
+          tOne = (one, one),
           tPlus = add,
           tTimes = \(a, b) (c, d) -> (,) <$> times a c <*> times b d,
           tPower = \(c, d) n -> (,) <$> power c n <*> power d n,

@@ -4350,6 +4350,12 @@ trivariate GCDs are run over ℚ and over ℤ on the same inputs, which is D1's 
 degree 3 the subresultant rung takes 0.87 s over ℚ and 0.09 s over ℤ, and the primitive rung 3.9 s
 and 0.12 s (§5.4).
 
+`toPolynomial` is measured too, on an expanded `(a + b + c + d + 1)^n` and on a product of powers of
+sums (§5.1). Its leaves, the variables, numbers, 0 and 1, are built in the target layout, so every
+sum and product meets equal layouts and none is reindexed. Building each in its own layout, as
+first built, cost 15 ms and 20 MB for the 1001 terms at `n = 10`; it now costs 9 ms and 17 MB.
+`toRationalFunction` builds its leaves the same way.
+
 Gröbner bases live in `cassini-slow`, benchmarked on a small fixed set of ideals **with a timeout** —
 a double-exponential benchmark without one eventually becomes a hang. The number to watch is the
 Buchberger/F4 ratio on the same inputs, not absolute time.

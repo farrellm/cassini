@@ -1,3 +1,5 @@
+{-# LANGUAGE PatternSynonyms #-}
+
 -- | The polynomial benchmarks (DESIGN.md §8.5): GCD across the ladder's
 -- rungs 1–3 and multiplication, measured against @poly@'s own operations as
 -- the reference, so that "our GCD is slow" can be told apart from
@@ -10,13 +12,18 @@
 -- the sizes where the modular one overtakes the subresultant, are 2b's.
 module Bench.Poly (benchmarks) where
 
+import Cassini.Core.Expr (Expr, apply, mkSymbol, pattern Int_)
+import Cassini.Core.Symbol (globalSymbol, sPlus, sPower, sTimes)
+import Cassini.Poly.Convert (toPolynomial)
 import Cassini.Poly.GCD (Rung (..), gcdUni, gcdWith)
-import Cassini.Poly.Multi (Lex, Multi)
+import Cassini.Poly.Multi (Lex, Multi, Vars)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Uni (Uni)
 import Cassini.Poly.Uni qualified as Uni
+import Cassini.Simplify.Rational (algebraicExpand)
 import Data.Euclidean qualified as E
 import Data.Semiring qualified as S
+import Data.Text qualified as T
 import Test.Tasty.Bench (Benchmark, bench, bgroup, nf)
 
 benchmarks :: Benchmark
@@ -56,10 +63,42 @@ benchmarks =
             ("total degree " <> show n)
             [bench (show r) (nf (uncurry (gcdWith r)) (bimap integral integral (multiPair n))) | r <- [Primitive, Subresultant]]
         | n <- [2, 3]
-        ]
+        ],
+      -- Reading an expression as a polynomial in given variables (§5.1):
+      -- an expanded sum of many terms, and a product of powers of sums.
+      bgroup
+        "toPolynomial"
+        ( [ bench ("expanded (a + b + c + d + 1)^" <> show n) (nf (toPolynomial @Lex abcd) (expanded n))
+          | n <- [6, 10 :: Integer]
+          ]
+            <> [bench "(a + b)^4 (b + c)^4 (c + d + 1)^4" (nf (toPolynomial @Lex abcd) unexpanded)]
+        )
     ]
   where
     rungsAt n = if n <= 6 then [Euclidean, Primitive, Subresultant] else [Primitive, Subresultant]
+
+-- | The variables a, b, c and d.
+abcd :: Vars Expr
+abcd = Multi.vars (map letter "abcd")
+
+letter :: Char -> Expr
+letter ch = mkSymbol (globalSymbol (T.singleton ch))
+
+-- | @(a + b + c + d + 1)^n@, expanded; the unexpanded sum if expanding is
+-- undefined, which it is not.
+expanded :: Integer -> Expr
+expanded n = fromRight sumOf (algebraicExpand (apply sPower [sumOf, Int_ n]))
+  where
+    sumOf = apply sPlus (Int_ 1 : map letter "abcd")
+
+unexpanded :: Expr
+unexpanded =
+  apply
+    sTimes
+    [ apply sPower [apply sPlus [letter 'a', letter 'b'], Int_ 4],
+      apply sPower [apply sPlus [letter 'b', letter 'c'], Int_ 4],
+      apply sPower [apply sPlus [Int_ 1, letter 'c', letter 'd'], Int_ 4]
+    ]
 
 -- | A dense polynomial of degree @n@ with small pseudo-random coefficients
 -- from a seed, so that every run measures the same inputs.
