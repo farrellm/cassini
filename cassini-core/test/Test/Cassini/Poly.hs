@@ -42,7 +42,10 @@ tests =
           unitLaws "Integer" (chooseInteger (-20, 20)),
           unitLaws "Q" genRational,
           unitLaws "Uni Integer" (genUni (chooseInteger (-5, 5))),
-          unitLaws "Multi" genMulti
+          unitLaws "Multi" genMulti,
+          testCase "Q's division by zero is total: a = 0 · 0 + a" $
+            (E.quotRem (Q (3 % 4)) (Q 0), E.quot (Q (3 % 4)) (Q 0), E.rem (Q (3 % 4)) (Q 0))
+              @?= ((Q 0, Q (3 % 4)), Q 0, Q (3 % 4))
         ],
       testGroup
         "Geddes et al. ch. 7"

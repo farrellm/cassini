@@ -43,11 +43,13 @@ instance GcdDomain Q where
   lcm _ _ = Q 1
   coprime _ _ = True
 
+-- | Total: by zero the quotient is zero and the remainder the dividend,
+-- @a = 0 · 0 + a@, where 'Rational''s own would throw.
 instance Euclidean Q where
   degree _ = 0
-  quotRem (Q a) (Q b) = (Q (a / b), Q 0)
-  quot (Q a) (Q b) = Q (a / b)
-  rem _ _ = Q 0
+  quotRem (Q a) (Q b) = if b == 0 then (Q 0, Q a) else (Q (a / b), Q 0)
+  quot (Q a) (Q b) = if b == 0 then Q 0 else Q (a / b)
+  rem (Q a) (Q b) = if b == 0 then Q a else Q 0
 
 instance Field Q
 

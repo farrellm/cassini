@@ -172,10 +172,13 @@ pseudoRemainder a@(Uni pa) b@(Uni pb) = case (degree a, degree b) of
         -- the coefficient this step cancels
         q <- at t k
         -- a zero leaves every coefficient to the deferred factor alone
-        when (q /= S.zero) $ forM_ [k - n .. k - 1] $ \j -> do
-          c <- at (t + 1) j
-          MV.write r j $! c S.- q S.* (bs V.! (j - (k - n)))
-          MU.write stamp j (t + 1)
+        -- b's coefficient i meets coefficient k - n + i, for i below deg b;
+        -- the index is always in bounds, and !? keeps it total
+        when (q /= S.zero) $ forM_ [k - n .. k - 1] $ \j ->
+          for_ (bs V.!? (j - (k - n))) $ \bc -> do
+            c <- at (t + 1) j
+            MV.write r j $! c S.- q S.* bc
+            MU.write stamp j (t + 1)
       -- the m - n + 1 steps applied to what is left, below deg b
       V.fromList <$> forM [0 .. n - 1] (at (m - n + 1))
 
