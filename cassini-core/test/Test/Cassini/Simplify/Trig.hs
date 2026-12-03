@@ -5,17 +5,17 @@
 module Test.Cassini.Simplify.Trig (tests) where
 
 import Cassini.Core.Expr (Expr, apply, mkNumber, mkSymbol)
-import Cassini.Core.Symbol (sPi, sTimes)
+import Cassini.Core.Symbol (globalSymbol, sPi, sPlus, sTimes)
 import Cassini.Number (fromRational')
 import Cassini.Simplify.Elementary (Fn (Sec), fnSymbol, simplifyE)
-import Cassini.Simplify.Trig (contractTrig, expandTrig, isTrigContracted, isTrigExpanded, simplifyTrig, trigSubstitute)
+import Cassini.Simplify.Trig (contractTrig, expandTrig, expandTrigRules, isTrigContracted, isTrigExpanded, simplifyTrig, trigSubstitute)
 import Data.Text qualified as T
 import Test.Gen (genTrig, genTrigQuotient, shrinkExpr)
 import Test.Kernel (evalStd, ff)
 import Test.Numeric (evalAt, genPoint)
 import Test.QuickCheck (Property, counterexample, forAll, forAllShrink, sized, (.&&.), (===))
-import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (testCase, (@?=))
+import Test.Tasty (TestTree, localOption, mkTimeout, testGroup)
+import Test.Tasty.HUnit (assertBool, testCase, (@?=))
 import Test.Tasty.QuickCheck (testProperty)
 
 tests :: TestTree
@@ -57,7 +57,19 @@ tests =
           -- Sec[π/2] built raw, as a procedure's intermediate can be: the
           -- pole is passed on, not dropped with the substitution.
           testCase "trigSubstitute passes an Undefined on" $
-            isLeft (trigSubstitute (apply (fnSymbol Sec) [apply sTimes [mkNumber (fromRational' (1 / 2)), mkSymbol sPi]])) @?= True
+            isLeft (trigSubstitute (apply (fnSymbol Sec) [apply sTimes [mkNumber (fromRational' (1 / 2)), mkSymbol sPi]])) @?= True,
+          -- expandTrigRules builds a DAG over shared subterms, linear in n,
+          -- whose tree has 2^63 terms; forcing it builds every node, as the
+          -- strict cached hash and flags do. A pass that walks a node's tree
+          -- as it is built hangs, hence the timeout: the infinity pass's
+          -- uncached infinity-bearing test did, from 2026-11-21 to the flag.
+          localOption (mkTimeout 10_000_000) $
+            testCase "expandTrigRules on a1 + … + a64 builds its DAG in time linear in n" $ do
+              let vars = [mkSymbol (globalSymbol ("a" <> show k)) | k <- [1 .. 64 :: Int]]
+              built <- case simplifyE (apply sPlus vars) of
+                Left _ -> pure False
+                Right u -> pure (either (const False) (\(sn, cs) -> sn `seq` cs `seq` True) (expandTrigRules u))
+              assertBool "expandTrigRules answered" built
         ],
       testGroup
         "D51: an argument is read as written, as WL 15.0.1's TrigExpand reads it"

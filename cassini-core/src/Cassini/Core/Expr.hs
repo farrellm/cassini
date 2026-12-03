@@ -39,12 +39,14 @@ module Cassini.Core.Expr
     exprArgs,
     exprArity,
     symbolOf,
+    infinityBearing,
   )
 where
 
-import Cassini.Core.Expr.Internal (Expr (exprShape), Shape (..), mkNode)
+import Cassini.Core.Expr.Internal (Expr (exprFlags, exprShape), Shape (..), infinityBearingBit, mkNode)
 import Cassini.Core.Symbol (Symbol, sDirectedInfinity, sInteger, sPlus, sRational, sString, sSymbol, sTimes)
 import Cassini.Number (Number (NInt, NRat), fromRational')
+import Data.Bits (testBit)
 import Data.Vector qualified as V
 
 -- | A number.
@@ -173,3 +175,11 @@ mkPlus = \case
   [] -> Int_ 0
   [t] -> t
   ts -> apply sPlus ts
+
+-- | Whether an expression is infinity-bearing (§4.15): @DirectedInfinity[…]@
+-- itself, a sum with an infinity-bearing term, a product with an
+-- infinity-bearing factor, or a power of an infinity-bearing base to a
+-- positive rational. Cached on the node, so O(1).
+infinityBearing :: Expr -> Bool
+infinityBearing e = testBit e.exprFlags infinityBearingBit
+{-# INLINE infinityBearing #-}

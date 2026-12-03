@@ -184,7 +184,7 @@ expose the API (the `containers`/`vector` convention).
 | **L1** | |
 | `Cassini.Core.Symbol` | Interned symbol names with contexts. `Text`-backed, `Int`-compared. |
 | `Cassini.Core.Expr` | The `Expr` API: smart constructors, pattern synonyms, accessors. **No representation.** |
-| `Cassini.Core.Expr.Internal` | The representation: node shape, cached hash, intern id, `Eq`. Imported only by `Cassini.Core.*`. |
+| `Cassini.Core.Expr.Internal` | The representation: node shape, cached hash, intern id, cached flags, `Eq`. Imported only by `Cassini.Core.*`. |
 | `Cassini.Core.Intern` | The hash-consing table, private behind the one exported `intern`. Two implementations behind a flag (§3.4). |
 | `Cassini.Core.Order` | `compareCanonical`, Cohen's order relation extended to all terms. The kernel's *only* ordering. |
 | `Cassini.Core.Traversal` | Base functor, `recursion-schemes` instances, `rewriteM`. |
@@ -683,6 +683,7 @@ The representation lives in `Cassini.Core.Expr.Internal` and is not exported pas
 data Expr = Expr
   { exprHash  :: {-# UNPACK #-} !Int     -- ^ cached structural hash
   , exprId    :: {-# UNPACK #-} !Int     -- ^ intern id, or 'notInterned'
+  , exprFlags :: {-# UNPACK #-} !Int     -- ^ cached properties of the whole term
   , exprKey   :: !(IORef ())             -- ^ weak-pointer key (§3.4); one shared
                                          --   dummy when interning is off
   , exprShape :: !Shape
@@ -695,6 +696,17 @@ data Shape
   | SApp    !Expr !(Vector Expr)   -- ^ head and arguments, mirroring FullForm
 ```
 
+**`exprFlags` caches what a pass asks of every node it builds.** Its one bit so far is
+infinity-bearing (§4.15): `infinitySum` and `infinityProduct` ask it of every operand of every sum
+and product, and a walk to answer it visits a shared subterm once per path to it. On
+`expandTrigRules`'s DAG over `a1 + … + a32`, linear in size with a tree of 2^31 terms, that walk
+hung (§8.6). `flagsShape` computes the bits from the children's, as `hashShape` computes the hash,
+in both interning implementations, so `infinityBearing` is O(1). The field costs one word per node:
+measured 2026-12-03 against the uncached walk, 7–9% more allocation on the pure-construction
+microbenchmarks, 0–3% on the simplifier's, and 0.3% on §8.6's workload; the `Expand` swell rows
+allocate 10–12% less, no longer walking their sums, and `expandTrigRules` over `a1 + … + a16` takes
+0.17 ms where it took 25 ms.
+
 `Cassini.Core.Expr` exports the type abstractly, with **bidirectional pattern synonyms** and a
 `COMPLETE` pragma:
 
@@ -705,7 +717,7 @@ module Cassini.Core.Expr
   , pattern Num, pattern Str, pattern Sym, pattern App
   , pattern Call, pattern Int_, pattern Rat_, pattern Infinity
   , mkNumber, mkString, mkSymbol, mkApp, apply
-  , exprHead, exprArgs, exprArity, symbolOf
+  , exprHead, exprArgs, exprArity, symbolOf, infinityBearing
   ) where
 
 pattern Num :: Number -> Expr
@@ -4477,7 +4489,13 @@ machine, and gating on them produces flaky builds that get disabled.
   make it flaky or meaningless, so until one exists, time is reported, not gated.
 
 Baselines live in `bench/baseline/`, one per GHC version (cross-version comparison is meaningless),
-and are regenerated deliberately, with the commit message saying why.
+and are regenerated deliberately, with the commit message saying why, **from a complete run**. A
+benchmark that times out writes no row, and the 2026-11-29 regeneration kept the old rows for two
+that did: `expandTrigRules` over `a1 + … + a32` and `a64` had hung since 2026-11-21, when the
+infinity pass's uncached walk arrived (§3.3's `exprFlags`), and CI, which runs EndToEnd alone, did
+not see it. So `check-allocation.py` fails a baseline row the run lacks, and the nightly workflow
+runs every benchmark under both `intern` settings with `--advisory`, which reports the
+microbenchmarks' allocation without gating it and fails only on a timeout or a missing row.
 
 ### 8.7 What is not measured
 

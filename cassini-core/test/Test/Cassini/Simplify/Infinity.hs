@@ -1,10 +1,16 @@
+{-# LANGUAGE PatternSynonyms #-}
+
 -- | §4.15's infinity pass: the extended-real and Riemann-sphere tables, and
 -- the guards on infinity-bearing terms, with the infinity half of §7.3's
 -- @Simplify.Numeric@ row (DESIGN.md §4.15, D25).
 module Test.Cassini.Simplify.Infinity (tests) where
 
+import Cassini.Core.Expr (Expr, apply, infinityBearing, mkNumber, mkSymbol, pattern App, pattern Num, pattern Sym)
+import Cassini.Core.Symbol (globalSymbol, sDirectedInfinity, sPlus, sPower, sTimes)
+import Cassini.Number (Number (NInt, NRat), fromRational')
+import Data.Vector qualified as V
 import Test.Kernel (evalStd)
-import Test.QuickCheck (Gen, Property, counterexample, elements, forAll, oneof, sized, (===))
+import Test.QuickCheck (Gen, Property, counterexample, elements, forAll, oneof, sized, vectorOf, (===))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.QuickCheck (testProperty)
 
@@ -13,7 +19,8 @@ tests =
   testGroup
     "Simplify.Infinity"
     [ testProperty "Plus, Times and Power agree with the tables on every pair (§7.3)" tables,
-      testProperty "u - u, 2u - u, u/u and u^0 are Indeterminate for infinity-bearing u (§7.3)" noCancellation
+      testProperty "u - u, 2u - u, u/u and u^0 are Indeterminate for infinity-bearing u (§7.3)" noCancellation,
+      testProperty "the cached infinity-bearing flag is the recursive definition" cachedFlag
     ]
 
 -- | The fixed set of values: rationals of each sign and size, and the
@@ -106,3 +113,41 @@ noCancellation =
             c : rest -> c : go rest
             [] -> []
        in counterexample (toString input) $ evalStd [input] === "Indeterminate"
+
+-- | Whether an expression is infinity-bearing, by walking it: the
+-- definition 'infinityBearing' caches on each node (DESIGN.md §4.15).
+bearingByWalk :: Expr -> Bool
+bearingByWalk = \case
+  App (Sym h) xs
+    | h == sDirectedInfinity -> True
+    | h == sPlus || h == sTimes -> V.any bearingByWalk xs
+    | h == sPower, [b, Num e] <- V.toList xs, positive e -> bearingByWalk b
+  _ -> False
+  where
+    positive = \case
+      NInt i -> i > 0
+      NRat r -> r > 0
+
+-- | Raw expressions, built without simplification: infinities in sums,
+-- products, powers to exponents of each sign and kind, and arguments of a
+-- function, where they do not count.
+genRaw :: Int -> Gen Expr
+genRaw n
+  | n <= 1 = elements atoms
+  | otherwise =
+      oneof
+        [ elements atoms,
+          apply sPlus <$> vectorOf 2 (genRaw (n `div` 2)),
+          apply sTimes <$> vectorOf 2 (genRaw (n `div` 2)),
+          (\b e -> apply sPower [b, e]) <$> genRaw (n `div` 2) <*> elements (map number [2, -1, 1 / 2, -(1 / 3), 0] <> [x]),
+          (\u -> apply (globalSymbol "f") [u]) <$> genRaw (n `div` 2),
+          (\u -> apply sPower [x, u]) <$> genRaw (n `div` 2)
+        ]
+  where
+    x = mkSymbol (globalSymbol "x")
+    number = mkNumber . fromRational'
+    infinity ds = apply sDirectedInfinity (map (mkNumber . NInt) ds)
+    atoms = [x, number 2, infinity [1], infinity [-1], infinity []]
+
+cachedFlag :: Property
+cachedFlag = forAll (sized (genRaw . min 32)) $ \u -> counterexample (show u) $ infinityBearing u === bearingByWalk u

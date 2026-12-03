@@ -66,6 +66,11 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   now answers at once. The dense algorithm still runs where the sparse reduction refuses (DESIGN.md
   §5.4, regression case 0136).
 
+* Fixed: the infinity pass no longer walks a shared subterm once per path to it. Whether a term is
+  infinity-bearing is cached on each node, as its hash is, so `expandTrigRules` over
+  `a1 + … + a32`, which had hung since the control-flow track, takes 0.5 ms. The nightly workflow
+  now runs every benchmark, failing on a timeout or a missing row (DESIGN.md §3.3, §8.6).
+
 * Fixed: `Q`'s `quotRem`, `quot` and `rem` are total, the quotient by zero being zero and the
   remainder the dividend, where they threw; and the pseudo-remainder indexes its divisor totally,
   which also allocates 5–10% less in a univariate GCD.
