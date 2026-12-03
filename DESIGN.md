@@ -3260,9 +3260,9 @@ primitive part of the sequence's last member. Rung 1 is therefore the **Euclidea
 7.3 — pseudo-remainders, no content removed — rather than Euclid over a field: the multivariate
 inputs run over coefficients that are polynomials, which have no field to run over, and in ℚ[x] the
 two agree up to units. It is the reference the other rungs agree with, not a rung a dispatcher
-would choose. Rung 3's sequence is Example 7.6's, with (7.3)–(7.4)'s signs; the book prints that
-example's R₄ as −9326x + 12300, where its own formulas, and WL 15.0.1's `Subresultants`, give
-9326x − 12300 (the unit test cites the correction). The resultant is computed by the subresultant
+would choose. Rung 3's sequence is Example 7.6's, with (7.3)–(7.4)'s signs, which
+for that example's R₄ differ from the book's printed one (`references/papers/textbooks/CLAUDE.md`
+records the misprint; the unit test follows the formulas). The resultant is computed by the subresultant
 algorithm in the coefficient domain throughout (Cohen's Algorithm 3.3.7, cited from the module).
 
 **The main variable is the one of least degree** in the two operands, the first in the layout on a
