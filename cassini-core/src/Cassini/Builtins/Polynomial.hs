@@ -674,6 +674,9 @@ writeRat (Rat c n d) = case (c, n, d) of
 cancel :: Expr -> (Sum Int, Expr)
 cancel e = case e of
   Call p ts | p == sPlus -> apply sPlus <$> traverse cancel ts
+  -- a power alone has nothing to cancel, and WL keeps its content too:
+  -- Cancel[(2 + 2 x)^5] is itself, Cancel[(2 + 2 x)^5 y] is 32 (1 + x)^5 y
+  Call p _ | p == sPower -> pure e
   _ ->
     let r0 = snd (readTerm False (rationalVariables e) e)
      in case cancelFactors r0 of

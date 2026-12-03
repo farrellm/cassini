@@ -3660,8 +3660,9 @@ canonical order is positive.
   is taken factor by factor over a coprime basis of all their factors and keeps that form
   (`PolynomialGCD[2 (1 + x) (2 + x), 4 (1 + x)]` is `2 (1 + x)`), the GCD of quotients being the
   numerators' GCD over the denominators' LCM.
-- **`Cancel`** works term by term on a sum, and in a term rewrites only a factor that took part in a
-  cancellation or a sum whose content is not ±1: `Cancel[1/((x - 1) (x + 1))]` is unchanged, and
+- **`Cancel`** works term by term on a sum, leaves a power alone as written (`Cancel[(2 + 2 x)^5]` is
+  itself, where `Together` gives `32 (1 + x)^5`), and in a term of several factors rewrites only a
+  factor that took part in a cancellation or a sum whose content is not ±1: `Cancel[1/((x - 1) (x + 1))]` is unchanged, and
   `Cancel[(2 - 2 x)/(1 + x)]` is `-2 (-1 + x)/(1 + x)`. The content stays a factor
   (`(3 (1 + x))/2`), and `-1` times a single sum is written as the negated sum, as WL's evaluator
   writes it, since this one keeps `-(1 + x)` (D29).
