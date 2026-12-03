@@ -177,14 +177,22 @@ polynomialGCD es = do
   where
     -- a number times a factor as written, 2 (1 + x), is factored: WL keeps
     -- its form, PolynomialGCD[2 (1 + x), 4 (1 + x)] being 2 (1 + x); a sum
-    -- whose content was taken out, 2 + 2 x, is expanded
+    -- whose content was taken out, 2 + 2 x, is expanded; a power kept as
+    -- written past 'contentPowerBits' is not, and is no polynomial
     expanded = \case
-      Rat c [(f, 1)] [] -> c == 1 || f.fTouched || isNothing f.fPoly
+      Rat c [(f, 1)] [] -> not (isIntegerPower f.fExpr) && (c == 1 || f.fTouched || isNothing f.fPoly)
       Rat _ [] [] -> True
       _ -> False
     asPolynomial = \case
       Rat c [(f, 1)] [] -> Multi.scale c <$> f.fPoly
       Rat c _ _ -> Just (Multi.constant c)
+
+-- | Whether an expression is a power with an integer exponent, which a read
+-- keeps as one factor only past 'contentPowerBits'.
+isIntegerPower :: Expr -> Bool
+isIntegerPower = \case
+  Call p [_, Int_ _] -> p == sPower
+  _ -> False
 
 -- | The GCD of rational functions, read deeply, factor by factor: on each
 -- element of a coprime basis of all their factors, the least net exponent.
@@ -274,8 +282,11 @@ reducible x p =
   where
     cs = Multi.coefficients p
     n = Multi.termCount p
-    size = sum (map bits cs)
-    bits (Q c) = toInteger (Integer.integerLog2 (abs (numerator c) + 1) + Integer.integerLog2 (denominator c))
+    size = sum (map qBits cs)
+
+-- | The bits of a rational number's numerator and denominator, about.
+qBits :: Q -> Integer
+qBits (Q c) = toInteger (Integer.integerLog2 (abs (numerator c) + 1) + Integer.integerLog2 (denominator c))
 
 -- | The terms a reduced power may have, 2^10: @x^(2^40)@ modulo
 -- @x^2 + y + 1@ is @(-1 - y)^(2^39)@, with @2^39 + 1@.
@@ -508,9 +519,14 @@ readTerm deep vs u = foldlM add (Rat 1 [] []) (factorsOf u)
   where
     add r f = case f of
       Num n -> pure r {rCoeff = r.rCoeff * Q (toRational' n)}
-      Call p [b, Int_ k] | p == sPower -> times r . (`power` k) <$> base b
-      _ | Just (v, k) <- symbolicPower f, k < 0 -> times r . (`power` k) <$> base v
+      Call p [b, Int_ k] | p == sPower -> times r . raise f k <$> base b
+      _ | Just (v, k) <- symbolicPower f, k < 0 -> times r . raise f k <$> base v
       _ -> times r <$> base f
+    -- past the budget the power is kept as written, an opaque factor:
+    -- Cancel[(2 + 2 x)^(10^12)] is itself, as in WL, not 2^(10^12) (1 + x)^(10^12)
+    raise f k b
+      | b.rCoeff == 0 || abs b.rCoeff == 1 || qBits b.rCoeff * abs k <= contentPowerBits = power b k
+      | otherwise = Rat 1 [(Factor f Nothing False, 1)] []
     base b
       | deep, Call _ ts <- b, combinable b = combine vs ts
       | otherwise = pure (withContent (Factor b (toPolynomial vs b) False))
@@ -554,6 +570,13 @@ withContent f = case f.fPoly of
 
 times :: Rat -> Rat -> Rat
 times (Rat a n d) (Rat b m e) = Rat (a * b) (n <> m) (d <> e)
+
+-- | The bits a read power's coefficient may take, 2^22, as 'reductionBits':
+-- @(2 + 2 x)^k@ reads as @2^k (1 + x)^k@ only where @2^k@ is within it, and
+-- is kept as written past it. Without it @Cancel[(2 + 2 x)^(10^12)]@ ran out
+-- of memory computing @2^(10^12)@.
+contentPowerBits :: Integer
+contentPowerBits = 2 ^ (22 :: Int)
 
 -- | A rational term to an integer power.
 power :: Rat -> Integer -> Rat

@@ -3306,6 +3306,16 @@ computes it, with a `PolynomialGCD::lrgexp` on the way: its value is `res(p, pâ€
 `Discriminant[1 + x^(2^20), x]` is `(2^20)^(2^20)`, 6.3 million digits, past any bit budget of the
 reduction below, so it is not routed through it.
 
+**A power's content is within a bit budget.** A term's factors are read with each sum's rational
+content taken out, so `(2 + 2 x)^k` reads as `2^k (1 + x)^k`, and at `k = 10^12` computing `2^k`
+exhausted memory in `Cancel`, `Together`, `PolynomialGCD` and `FactorSquareFree`. A power whose
+coefficient would pass `contentPowerBits`, 2^22, the reduction's integer budget below, is kept as
+written, an opaque factor. `Cancel[(2 + 2 x)^(10^12)]` is then its input, as in WL. WL's own
+`Together` and `FactorSquareFree` run out of time on that input, so returning it is a choice, not a
+match. `PolynomialGCD[(2 + 2 x)^(10^12), 1 + x]` stays unevaluated, where WL answers `1 + x`: the
+GCD of the contents needs `2^(10^12)`'s factors, and finding them without computing it would be a
+special case for one shape of input (regression case 0138).
+
 **A resultant past the limit reduces by squaring.** WL has no limit on `Resultant`. It goes dense,
 in time linear in the degree: 0.07 s at 2^20 and 1.3 s at 2^24, and at 2^40 it exhausts memory.
 Dense here, the subresultant algorithm took 36 s at 2^20. When one operand is past the limit and

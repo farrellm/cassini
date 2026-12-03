@@ -66,6 +66,10 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   now answers at once. The dense algorithm still runs where the sparse reduction refuses (DESIGN.md
   §5.4, regression case 0136).
 
+* Fixed: `Cancel`, `Together`, `PolynomialGCD` and `FactorSquareFree` no longer exhaust memory on a
+  sum with a content raised to a large power: `(2 + 2 x)^(10^12)` read as `2^(10^12) (1 + x)^(10^12)`.
+  Past a bit budget the power is kept as written (DESIGN.md §5.4, regression case 0138).
+
 * Fixed: `PolynomialGCD` keeps a number times a written factor in its factored form, as WL does:
   `PolynomialGCD[2 (1 + x), 4 (1 + x)]` was `2 + 2 x` and is `2 (1 + x)` (regression case 0137).
 

@@ -1,0 +1,8 @@
+(* A sum's content was taken out of a power before the budget, so (2 + 2 x)^(10^12) read as 2^(10^12) (1 + x)^(10^12), and computing 2^(10^12) exhausted memory. Past contentPowerBits the power is kept as written. Out[1] is WL 15.0.1's. WL runs out of time on Out[2], Out[3], Out[5] and Out[6], so those are this kernel's choice: return the input. WL answers Out[4] with 1 + x; it stays unevaluated here (DESIGN.md §5.4). Out[7], within the budget, is unchanged. *)
+Cancel[Power[Plus[2, Times[2, x]], Power[10, 12]]]
+Together[Power[Plus[2, Times[2, x]], Times[-1, Power[10, 12]]]]
+FactorSquareFree[Power[Plus[2, Times[2, x]], Power[10, 12]]]
+PolynomialGCD[Power[Plus[2, Times[2, x]], Power[10, 12]], Plus[1, x]]
+Cancel[Times[Power[Plus[2, Times[2, x]], Power[10, 12]], Plus[-1, Power[x, 2]], Power[Plus[1, x], -1]]]
+Together[Power[Plus[Rational[1, 2], Times[Rational[1, 2], x]], Power[10, 12]]]
+PolynomialGCD[Power[Plus[2, Times[2, x]], 3], Plus[4, Times[4, x]]]
