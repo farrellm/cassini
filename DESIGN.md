@@ -3659,7 +3659,20 @@ canonical order is positive.
   (`PolynomialGCD[2 x^2 - 2, 4 x + 4]` is `2 + 2 x`); of factored ones, or of rational functions, it
   is taken factor by factor over a coprime basis of all their factors and keeps that form
   (`PolynomialGCD[2 (1 + x) (2 + x), 4 (1 + x)]` is `2 (1 + x)`), the GCD of quotients being the
-  numerators' GCD over the denominators' LCM.
+  numerators' GCD over the denominators' LCM. A sum is expanded and a number times a sum,
+  `2 (2 + 2 x)`, is factored. Of one factored input and one expanded polynomial it is written over
+  the factored input's bases as written, not their primitive parts: `PolynomialGCD[(2 + 2 x)^3, 4 +
+  4 x]` is `2 (2 + 2 x)`. A number `c ≠ 1` written in the factored input takes `gcd(c, content p)`
+  out of both first; each base `b` to the power `k` then gives, up to `k` times and while it is not
+  constant, `gcd(b, q)` with content `gcd(content b, content q)`, `q` being what is left of the
+  expanded input; the GCD of the two leftovers' contents completes it. So `PolynomialGCD[(2 + 2 x)^3,
+  6 + 6 x]` is `2 + 2 x` but `PolynomialGCD[2 (2 + 2 x), 6 + 6 x]` is `2 (1 + x)`. This is no rule WL
+  documents: it was fitted to about forty of WL's answers and holds on every one, and it is the
+  whole of what regression case 0140 pins. A denominator whose content is not ±1 takes the
+  factor-by-factor form instead, as WL's answer to `PolynomialGCD[(2 + 2 x)^2/(3 + 3 y), 4 + 4 x]`
+  does. More than two inputs of both kinds are taken pair by pair from the left, so their order
+  changes the form: `PolynomialGCD[(2 + 2 x)^3, 4 + 4 x, 6 + 6 x]` is `2 (1 + x)` and
+  `PolynomialGCD[(2 + 2 x)^3, 6 + 6 x, 4 + 4 x]` is `2 + 2 x`, in WL and here.
 - **`Cancel`** works term by term on a sum, leaves a power alone as written (`Cancel[(2 + 2 x)^5]` is
   itself, where `Together` gives `32 (1 + x)^5`), and in a term of several factors rewrites only a
   factor that took part in a cancellation or a sum whose content is not ±1: `Cancel[1/((x - 1) (x + 1))]` is unchanged, and

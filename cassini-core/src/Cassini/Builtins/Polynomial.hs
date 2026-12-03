@@ -1,3 +1,4 @@
+{-# LANGUAGE MultiWayIf #-}
 {-# LANGUAGE PatternSynonyms #-}
 
 -- | Polynomial builtins (DESIGN.md §2.2, §6.5): @Expand@, which is Cohen's
@@ -155,7 +156,12 @@ scaled c p = fromPolynomial (Multi.scale c p)
 -- of rational functions, it is taken factor by factor over a coprime basis
 -- of their factors and keeps that form: @PolynomialGCD[2 (1 + x) (2 + x),
 -- 4 (1 + x)]@ is @2 (1 + x)@, and the GCD of two quotients is the GCD of
--- the numerators over the LCM of the denominators. All as in WL.
+-- the numerators over the LCM of the denominators. Of a factored input and
+-- an expanded one it is written over the factored one's bases as written,
+-- by 'mixedGCD'; of more than two of both kinds it is taken pair by pair
+-- from the left, so the order matters: @PolynomialGCD[(2 + 2 x)^3, 4 + 4 x,
+-- 6 + 6 x]@ is @2 (1 + x)@ and @PolynomialGCD[(2 + 2 x)^3, 6 + 6 x, 4 + 4 x]@
+-- is @2 + 2 x@. All as in WL.
 --
 -- Each input is read once, shallowly, which decides whether it is
 -- expanded; an expanded one is then its polynomial already, and a factored
@@ -167,21 +173,39 @@ polynomialGCD es = do
   let vs = variablesOfAll rationalVariables es
       -- a shallow read combines no sum, so refuses no GCD
       shallow = map (\e -> (e, snd (readTerm False vs e))) es
-  if all (expanded . snd) shallow
-    then -- x + 1/x is expanded but no polynomial in x: read in variables instead
-      maybe (expandedGCD es) polynomialsGCD (traverse (asPolynomial . snd) shallow)
-    else do
-      let (Any refused, rats) = traverse (\(e, r) -> if any (combinable . (.fExpr) . fst) (r.rNum <> r.rDen) then readTerm True vs e else pure r) [(e, r) | (e, r) <- shallow, e /= Int_ 0]
-      -- a sum whose GCD was refused is read opaque, so is no polynomial
-      first (\why -> if refused then LargeExponent else why) (factoredGCD rats)
+      isExpanded (e, r) = expanded e r
+      -- 0 is expanded: PolynomialGCD[0, (2 + 2 x)^3] is (2 + 2 x)^3
+      kinds = [(e, isExpanded s) | s@(e, _) <- shallow]
+      factored = do
+        let (Any refused, rats) = traverse (\(e, r) -> if any (combinable . (.fExpr) . fst) (r.rNum <> r.rDen) then readTerm True vs e else pure r) [(e, r) | (e, r) <- shallow, e /= Int_ 0]
+        -- a sum whose GCD was refused is read opaque, so is no polynomial
+        first (\why -> if refused then LargeExponent else why) (factoredGCD rats)
+  if
+    | all isExpanded shallow ->
+        -- x + 1/x is expanded but no polynomial in x: read in variables instead
+        maybe (expandedGCD es) polynomialsGCD (traverse (asPolynomial . snd) shallow)
+    | any snd kinds -> case kinds of
+        [(a, False), (b, True)] -> mixedGCD vs a b `orElse` factored
+        [(a, True), (b, False)] -> mixedGCD vs b a `orElse` factored
+        -- WL takes more than two pair by pair, from the left
+        (a, _) : rest -> foldlM (\acc (e, _) -> polynomialGCD [acc, e]) a rest
+        [] -> factored
+    | otherwise -> factored
   where
-    -- a number times a factor as written, 2 (1 + x), is factored: WL keeps
-    -- its form, PolynomialGCD[2 (1 + x), 4 (1 + x)] being 2 (1 + x); a sum
-    -- whose content was taken out, 2 + 2 x, is expanded; a power kept as
-    -- written past 'contentPowerBits' is not, and is no polynomial
-    expanded = \case
-      Rat c [(f, 1)] [] -> not (isIntegerPower f.fExpr) && (c == 1 || f.fTouched || isNothing f.fPoly)
+    orElse x y = case x of
+      Left NotApplicable -> y
+      _ -> x
+    -- a number times a factor as written, 2 (1 + x) or 2 (2 + 2 x), is
+    -- factored: WL keeps its form, PolynomialGCD[2 (1 + x), 4 (1 + x)] being
+    -- 2 (1 + x); a sum whose content was taken out, 2 + 2 x, is expanded; a
+    -- power kept as written past 'contentPowerBits' is not, and is no
+    -- polynomial
+    expanded e = \case
+      Rat c [(f, 1)] [] -> not (isIntegerPower f.fExpr) && (c == 1 || (f.fTouched && isSum e) || isNothing f.fPoly)
       Rat _ [] [] -> True
+      _ -> False
+    isSum = \case
+      Call p _ -> p == sPlus
       _ -> False
     asPolynomial = \case
       Rat c [(f, 1)] [] -> Multi.scale c <$> f.fPoly
@@ -215,6 +239,68 @@ factoredGCD rats = do
             r : rs -> foldl' (zipWith min) r rs
           c = rationalGcd (map fst exponents)
       Right (writeRat (Rat c [(polyFactor b, k) | (b, k) <- zip basis net, k > 0] [(polyFactor b, negate k) | (b, k) <- zip basis net, k < 0]))
+
+-- | The GCD of a factored input and an expanded polynomial, written as WL
+-- 15.0.1 writes it: over the factored input's bases as written, not their
+-- primitive parts. A number @c ≠ 1@ written in the factored input first
+-- takes @g₀ = gcd(c, content p)@ out of both. Each base @b@ to the power
+-- @k@ then gives, up to @k@ times, while it is not constant, @g = gcd(b, q)@
+-- with content @gcd(content b, content q)@, @q@ being what is left of the
+-- expanded input, which @g@ then divides. The GCD of the two leftovers'
+-- contents completes it, over the factored input's denominators as
+-- written.
+--
+-- So @PolynomialGCD[(2 + 2 x)^3, 4 + 4 x]@ is @2 (2 + 2 x)@,
+-- @PolynomialGCD[(6 + 6 x)^2, 4 + 4 x]@ is @2 (2 + 2 x)@,
+-- @PolynomialGCD[(2 + 2 x)^3, 6 + 6 x]@ is @2 + 2 x@ but
+-- @PolynomialGCD[2 (2 + 2 x), 6 + 6 x]@ is @2 (1 + x)@, as in WL.
+--
+-- 'NotApplicable', which the factor-by-factor GCD then takes, where a base
+-- is no polynomial, where a base's content to its power is past
+-- 'contentPowerBits', and where a denominator's content is not ±1. There
+-- WL takes contents out as that GCD does:
+-- @PolynomialGCD[(2 + 2 x)^2/(3 + 3 y), 4 + 4 x]@ is
+-- @(4 (1 + x))/(3 (1 + y))@, but @PolynomialGCD[(2 + 2 x)^3/x, 4 + 4 x]@ is
+-- @(2 (2 + 2 x))/x@.
+mixedGCD :: Vars Expr -> Expr -> Expr -> Outcome Expr
+mixedGCD vs f e = do
+  p <- orNot (toPolynomial vs e)
+  let c = product [Q (toRational' n) | Num n <- factorsOf f]
+      written = [(b, k) | x <- factorsOf f, Just (b, k) <- [asPower x]]
+  nums <- orNot (traverse (\(b, k) -> (,k) <$> toPolynomial vs b) [w | w@(_, k) <- written, k > 0])
+  dens :: [P] <- orNot (traverse (toPolynomial vs . fst) [w | w@(_, k) <- written, k < 0])
+  when (any (\d -> abs (rationalContent d) /= 1) dens) (Left NotApplicable)
+  when (any (\(b, k) -> qBits (rationalContent b) * k > contentPowerBits) nums) (Left NotApplicable)
+  let g0 = if c == 1 then 1 else rationalGcd [c, rationalContent p]
+      -- the factored input's content, before the bases' GCDs take theirs
+      fContent = abs (c / g0) * product [abs (rationalContent b) ^ k | (b, k) <- nums]
+  (gs, q) <- foldlM (\(gs, q) (b, k) -> first (gs <>) <$> fromBase b k q) ([], Multi.scale (recip g0) p) nums
+  let m = rationalGcd [fContent / product [rationalContent g ^ k | (g, k) <- gs], rationalContent q]
+      factors = [if k == 1 then fromPolynomial g else apply sPower [fromPolynomial g, Int_ k] | (g, k) <- runs gs]
+  Right (mkTimes ([mkRational (g0 * m).unQ | g0 * m /= 1] <> factors <> [apply sPower [b, Int_ k] | (b, k) <- written, k < 0]))
+  where
+    asPower = \case
+      Num _ -> Nothing
+      Call p [b, Int_ k] | p == sPower -> Just (b, k)
+      x | Just (v, k) <- symbolicPower x, k < 0 -> Just (v, k)
+      x -> Just (x, 1)
+    -- a base's GCDs with what is left of q, up to k of them; all k at once
+    -- when q is 0, which each would leave 0
+    fromBase b k q
+      | k == 0 = Right ([], q)
+      | Multi.isZero q = Right ([(Multi.scale (abs (rationalContent b)) (snd (integerParts b)), k)], q)
+      | otherwise = do
+          g <- gcdQ b q
+          if isJust (Multi.constantValue g)
+            then Right ([], q)
+            else do
+              let g' = Multi.scale (rationalGcd [rationalContent b, rationalContent q]) (snd (integerParts g))
+              first ((g', 1) :) <$> fromBase b (k - 1) (divideExactly q g')
+    -- equal neighbours as one power
+    runs = \case
+      (g, a) : (h, b) : rest | g == h -> runs ((g, a + b) : rest)
+      g : rest -> g : runs rest
+      [] -> []
 
 -- | The GCD of expanded polynomials, expanded.
 expandedGCD :: [Expr] -> Outcome Expr

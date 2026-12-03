@@ -91,6 +91,11 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 * Fixed: `Cancel` leaves a power alone as written, as WL does: `Cancel[(2 + 2 x)^5]` was
   `32 (1 + x)^5` and is itself (regression case 0139).
 
+* Fixed: `PolynomialGCD` of a factored input and an expanded one is written over the factored
+  input's bases as written, as WL writes it: `PolynomialGCD[(2 + 2 x)^3, 4 + 4 x]` was `4 (1 + x)`
+  and is `2 (2 + 2 x)`. More than two inputs are taken pair by pair from the left, as in WL
+  (DESIGN.md §5.4, regression case 0140).
+
 * A GCD of polynomials in one variable runs its PRS over the coefficients themselves, not over
   constant polynomials of the recursive view: at degree 600 over ℤ it takes 0.16 s where it took
   0.28 s, and allocates 37% less (DESIGN.md §5.2).
