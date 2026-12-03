@@ -3150,6 +3150,9 @@ main variable, over the remaining ones — and its inverse, computed on demand. 
 are univariate algorithms, and this view is how they apply to multivariate inputs without
 maintaining two representations. `Uni` itself stays variable-free; the caller of the view knows the
 main variable.
+Where only one variable occurs, the GCD skips the view and runs over `Uni a` itself: over the view,
+every coefficient operation is one on a constant `Multi`, a map. At degree 600 over ℤ that took
+0.28 s and 789 MB; directly, 0.16 s and 495 MB.
 
 **As built at 2a.** `Monomial` is an unboxed `Vector Word`, and its arithmetic does not check for
 overflow: past `maxBound` an exponent wraps, and `x^(2^64)` would be `1`. So the check is where an

@@ -168,12 +168,31 @@ gcdPrimitive rung layout p q =
           -- a constant against anything: the GCD of the coefficients
           | Multi.termCount p == 1 || Multi.termCount q == 1 ->
               Multi.constant (normal (foldl' E.gcd S.zero (Multi.coefficients p <> Multi.coefficients q)))
-        Just (_, v) ->
-          normal . Multi.withVars layout . Multi.fromRecursive v $
-            gcdUni rung (Multi.asRecursive v p) (Multi.asRecursive v q)
+        Just (_, v)
+          -- one variable: a PRS over the coefficients themselves, not over
+          -- constant polynomials, each operation on which allocates a map
+          | [_] <- occurring ->
+              normal . Multi.withVars layout . fromUni v $ gcdUni rung (toUni p) (toUni q)
+          | otherwise ->
+              normal . Multi.withVars layout . Multi.fromRecursive v $
+                gcdUni rung (Multi.asRecursive v p) (Multi.asRecursive v q)
   where
     -- the first of least degree, so that ties keep the layout's order
     minimumOn1 f (x :| xs) = foldl' (\a b -> if f b < f a then b else a) x xs
+
+-- | A polynomial in one variable as its dense coefficients. 'Multi.toTerms'
+-- lists the terms by ascending exponent, the gaps between them zeros.
+toUni :: (Eq a, S.Semiring a) => Multi v ord a -> Uni a
+toUni p = Uni.fromCoefficients (go 0 [(sum (snd <$> es), c) | (es, c) <- Multi.toTerms p])
+  where
+    go _ [] = []
+    go i ts@((e, c) : rest)
+      | i == e = c : go (i + 1) rest
+      | otherwise = S.zero : go (i + 1) ts
+
+-- | 'toUni''s inverse, in the variable @v@.
+fromUni :: (Ord v, MonomialOrder ord, Eq a, S.Semiring a) => v -> Uni a -> Multi v ord a
+fromUni v u = Multi.fromTerms [([(v, i)], c) | (i, c) <- zip [0 ..] (Uni.coefficients u)]
 
 -- | Each variable's least exponent over a polynomial's terms: the exponents
 -- of its monomial content. Zero for the zero polynomial.

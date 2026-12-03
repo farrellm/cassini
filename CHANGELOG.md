@@ -65,6 +65,10 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   algorithm first: `Resultant[1 + x + x^(2^19), 3 + x^(2^18), x]` ran 16 s and printed nothing, and
   now answers at once. The dense algorithm still runs where the sparse reduction refuses (DESIGN.md
   §5.4, regression case 0136).
+
+* A GCD of polynomials in one variable runs its PRS over the coefficients themselves, not over
+  constant polynomials of the recursive view: at degree 600 over ℤ it takes 0.16 s where it took
+  0.28 s, and allocates 37% less (DESIGN.md §5.2).
 * Fixed: `PolynomialGCD`, `Cancel` and `Together` no longer exhaust memory on a sum of high degree.
   `PolynomialGCD[1 + x^(2^40), x]` asked the GCD's dense recursive view for 2^40 coefficients, and
   `PolynomialGCD[1 + x^16384, 1 + x]`'s pseudo-remainder rescaled the whole remainder at every step.
