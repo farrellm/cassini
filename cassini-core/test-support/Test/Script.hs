@@ -9,6 +9,9 @@ module Test.Script
     sameOutput,
     canonical,
     equalInCassini,
+    scriptInputs,
+    isInputLine,
+    leftAsArgument,
   )
 where
 
@@ -19,7 +22,7 @@ import Cassini.Core.Order (compareCanonical)
 import Cassini.Eval.Kernel (KernelState (..))
 import Cassini.Rules (SymbolInfo (..))
 import Cassini.Script (resolveName, runScript)
-import Cassini.Syntax.FullForm (parseFullForm)
+import Cassini.Syntax.FullForm (fullForm, parseFullForm)
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 import Data.Vector qualified as V
@@ -32,6 +35,32 @@ type Entries = Map (Int, Text) [Text]
 -- which is 'Cassini.Zero.isZero' of their difference (§5.6).
 equalInCassini :: Text -> Text -> IO Bool
 equalInCassini a b = runScript ("Equal[" <> a <> ", " <> b <> "]") <&> \out -> Map.lookup (1, "Out") (entries out) == Just ["True"]
+
+-- | A script's inputs, in order: its lines that are neither blank nor one
+-- comment (@Cassini.Script@).
+scriptInputs :: Text -> [Text]
+scriptInputs = filter isInputLine . lines
+
+-- | Whether a script line is an input: neither blank nor one comment.
+isInputLine :: Text -> Bool
+isInputLine line =
+  let t = T.strip line
+   in not (T.null t || ("(*" `T.isPrefixOf` t && "*)" `T.isSuffixOf` t))
+
+-- | Whether an output is a FullForm input's sole argument as Cassini
+-- evaluates it: a builtin that rewrites into an equal expression, as
+-- @Cancel@, @Together@ and @FactorSquareFree@ do, that did nothing. Such an
+-- output passes a comparison by @Equal@ whatever the builtin should have
+-- done, so a semantic comparison must also check this. 'False' when the
+-- input is not one call of one argument.
+leftAsArgument :: Text -> Text -> IO Bool
+leftAsArgument input output = case parseFullForm resolveName input of
+  Right (App _ as)
+    | [x] <- V.toList as ->
+        runScript (fullForm x) <&> \out -> case Map.lookup (1, "Out") (entries out) of
+          Just [a] -> sameOutput a output
+          _ -> False
+  _ -> pure False
 
 -- | Parse a script's output.
 entries :: Text -> Entries

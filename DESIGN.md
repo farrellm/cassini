@@ -3987,6 +3987,13 @@ alone when its system is absent. SymPy's normal forms are not WL's, so its runs 
 alone, never messages, and almost always semantically. **The semantic comparison became `Equal`**
 for both externals at 2a: `True`, which is `isZero` of the difference (§5.6), agrees, where until
 then only a difference that evaluated to 0 did. Its first run: 37 SymPy inputs, all agreeing.
+`Cancel`, `Together` and `FactorSquareFree` only rewrite into an equal expression, so `Equal` alone
+cannot fail them: one that returned its argument would agree on every input. So in SymPy's runs
+equal outputs disagree where ours is the input's sole argument as evaluated and theirs is not
+(`leftAsArgument` in `test-support/Test/Script.hs`). Mathics3's runs do not check it: they compare
+the regression cases, where a no-op is often WL's own answer, and Mathics3 leaving a call such as
+`TrigExpand[Hold[…]]` unevaluated is equal to ours once evaluated; nine inputs would disagree there
+on WL's side.
 
 The Rubi problem corpus is the aspirational end state for `Integrate`; its size and timings are
 vendor-reported figures recorded in `notes/cas-haskell.md`, not measurements of this system. §7.8
@@ -4158,7 +4165,9 @@ output is vendored in `corpus/vendor/sympy/` with SymPy's licence and a `SOURCE`
 version and the command. The index gains a seventh column, `structural` or `semantic`; a semantic
 case passes when Cassini evaluates `Equal` of the expected and actual outputs to `True`, which is
 `isZero` of their difference (§5.6), so SymPy's `(1 + (x + 1)^2)/(x + 1)^2` and WL's expanded
-numerator agree. Its one failure on first run was `cancel((E^(2x) + 2E^x + 1)/(E^x + 1))`, which
+numerator agree, and unless the actual output is the input's argument unchanged where the expected
+one is not, as for the oracle (§7.5). A `Together` that returned its input passed all 19 of its
+semantic cases before that check and fails them all after it. Its one failure on first run was `cancel((E^(2x) + 2E^x + 1)/(E^x + 1))`, which
 §5.1's symbolic powers now read.
 
 **Imported cases do not replace regression cases.** When one catches a bug, the fix still adds a

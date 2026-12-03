@@ -66,6 +66,12 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   now answers at once. The dense algorithm still runs where the sparse reduction refuses (DESIGN.md
   §5.4, regression case 0136).
 
+* Fix: a semantic comparison in `cassini-corpus`, and in `cassini-oracle`'s SymPy runs, no longer
+  passes an output that is the input's argument unchanged where the expected output is not.
+  `Cancel`, `Together` and `FactorSquareFree` only rewrite into an equal expression, so `Equal`
+  alone passed a `Together` that did nothing on all 19 of its SymPy corpus cases (DESIGN.md §7.5,
+  §7.8).
+
 * Fixed: `Cancel`, `Together`, `PolynomialGCD` and `FactorSquareFree` no longer exhaust memory on a
   sum with a content raised to a large power: `(2 + 2 x)^(10^12)` read as `2^(10^12) (1 + x)^(10^12)`.
   Past a bit budget the power is kept as written (DESIGN.md §5.4, regression case 0138).

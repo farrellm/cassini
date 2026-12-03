@@ -36,7 +36,7 @@ import System.Directory (doesFileExist, listDirectory)
 import System.Exit (ExitCode (ExitSuccess))
 import System.FilePath (takeBaseName, takeExtension, (</>))
 import System.Process (readProcessWithExitCode)
-import Test.Script (Entries, entries, equalInCassini, sameOutput)
+import Test.Script (Entries, entries, equalInCassini, leftAsArgument, sameOutput, scriptInputs)
 
 data Verdict = Agree | Disagree !Text | Inconclusive !Text
 
@@ -81,7 +81,11 @@ against messages cases other =
       else do
         ours <- entries <$> runScript src
         theirs <- entries . toText <$> other src
-        verdicts <- compareRuns messages ours theirs
+        -- Only SymPy's run checks for an argument left unchanged: its inputs
+        -- are all rewriting builtins, and its answer is the rewrite. A
+        -- Mathics3 run compares the regression cases, where a builtin left
+        -- unevaluated or a no-op is often WL's own answer (§7.5).
+        verdicts <- compareRuns messages (if messages then [] else scriptInputs src) ours theirs
         pure [(name, k, v) | (k, v) <- verdicts]
 
 -- | Print the verdicts and fail on an unlisted disagreement.
@@ -145,8 +149,8 @@ external python driver src = do
   pure (if null out then err else out)
 
 -- | One verdict per input.
-compareRuns :: Bool -> Entries -> Entries -> IO [(Int, Verdict)]
-compareRuns messages ours theirs = forM ks $ \k -> do
+compareRuns :: Bool -> [Text] -> Entries -> Entries -> IO [(Int, Verdict)]
+compareRuns messages inputs ours theirs = forM ks $ \k -> do
   let o = Map.lookup (k, "Out") ours
       t = Map.lookup (k, "Out") theirs
       om = sort (Map.findWithDefault [] (k, "Message") ours)
@@ -155,7 +159,7 @@ compareRuns messages ours theirs = forM ks $ \k -> do
     (_, Just [b]) | "?" `T.isPrefixOf` b -> pure (Inconclusive ("the other system failed: " <> T.drop 1 b))
     (Just [a], Just [b])
       | sameOutput b a -> pure Agree
-      | otherwise -> semantic a b
+      | otherwise -> semantic (inputs !!? (k - 1)) a b
     _ -> pure (Disagree ("output missing: ours " <> show o <> ", theirs " <> show t))
   pure . (k,) $ case out of
     Agree
@@ -169,20 +173,35 @@ compareRuns messages ours theirs = forM ks $ \k -> do
 -- 'Cassini.Zero.isZero' of their difference, agrees; a difference that
 -- evaluates to a nonzero number disagrees; anything else, including either
 -- side unreadable, is inconclusive.
-semantic :: Text -> Text -> IO Verdict
-semantic ours theirs = case (parse ours, parse theirs) of
+--
+-- Given the input, equal outputs disagree where ours is the input's
+-- argument unchanged and theirs is not: @Cancel@, @Together@ and
+-- @FactorSquareFree@ rewrite into an equal expression, so one that did
+-- nothing is equal to the other system's answer whatever it should have
+-- done.
+semantic :: Maybe Text -> Text -> Text -> IO Verdict
+semantic input ours theirs = case (parse ours, parse theirs) of
   (Just a, Just b) -> do
     equal <- equalInCassini (fullForm a) (fullForm b)
     if equal
-      then pure Agree
+      then unchanged
       else do
         -- the difference is evaluated only when Equal did not settle it
         out <- entries <$> runScript ("Plus[" <> fullForm a <> ", Times[-1, " <> fullForm b <> "]]")
-        pure $ case Map.lookup (1, "Out") out of
-          Just ["0"] -> Agree
-          Just [d] | isNumber d -> Disagree (ours <> " /= " <> theirs)
-          _ -> Inconclusive (ours <> " vs " <> theirs)
+        case Map.lookup (1, "Out") out of
+          Just ["0"] -> unchanged
+          Just [d] | isNumber d -> pure (Disagree (ours <> " /= " <> theirs))
+          _ -> pure (Inconclusive (ours <> " vs " <> theirs))
   _ -> pure (Inconclusive (ours <> " vs " <> theirs))
   where
+    unchanged = case input of
+      Just i ->
+        leftAsArgument i ours >>= \case
+          True ->
+            leftAsArgument i theirs <&> \case
+              True -> Agree
+              False -> Disagree ("ours is the input's argument unchanged: " <> ours <> ", theirs " <> theirs)
+          False -> pure Agree
+      Nothing -> pure Agree
     parse t = rightToMaybe (parseFullForm resolveName t)
     isNumber d = T.all (\c -> c == '-' || c `elem` ['0' .. '9']) d || "Rational[" `T.isPrefixOf` d

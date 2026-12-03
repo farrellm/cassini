@@ -48,7 +48,7 @@ import Test.Corpus.Expreduce qualified as Expreduce
 import Test.Corpus.Mathics qualified as Mathics
 import Test.Corpus.SymPy qualified as SymPy
 import Test.Corpus.Wolfram qualified as Wolfram
-import Test.Script (Entries, entries, equalInCassini, sameOutput)
+import Test.Script (Entries, entries, equalInCassini, isInputLine, leftAsArgument, sameOutput, scriptInputs)
 
 data Options = Options
   { sources :: ![Text],
@@ -138,10 +138,13 @@ runSession src session cs = do
       script = case src.srcSyntax of
         FullFormInputs -> unlines (upTo (lines input))
         InfixInputs -> unlines (map toFullForm (upTo (lines input)))
+      inputs = case src.srcSyntax of
+        FullFormInputs -> scriptInputs input
+        InfixInputs -> map toFullForm (scriptInputs input)
   timeout 5000000 (runScript script >>= \out -> T.length out `seq` pure out) >>= \case
     Nothing -> pure (map (const (Fail "  timed out after 5 s")) cs)
     Just actual -> forM cs $ \c -> case compareScripts src.srcMessages c.caseInput expected actual of
-      Fail why | c.caseSemantic -> semantically c.caseInput expected actual <&> \ok -> if ok then Pass else Fail why
+      Fail why | c.caseSemantic -> semantically inputs c.caseInput expected actual <&> \ok -> if ok then Pass else Fail why
       outcome -> pure outcome
   where
     -- An input the parser cannot read is left as it is, which the FullForm
@@ -150,19 +153,27 @@ runSession src session cs = do
 
 -- | Whether every compared output equals the expected one by @Equal@,
 -- which is 'Cassini.Zero.isZero' on their difference (§5.6): for a source
--- whose normal forms are not WL's.
-semantically :: Maybe Int -> Text -> Text -> IO Bool
-semantically only expected actual = allM same ks
+-- whose normal forms are not WL's. Those builtins rewrite into an equal
+-- expression, so an output that is the input's argument unchanged would
+-- pass whatever they should have done; it passes only where the expected
+-- output is the argument too.
+semantically :: [Text] -> Maybe Int -> Text -> Text -> IO Bool
+semantically inputs only expected actual = allM same ks
   where
     ex = entries expected
     ac = entries actual
     ks = maybe (ordNub (map fst (Map.keys ex))) pure only
     same k = case (Map.lookup (k, "Out") ex, Map.lookup (k, "Out") ac) of
-      (Just [e], Just [a]) -> equalInCassini e a
+      (Just [e], Just [a]) -> do
+        equal <- equalInCassini e a
+        case inputs !!? (k - 1) of
+          Just i | equal -> do
+            unchanged <- leftAsArgument i a
+            if unchanged then leftAsArgument i e else pure True
+          _ -> pure equal
       _ -> pure False
 
--- | The lines up to and including the @n@th input: script mode's inputs are
--- the lines that are neither blank nor one comment (@Cassini.Script@).
+-- | The lines up to and including the @n@th input ('isInputLine').
 takeInputs :: Int -> [Text] -> [Text]
 takeInputs = go
   where
@@ -170,11 +181,8 @@ takeInputs = go
       [] -> []
       l : ls
         | k <= 0 -> []
-        | isInput l -> l : go (k - 1) ls
+        | isInputLine l -> l : go (k - 1) ls
         | otherwise -> l : go k ls
-    isInput line =
-      let t = T.strip line
-       in not (T.null t || ("(*" `T.isPrefixOf` t && "*)" `T.isSuffixOf` t))
 
 -- | Compare by input number, every input or one: each usable expected
 -- output with the actual one, structurally up to Orderless order, and the
