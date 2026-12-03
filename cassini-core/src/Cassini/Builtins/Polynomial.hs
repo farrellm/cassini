@@ -175,8 +175,11 @@ polynomialGCD es = do
       -- a sum whose GCD was refused is read opaque, so is no polynomial
       first (\why -> if refused then LargeExponent else why) (factoredGCD rats)
   where
+    -- a number times a factor as written, 2 (1 + x), is factored: WL keeps
+    -- its form, PolynomialGCD[2 (1 + x), 4 (1 + x)] being 2 (1 + x); a sum
+    -- whose content was taken out, 2 + 2 x, is expanded
     expanded = \case
-      Rat _ [(_, 1)] [] -> True
+      Rat c [(f, 1)] [] -> c == 1 || f.fTouched || isNothing f.fPoly
       Rat _ [] [] -> True
       _ -> False
     asPolynomial = \case
