@@ -221,7 +221,7 @@ polynomialsGCD ps = do
 
 -- | @Resultant[p, q, x]@, expanded; unevaluated when @x@ is not a
 -- generalized variable, as @Resultant[p, q, x^2]@ or @Resultant[p, q, 3]@ is,
--- which would otherwise read @p@ and @q@ as constants. Past the dense limit
+-- which would otherwise read @p@ and @q@ as constants. Sparse, or past the dense limit
 -- (DESIGN.md §5.4), one operand is reduced modulo the other by
 -- 'resultantLarge', within 'reducible'.
 resultantRule :: [Expr] -> Maybe Expr
@@ -232,9 +232,12 @@ resultantRule = \case
     guard (x `elem` varList vs)
     case ps of
       [pp, qq, _]
-        | withinDenseLimit pp && withinDenseLimit qq -> Just (fromPolynomial (resultantIn x pp qq))
-        -- past the dense limit: reduce one operand modulo the other
-        | otherwise -> fromPolynomial <$> resultantLarge (reducible x) (denseEnough x) x pp qq
+        -- within the dense limit the subresultant algorithm answers
+        -- however long it takes, so the sparse reduction may only be faster
+        | withinDenseLimit pp && withinDenseLimit qq -> Just (fromPolynomial (fromMaybe (resultantIn x pp qq) (large pp qq)))
+        | otherwise -> fromPolynomial <$> large pp qq
+        where
+          large = resultantLarge (reducible x) (denseEnough x) withinDenseLimit x
       _ -> Nothing
   _ -> Nothing
 

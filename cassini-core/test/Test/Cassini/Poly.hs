@@ -182,12 +182,12 @@ tests =
           testProperty "the sparse Euclidean resultant over ℚ[x] is the subresultant algorithm's" $
             -- dense never, so every step is the sparse one
             forAll genSparseX $ \a -> forAll genSparseX $ \b ->
-              resultantLarge (const True) (const False) x a b === Just (resultantIn x a b),
+              resultantLarge (const True) (const False) (const False) x a b === Just (resultantIn x a b),
           testProperty "the sparse Euclidean resultant, where it answers, is the subresultant algorithm's" $
             -- coefficients in y and z, so a leading coefficient that is not
             -- a constant can stop it
             forAll ((S.+) <$> genMulti <*> genSparseX) $ \a -> forAll ((S.+) <$> genMulti <*> genSparseX) $ \b ->
-              let r = resultantLarge (const True) (const False) x a b
+              let r = resultantLarge (const True) (const False) (const False) x a b
                in cover 30 (isJust r) "answered" (maybe (property True) (=== resultantIn x a b) r),
           testCase "Resultant[x y - 1, x^2 + y^2 - 4, y] eliminates y" $
             resultantIn (expr "y") (poly "x y - 1") (poly "x^2 + y^2 - 4") @?= poly "x^4 - 4x^2 + 1",

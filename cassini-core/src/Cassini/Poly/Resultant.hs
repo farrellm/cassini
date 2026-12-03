@@ -186,9 +186,12 @@ resultantReducing ok v a b
           guard (okU r)
           Just (sign S.* cm S.* resultant monic r)
 
--- | The resultant in @v@ of operands of any degrees: 'resultantReducing'
--- once one of them is @dense@, and a Euclidean step on sparse powers of @v@
--- before that. With @deg a = m ≥ deg b = n@ and @b@'s leading coefficient a
+-- | The resultant in @v@ of operands of any degrees: the subresultant
+-- algorithm when both are @cheap@ to view densely, 'resultantReducing' once
+-- one of them is, and a Euclidean step on sparse powers of @v@ before that.
+-- Where that step cannot start, at a leading coefficient that is not a
+-- constant, operands both @within@ the dense limit go to the subresultant
+-- algorithm, however long it takes. With @deg a = m ≥ deg b = n@ and @b@'s leading coefficient a
 -- constant @c@, @res(a, b) = (−1)^(mn) c^m res(b̂, r)@ for the monic
 -- @b̂ = b / c@ and @r = a mod b̂@ (Geddes et al. §9.5), and @r@ has lower
 -- degree than @b@. Each step's remainder is made from @a@'s powers of @v@ by
@@ -200,10 +203,10 @@ resultantReducing ok v a b
 -- >>> import Cassini.Algebra.Rational (Q)
 -- >>> import Cassini.Poly.Multi (Lex, fromTerms)
 -- >>> let big c = fromTerms [([("x", 2 ^ (20 :: Int))], 1), ([], c)] :: Multi String Lex Q
--- >>> resultantLarge (const True) (const False) "x" (big 1) (big 2)
+-- >>> resultantLarge (const True) (const False) (const False) "x" (big 1) (big 2)
 -- Just (fromTerms [([],1 % 1)])
-resultantLarge :: (Ord v, MonomialOrder ord, Eq a, UnitNormal a) => (Multi v ord a -> Bool) -> (Multi v ord a -> Bool) -> v -> Multi v ord a -> Multi v ord a -> Maybe (Multi v ord a)
-resultantLarge ok dense v = \a0 b0 -> snd <$> go reductionSteps a0 b0
+resultantLarge :: (Ord v, MonomialOrder ord, Eq a, UnitNormal a) => (Multi v ord a -> Bool) -> (Multi v ord a -> Bool) -> (Multi v ord a -> Bool) -> v -> Multi v ord a -> Multi v ord a -> Maybe (Multi v ord a)
+resultantLarge ok cheap within v = \a0 b0 -> snd <$> go reductionSteps a0 b0
   where
     -- the steps left, threaded through, with each result
     go steps a b
@@ -212,11 +215,14 @@ resultantLarge ok dense v = \a0 b0 -> snd <$> go reductionSteps a0 b0
           m <- Multi.degreeIn v a
           n <- Multi.degreeIn v b
           let sign = if odd m && odd n then S.negate else id
+              constantLeading p = isJust (Multi.constantValue . snd =<< Map.lookupMax (Map.fromList (powersOf v p)))
           if
             | m < n -> second sign <$> go steps b a
             | n == 0 -> (steps,) <$> powerWithin ok (S.*) S.one b m
-            | dense b -> (steps,) <$> resultantReducing ok v a b
-            | dense a -> (steps,) . sign <$> resultantReducing ok v b a
+            | cheap a && cheap b -> Just (steps, resultantIn v a b)
+            | cheap b && constantLeading b -> (steps,) <$> resultantReducing ok v a b
+            | cheap a && constantLeading a -> (steps,) . sign <$> resultantReducing ok v b a
+            | not (constantLeading b) -> (steps, resultantIn v a b) <$ guard (within a && within b)
             | otherwise -> do
                 -- products of powers below n stay within a Word
                 guard (n <= maxBound `div` 2)

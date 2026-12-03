@@ -60,6 +60,11 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   `Together` and `FactorSquareFree` issue `PolynomialGCD::lrgexp` where a GCD past the dense limit
   is refused, as WL does, and `FactorSquareFree` then stays unevaluated, where it returned its
   argument (DESIGN.md §5.4, regression case 0135).
+
+* Fixed: a `Resultant` of sparse operands within the dense limit no longer runs the dense
+  algorithm first: `Resultant[1 + x + x^(2^19), 3 + x^(2^18), x]` ran 16 s and printed nothing, and
+  now answers at once. The dense algorithm still runs where the sparse reduction refuses (DESIGN.md
+  §5.4, regression case 0136).
 * Fixed: `PolynomialGCD`, `Cancel` and `Together` no longer exhaust memory on a sum of high degree.
   `PolynomialGCD[1 + x^(2^40), x]` asked the GCD's dense recursive view for 2^40 coefficients, and
   `PolynomialGCD[1 + x^16384, 1 + x]`'s pseudo-remainder rescaled the whole remainder at every step.

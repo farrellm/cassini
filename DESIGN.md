@@ -3332,7 +3332,17 @@ costs its degree squared a product: `Resultant[1 + x^(2^20), x^(2^20 − 1) + x^
 first remainder is `1 − x^(2^20 − 1)`, ran past ten minutes when that remainder went dense, and
 takes milliseconds sparse. The reductions may spend 2^20 term operations in all. So
 `Resultant[1 + x^(2^20), 2 + x^(2^20), x]` is 1, as in WL (regression case 0135). A leading
-coefficient that is not a number still refuses. §7.3 laws hold `resultantReducing` and
+coefficient that is not a number still refuses, past the limit.
+
+**Within the limit, sparse operands reduce sparsely too.** The dense subresultant algorithm's cost
+is in the degree, not the terms: `Resultant[1 + x + x^(2^19), 3 + x^(2^18), x]` ran 16 s and printed
+nothing. So operands within the limit go to `resultantLarge` too, which takes the dense algorithm
+itself only where both are cheap to view densely; it is now 0.03 s (regression case 0136). Within
+the limit the dense algorithm answered whatever the cost, so where the sparse reduction refuses, at
+a leading coefficient that is not a constant or at its budget, the dense algorithm still runs:
+nothing that answered stops answering, and what was slow stays slow. A resultant's degree in the
+other variables can exceed its operands', but not a `Word`: every path keeps each operand's degrees
+below 2^20, so a result's stay below 2^41. §7.3 laws hold `resultantReducing` and
 `resultantLarge` to `resultantIn`.
 
 **The pseudo-remainder is one pass.** The textbook loop, `r := lc(b) r − c x^k b`, copies and
