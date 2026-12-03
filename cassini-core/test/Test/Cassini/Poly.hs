@@ -12,7 +12,7 @@ import Cassini.Poly.Factor (squarefree, squarefreeRational)
 import Cassini.Poly.GCD (Rung (..), gcdRational, gcdUni, gcdWith, prsEuclidean, prsPrimitive, prsSubresultant, rungs)
 import Cassini.Poly.Multi (Lex, Multi)
 import Cassini.Poly.Multi qualified as Multi
-import Cassini.Poly.Resultant (discriminantIn, resultant, resultantIn, resultantReducing)
+import Cassini.Poly.Resultant (discriminantIn, resultant, resultantIn, resultantLarge, resultantReducing)
 import Cassini.Poly.Uni (Uni)
 import Cassini.Poly.Uni qualified as Uni
 import Data.Euclidean qualified as E
@@ -20,7 +20,7 @@ import Data.Ratio ((%))
 import Data.Semiring (Ring)
 import Data.Semiring qualified as S
 import Test.Kernel (eval, ff, parseInfix, std)
-import Test.QuickCheck (Gen, Property, chooseInt, chooseInteger, counterexample, elements, forAll, oneof, property, shuffle, sublistOf, vectorOf, (.&&.), (===), (==>))
+import Test.QuickCheck (Gen, Property, chooseInt, chooseInteger, counterexample, cover, elements, forAll, oneof, property, shuffle, sublistOf, vectorOf, (.&&.), (===), (==>))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
 import Test.Tasty.QuickCheck (testProperty)
@@ -176,10 +176,19 @@ tests =
             -- dense over ℚ[y, z], grows its coefficients: at 20, the nightly
             -- run's 1000 cases took 12 s to over 100 s
             forAll genMulti $ \a0 -> forAll genMulti $ \b0 -> forAll ((,,) <$> chooseInteger (0, 10) <*> genRational <*> genRational) $ \(k, c, q) ->
-              let x = expr "x"
-                  a = a0 S.+ Multi.scale c (Multi.variable x S.^ k)
+              let a = a0 S.+ Multi.scale c (Multi.variable x S.^ k)
                   b = b0 S.+ Multi.scale q (Multi.variable x S.^ (1 + toInteger (fromMaybe 0 (Multi.degreeIn x b0))))
                in q /= 0 ==> resultantReducing (const True) x a b === Just (resultantIn x a b),
+          testProperty "the sparse Euclidean resultant over ℚ[x] is the subresultant algorithm's" $
+            -- dense never, so every step is the sparse one
+            forAll genSparseX $ \a -> forAll genSparseX $ \b ->
+              resultantLarge (const True) (const False) x a b === Just (resultantIn x a b),
+          testProperty "the sparse Euclidean resultant, where it answers, is the subresultant algorithm's" $
+            -- coefficients in y and z, so a leading coefficient that is not
+            -- a constant can stop it
+            forAll ((S.+) <$> genMulti <*> genSparseX) $ \a -> forAll ((S.+) <$> genMulti <*> genSparseX) $ \b ->
+              let r = resultantLarge (const True) (const False) x a b
+               in cover 30 (isJust r) "answered" (maybe (property True) (=== resultantIn x a b) r),
           testCase "Resultant[x y - 1, x^2 + y^2 - 4, y] eliminates y" $
             resultantIn (expr "y") (poly "x y - 1") (poly "x^2 + y^2 - 4") @?= poly "x^4 - 4x^2 + 1",
           testCase "the discriminant of a x^2 + b x + c" $
@@ -261,6 +270,18 @@ w = expr "w"
 
 -- | A small polynomial in up to three of 'pool', laid out in a random
 -- order: a variable that does not occur can still be in the layout.
+-- | A polynomial in x alone with up to four terms of degree up to 40, so that
+-- the sparse reduction meets wide gaps.
+genSparseX :: Gen P
+genSparseX = do
+  k <- chooseInt (0, 4)
+  ts <- vectorOf k ((,) <$> chooseInteger (0, 40) <*> genRational)
+  pure (foldl' (S.+) S.zero [Multi.scale c (Multi.variable x S.^ e) | (e, c) <- ts])
+
+-- | The variable the resultant laws eliminate.
+x :: Expr
+x = expr "x"
+
 genMulti :: Gen P
 genMulti = do
   layout <- shuffle pool >>= sublistOf

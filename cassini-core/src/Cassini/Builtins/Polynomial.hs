@@ -32,7 +32,7 @@ module Cassini.Builtins.Polynomial (definitions) where
 import Cassini.Algebra.Class (UnitNormal (..), divideExactly)
 import Cassini.Algebra.Rational (Q (..))
 import Cassini.Attributes (Attribute (..), isNumericFunction, member)
-import Cassini.Builtins.Define (Definition, args, define, down, infinity)
+import Cassini.Builtins.Define (Definition, args, define, down, infinity, message)
 import Cassini.Builtins.Held (overList, unary)
 import Cassini.Core.Expr (Expr, apply, mkRational, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Str, pattern Sym)
 import Cassini.Core.Symbol (sList, sPlus, sPower, sTimes, systemSymbol)
@@ -40,10 +40,10 @@ import Cassini.Eval.Kernel (Kernel, lookupAttributes)
 import Cassini.Number (toRational')
 import Cassini.Poly.Convert (fromPolynomial, rationalVariables, symbolicPower, toPolynomial, variables)
 import Cassini.Poly.Factor (squarefreeRational)
-import Cassini.Poly.GCD (Rung (Subresultant), gcdFits, gcdRational, rationalContent, rationalGcd, withinDenseLimit)
+import Cassini.Poly.GCD (Rung (Subresultant), denseDegreeLimit, gcdFits, gcdRational, rationalContent, rationalGcd, withinDenseLimit)
 import Cassini.Poly.Multi (Lex, Multi, Vars, varList)
 import Cassini.Poly.Multi qualified as Multi
-import Cassini.Poly.Resultant (discriminantIn, resultantIn, resultantReducing)
+import Cassini.Poly.Resultant (discriminantIn, resultantIn, resultantLarge)
 import Cassini.Simplify.Rational (algebraicExpand)
 import Cassini.Structure (freeOf)
 import Data.Euclidean qualified as E
@@ -60,28 +60,68 @@ type P = Multi Expr Lex Q
 definitions :: [Definition]
 definitions =
   [ define "Expand" [Protected] [down (overList (unary algebraicExpand))],
-    define "PolynomialGCD" listable [down (pure . polynomialGCD . args)],
-    define "Cancel" listable [down (overList (pure . single cancel))],
-    define "Together" listable [down (overList (pure . single together))],
+    define "PolynomialGCD" listable [down (answer . polynomialGCD . args)],
+    define "Cancel" listable [down (overList (flagged . single cancel))],
+    define "Together" listable [down (overList (flagged . single together))],
     define "Resultant" listable [down (pure . resultantRule . args)],
     define "Discriminant" listable [down (pure . discriminantRule . args)],
     define "Coefficient" listable [down (pure . coefficientRule . args)],
     define "Exponent" listable [down (pure . exponentRule . args)],
     define "Variables" [Protected] [down variablesRule],
-    define "FactorSquareFree" listable [down (overList (pure . single factorSquareFree))]
+    define "FactorSquareFree" listable [down (overList (answer . (factorSquareFree <=< arg)))]
   ]
   where
     listable = [Listable, Protected]
     single f e = case args e of
       [x] -> Just (f x)
       _ -> Nothing
+    arg e = case args e of
+      [x] -> Right x
+      _ -> Left NotApplicable
+
+-- | Why a computation here gave no answer.
+data Refusal
+  = -- | Not a polynomial, or not a case the builtin takes.
+    NotApplicable
+  | -- | A GCD past 'denseDegreeLimit' was needed, where WL 15.0.1 issues
+    -- @PolynomialGCD::lrgexp@.
+    LargeExponent
+  deriving stock (Eq)
+
+-- | A builtin's answer, or why there is none.
+type Outcome = Either Refusal
+
+-- | 'Nothing' as 'NotApplicable'.
+orNot :: Maybe a -> Outcome a
+orNot = maybe (Left NotApplicable) Right
+
+-- | An answer, or the input unevaluated, with @PolynomialGCD::lrgexp@ when
+-- a GCD was past the dense limit.
+answer :: (Kernel :> es) => Outcome Expr -> Eff es (Maybe Expr)
+answer = \case
+  Right r -> pure (Just r)
+  Left NotApplicable -> pure Nothing
+  Left LargeExponent -> Nothing <$ lrgexp
+
+-- | A result, with a @PolynomialGCD::lrgexp@ for each GCD past the dense
+-- limit refused on the way to it: WL 15.0.1 issues one for each term of a
+-- sum that @Cancel@ leaves.
+flagged :: (Kernel :> es) => Maybe (Sum Int, Expr) -> Eff es (Maybe Expr)
+flagged = \case
+  Nothing -> pure Nothing
+  Just (Sum refused, r) -> Just r <$ replicateM_ refused lrgexp
+
+-- | @PolynomialGCD::lrgexp@, which WL issues for every builtin whose GCD is
+-- past the dense limit: @Cancel@, @Together@ and @FactorSquareFree@ too.
+lrgexp :: (Kernel :> es) => Eff es ()
+lrgexp = message "PolynomialGCD" "lrgexp" [Sym (systemSymbol "PolynomialGCD")]
 
 -- * Reading and writing polynomials
 
--- | The default rung's GCD, over ℤ; 'Nothing' past 'denseDegreeLimit',
--- where a builtin that needs it stays unevaluated.
-gcdQ :: P -> P -> Maybe P
-gcdQ p q = gcdRational Subresultant p q <$ guard (gcdFits p q)
+-- | The default rung's GCD, over ℤ; 'LargeExponent' past
+-- 'denseDegreeLimit', where a builtin that needs it stays unevaluated.
+gcdQ :: P -> P -> Outcome P
+gcdQ p q = if gcdFits p q then Right (gcdRational Subresultant p q) else Left LargeExponent
 
 -- | Each expression as a polynomial in the generalized variables of all of
 -- them; 'Nothing' if one is not a polynomial in them.
@@ -121,15 +161,19 @@ scaled c p = fromPolynomial (Multi.scale c p)
 -- expanded; an expanded one is then its polynomial already, and a factored
 -- one is read again, deeply, only where it has a sum with a denominator
 -- inside.
-polynomialGCD :: [Expr] -> Maybe Expr
+polynomialGCD :: [Expr] -> Outcome Expr
 polynomialGCD es = do
-  guard (not (null es))
+  when (null es) (Left NotApplicable)
   let vs = variablesOfAll rationalVariables es
-      shallow = map (\e -> (e, readTerm False vs e)) es
+      -- a shallow read combines no sum, so refuses no GCD
+      shallow = map (\e -> (e, snd (readTerm False vs e))) es
   if all (expanded . snd) shallow
     then -- x + 1/x is expanded but no polynomial in x: read in variables instead
       maybe (expandedGCD es) polynomialsGCD (traverse (asPolynomial . snd) shallow)
-    else factoredGCD [if any (combinable . (.fExpr) . fst) (r.rNum <> r.rDen) then readTerm True vs e else r | (e, r) <- shallow, e /= Int_ 0]
+    else do
+      let (Any refused, rats) = traverse (\(e, r) -> if any (combinable . (.fExpr) . fst) (r.rNum <> r.rDen) then readTerm True vs e else pure r) [(e, r) | (e, r) <- shallow, e /= Int_ 0]
+      -- a sum whose GCD was refused is read opaque, so is no polynomial
+      first (\why -> if refused then LargeExponent else why) (factoredGCD rats)
   where
     expanded = \case
       Rat _ [(_, 1)] [] -> True
@@ -141,11 +185,11 @@ polynomialGCD es = do
 
 -- | The GCD of rational functions, read deeply, factor by factor: on each
 -- element of a coprime basis of all their factors, the least net exponent.
-factoredGCD :: [Rat] -> Maybe Expr
+factoredGCD :: [Rat] -> Outcome Expr
 factoredGCD rats = do
-  sides <- traverse (\r -> (r.rCoeff,,) <$> polyFactors r.rNum <*> polyFactors r.rDen) rats
+  sides <- orNot (traverse (\r -> (r.rCoeff,,) <$> polyFactors r.rNum <*> polyFactors r.rDen) rats)
   case sides of
-    [] -> Just (Int_ 0)
+    [] -> Right (Int_ 0)
     _ -> do
       basis <- map (snd . integerParts) <$> coprimeBasis (concat [map fst n <> map fst d | (_, n, d) <- sides])
       let exponents =
@@ -159,19 +203,19 @@ factoredGCD rats = do
             [] -> 0 <$ basis
             r : rs -> foldl' (zipWith min) r rs
           c = rationalGcd (map fst exponents)
-      Just (writeRat (Rat c [(polyFactor b, k) | (b, k) <- zip basis net, k > 0] [(polyFactor b, negate k) | (b, k) <- zip basis net, k < 0]))
+      Right (writeRat (Rat c [(polyFactor b, k) | (b, k) <- zip basis net, k > 0] [(polyFactor b, negate k) | (b, k) <- zip basis net, k < 0]))
 
 -- | The GCD of expanded polynomials, expanded.
-expandedGCD :: [Expr] -> Maybe Expr
-expandedGCD es = polynomialsGCD . snd =<< polynomials es
+expandedGCD :: [Expr] -> Outcome Expr
+expandedGCD es = polynomialsGCD . snd =<< orNot (polynomials es)
 
 -- | The GCD of polynomials in one layout, with the GCD of their rational
 -- contents, expanded.
-polynomialsGCD :: [P] -> Maybe Expr
+polynomialsGCD :: [P] -> Outcome Expr
 polynomialsGCD ps = do
   g <- foldlM gcdQ S.zero ps
   let c = rationalGcd [rationalContent p | p <- ps, not (Multi.isZero p)]
-  Just (scaled c (snd (integerParts g)))
+  Right (scaled c (snd (integerParts g)))
 
 -- * Resultant and Discriminant
 
@@ -179,7 +223,7 @@ polynomialsGCD ps = do
 -- generalized variable, as @Resultant[p, q, x^2]@ or @Resultant[p, q, 3]@ is,
 -- which would otherwise read @p@ and @q@ as constants. Past the dense limit
 -- (DESIGN.md §5.4), one operand is reduced modulo the other by
--- 'resultantReducing', within 'reducible'; both past it stay unevaluated.
+-- 'resultantLarge', within 'reducible'.
 resultantRule :: [Expr] -> Maybe Expr
 resultantRule = \case
   [p, q, x] -> do
@@ -189,26 +233,34 @@ resultantRule = \case
     case ps of
       [pp, qq, _]
         | withinDenseLimit pp && withinDenseLimit qq -> Just (fromPolynomial (resultantIn x pp qq))
-        -- one operand past the dense limit: reduce it modulo the other
-        | withinDenseLimit qq -> fromPolynomial <$> resultantReducing reducible x pp qq
-        | withinDenseLimit pp -> do
-            let degree = fromMaybe 0 . Multi.degreeIn x
-                sign = if odd (degree pp) && odd (degree qq) then S.negate else id
-            fromPolynomial . sign <$> resultantReducing reducible x qq pp
+        -- past the dense limit: reduce one operand modulo the other
+        | otherwise -> fromPolynomial <$> resultantLarge (reducible x) (denseEnough x) x pp qq
       _ -> Nothing
   _ -> Nothing
 
--- | What 'resultantReducing' may build: within the dense limit, which the
--- subresultant algorithm it ends in needs, within 'reductionTerms', and
+-- | Whether 'resultantLarge' should hand an operand to the dense
+-- reduction: within the dense limit, and either of degree in @x@ below 2^10
+-- or with a term for every 16 degrees. The dense view of a sparse
+-- polynomial costs its degree squared a product, so
+-- @Resultant[1 + x^(2^40), 1 + x^(2^20 - 1), x]@ ran for minutes there and
+-- takes milliseconds by the sparse reduction.
+denseEnough :: Expr -> P -> Bool
+denseEnough x p =
+  withinDenseLimit p
+    && let d = fromMaybe 0 (Multi.degreeIn x p) in d < 2 ^ (10 :: Int) || 16 * fromIntegral (Multi.termCount p) >= d
+
+-- | What 'resultantLarge' may build: within the dense limit in every variable
+-- but the eliminated one, @x@, whose degree the reduction keeps below the
+-- smaller operand's; within 'reductionTerms'; and
 -- within a bit budget that depends on whether every coefficient is an
 -- integer. The check is on each power as it is made, so it must bound the
 -- next product's cost, not only its own size: two powers of @n@ terms
 -- multiply in about @n²@ coefficient products. The budgets are measured, not
 -- derived: at them, every input tried answers or stays unevaluated within
 -- 0.2 s.
-reducible :: P -> Bool
-reducible p =
-  withinDenseLimit p
+reducible :: Expr -> P -> Bool
+reducible x p =
+  all (\w -> w == x || fromMaybe 0 (Multi.degreeIn w p) < denseDegreeLimit) (varList (Multi.multiVars p))
     && n <= reductionTerms
     && if all (\(Q c) -> denominator c == 1) cs
       then size <= reductionBits && toInteger n * size <= reductionCost
@@ -442,17 +494,20 @@ polyFactor p = Factor (fromPolynomial p) (Just p) True
 -- | A term read as factors, in the given variables. With @deep@, a sum with
 -- a denominator inside, raised to an integer power, is put over one
 -- denominator first (@Together@).
-readTerm :: Bool -> Vars Expr -> Expr -> Rat
-readTerm deep vs u = foldl' add (Rat 1 [] []) (factorsOf u)
+--
+-- With it, whether a sum's GCD was past the dense limit, which leaves that
+-- sum opaque.
+readTerm :: Bool -> Vars Expr -> Expr -> (Any, Rat)
+readTerm deep vs u = foldlM add (Rat 1 [] []) (factorsOf u)
   where
     add r f = case f of
-      Num n -> r {rCoeff = r.rCoeff * Q (toRational' n)}
-      Call p [b, Int_ k] | p == sPower -> times r (power (base b) k)
-      _ | Just (v, k) <- symbolicPower f, k < 0 -> times r (power (base v) k)
-      _ -> times r (base f)
+      Num n -> pure r {rCoeff = r.rCoeff * Q (toRational' n)}
+      Call p [b, Int_ k] | p == sPower -> times r . (`power` k) <$> base b
+      _ | Just (v, k) <- symbolicPower f, k < 0 -> times r . (`power` k) <$> base v
+      _ -> times r <$> base f
     base b
       | deep, Call _ ts <- b, combinable b = combine vs ts
-      | otherwise = withContent (Factor b (toPolynomial vs b) False)
+      | otherwise = pure (withContent (Factor b (toPolynomial vs b) False))
 
 -- | Whether a factor is a sum with a denominator inside, which a deep
 -- 'readTerm' puts over one denominator.
@@ -464,7 +519,7 @@ combinable = \case
     hasDenominator t = any isDenominator (factorsOf t) || any combinable (factorsOf t)
 
 -- | A term over one denominator: a sum combined, anything else read deeply.
-overOneDenominator :: Vars Expr -> Expr -> Rat
+overOneDenominator :: Vars Expr -> Expr -> (Any, Rat)
 overOneDenominator vs = \case
   Call p ts | p == sPlus -> combine vs ts
   e -> readTerm True vs e
@@ -504,19 +559,19 @@ power (Rat c n d) k
 
 -- | Cancel every pair of a numerator and a denominator factor that share a
 -- polynomial factor, until none do. Constant pieces go to the coefficient.
--- 'Nothing' if a GCD it needs is past 'denseDegreeLimit'.
+-- 'LargeExponent' if a GCD it needs is past 'denseDegreeLimit'.
 --
 -- The pairs are searched in order, numerator then denominator, and the
 -- first that shares a factor is split; the search then starts again. Each
 -- factor carries an id, and a pair found coprime is remembered by its ids,
 -- so a search after a split takes a GCD only of pairs with a new factor in
 -- them: a pair of unchanged factors is still coprime.
-cancelFactors :: Rat -> Maybe Rat
+cancelFactors :: Rat -> Outcome Rat
 cancelFactors r0 = go Set.empty (Tagged r0.rCoeff (zip [0 ..] r0.rNum) (zip [length r0.rNum ..] r0.rDen)) (length r0.rNum + length r0.rDen)
   where
     go known t next =
       firstPair known t >>= \case
-        (_, Nothing) -> Just (Rat t.tCoeff (map snd t.tNum) (map snd t.tDen))
+        (_, Nothing) -> Right (Rat t.tCoeff (map snd t.tNum) (map snd t.tDen))
         (known', Just (((p, a), restNum), ((q, b), restDen), g)) ->
           let m = min a b
               -- a factor to the power k, g's share of it cancelled
@@ -527,12 +582,12 @@ cancelFactors r0 = go Set.empty (Tagged r0.rCoeff (zip [0 ..] r0.rNum) (zip [len
            in go known' (Tagged (t.tCoeff * c) (restNum <> n') (restDen <> d')) (next + length n + length d)
     firstPair known t = search known [(x, y) | x <- picks t.tNum, y <- picks t.tDen]
     search known = \case
-      [] -> Just (known, Nothing)
+      [] -> Right (known, Nothing)
       (((i, (Factor _ (Just p) _, a)), restNum), ((j, (Factor _ (Just q) _, b)), restDen)) : rest
         | not (Set.member (i, j) known) -> do
             g <- gcdQ p q
             if isNothing (Multi.constantValue g)
-              then Just (known, Just (((p, a), restNum), ((q, b), restDen), g))
+              then Right (known, Just (((p, a), restNum), ((q, b), restDen), g))
               else search (Set.insert (i, j) known) rest
       _ : rest -> search known rest
 
@@ -584,63 +639,82 @@ writeRat (Rat c n d) = case (c, n, d) of
 -- | @Cancel@: each term of a sum on its own; in a term, the common factors
 -- of numerator and denominator divided out. A term with nothing to cancel
 -- and no content to take out is returned as it is.
-cancel :: Expr -> Expr
+--
+-- With it, how many terms needed a GCD past the dense limit, which leaves
+-- them as they are.
+cancel :: Expr -> (Sum Int, Expr)
 cancel e = case e of
-  Call p ts | p == sPlus -> apply sPlus (map cancel ts)
+  Call p ts | p == sPlus -> apply sPlus <$> traverse cancel ts
   _ ->
-    let r0 = readTerm False (rationalVariables e) e
+    let r0 = snd (readTerm False (rationalVariables e) e)
      in case cancelFactors r0 of
-          Just r | not (untouched r0 r) -> writeRat r
-          _ -> e
+          Right r | not (untouched r0 r) -> pure (writeRat r)
+          Right _ -> pure e
+          Left why -> (Sum (if why == LargeExponent then 1 else 0), e)
 
 -- | @Together@: a sum put over one denominator and cancelled; a term with
 -- sums inside that have denominators, those first.
-together :: Expr -> Expr
+--
+-- With it, whether a GCD was past the dense limit, which leaves the input as
+-- it is.
+together :: Expr -> (Sum Int, Expr)
 together e =
   let vs = rationalVariables e
-      r0 = overOneDenominator vs e
+      (refused, r0) = overOneDenominator vs e
    in case cancelFactors r0 of
-        Just r | not (untouched r0 r) -> writeRat r
-        _ -> e
+        _ | getAny refused -> (Sum 1, e)
+        Right r | not (untouched r0 r) -> pure (writeRat r)
+        Right _ -> pure e
+        Left why -> (Sum (if why == LargeExponent then 1 else 0), e)
 
 -- | The terms of a sum over one denominator: the least common multiple of
 -- their denominators, over a coprime basis of the denominators' factors;
 -- the numerator expanded.
-combine :: Vars Expr -> [Expr] -> Rat
-combine vs ts = fromMaybe opaque $ do
+--
+-- With it, whether a GCD was past the dense limit, which leaves the sum
+-- opaque.
+combine :: Vars Expr -> [Expr] -> (Any, Rat)
+combine vs ts = case traverse (readTerm True vs) ts of
+  (Any True, _) -> (Any True, opaque)
+  (_, rats) -> case combined rats of
+    Right r -> pure r
+    Left why -> (Any (why == LargeExponent), opaque)
+  where
+    opaque = Rat 1 [(Factor (apply sPlus ts) Nothing False, 1)] []
+
+-- | The terms of a sum, read deeply, over one denominator.
+combined :: [Rat] -> Outcome Rat
+combined rats = do
   -- every factor must be a polynomial for the sum to be combined
-  dens <- traverse (polyFactors . (.rDen)) rats
-  nums <- traverse (\r -> (r.rCoeff,) <$> polyProduct r.rNum) rats
+  dens <- orNot (traverse (polyFactors . (.rDen)) rats)
+  nums <- orNot (traverse (\r -> (r.rCoeff,) <$> polyProduct r.rNum) rats)
   basis <- coprimeBasis (concatMap (map fst) dens)
   -- each term's denominator over the basis, and the unit left over
   let expressed = map (express basis) dens
   let -- each basis element's greatest exponent over the terms
       top = foldl' (zipWith max) (0 <$ basis) (map fst expressed)
   terms <- forM (zip nums expressed) $ \((c, n), (ms, u)) ->
-    Multi.scale (c / u) <$> (Multi.timesChecked n =<< Multi.productChecked (zip basis (zipWith (-) top ms)))
+    orNot (Multi.scale (c / u) <$> (Multi.timesChecked n =<< Multi.productChecked (zip basis (zipWith (-) top ms))))
   let summed = foldl' (S.+) S.zero terms
-  Just $
+  Right $
     times
       (withNumerator summed)
       (power (foldl' times (Rat 1 [] []) [power (withPolynomial bl) k | (bl, k) <- zip basis top, k > 0]) (-1))
-  where
-    rats = map (readTerm True vs) ts
-    opaque = Rat 1 [(Factor (apply sPlus ts) Nothing False, 1)] []
 
 -- | A coprime basis of a list of polynomials: pairwise coprime, normal,
 -- non-constant polynomials whose products give each input up to a unit,
 -- by repeated splitting on GCDs (factor refinement).
 --
--- 'Nothing' if a GCD it needs is past 'denseDegreeLimit'.
-coprimeBasis :: [P] -> Maybe [P]
+-- 'LargeExponent' if a GCD it needs is past 'denseDegreeLimit'.
+coprimeBasis :: [P] -> Outcome [P]
 coprimeBasis = foldlM insert []
   where
     insert basis p
-      | isJust (Multi.constantValue p) = Just basis
+      | isJust (Multi.constantValue p) = Right basis
       | otherwise = split [] basis
       where
         -- the first element p shares a factor with is split on their GCD
-        split _ [] = Just (basis <> [normal p])
+        split _ [] = Right (basis <> [normal p])
         split before (b : after) = do
           g <- gcdQ b p
           if isJust (Multi.constantValue g)
@@ -668,12 +742,18 @@ express basis = foldl' add (0 <$ basis, 1)
 
 -- | @FactorSquareFree@: numerator and denominator over one denominator,
 -- cancelled, each decomposed by Yun's algorithm, with integer primitive
--- factors and the rational content in front.
-factorSquareFree :: Expr -> Expr
+-- factors and the rational content in front. Anything else is returned as
+-- it is, but for 'LargeExponent' when the cancellation needs a GCD past the
+-- dense limit: WL 15.0.1 leaves @FactorSquareFree[(1 + x^(2^20))/(1 + x)]@
+-- unevaluated.
+factorSquareFree :: Expr -> Outcome Expr
 factorSquareFree e =
   let vs = rationalVariables e
-   in case cancelFactors (overOneDenominator vs e) of
-        Just (Rat c n d)
+      (refused, r0) = overOneDenominator vs e
+   in case cancelFactors r0 of
+        _ | getAny refused -> Left LargeExponent
+        Left LargeExponent -> Left LargeExponent
+        Right (Rat c n d)
           | Just top <- polyProduct n,
             Just bottom <- polyProduct d,
             -- Yun's algorithm runs over the recursive view
@@ -681,8 +761,8 @@ factorSquareFree e =
               let (ut, ft) = decompose top
                   (ub, fb) = decompose bottom
                   result = Rat (c * ut / ub) ft fb
-               in writeRat result
-        _ -> e
+               in Right (writeRat result)
+        _ -> Right e
   where
     decompose p =
       let (u, fs) = squarefreeRational p

@@ -1,0 +1,10 @@
+(* Resultant refused when both operands were past the dense limit, and PolynomialGCD, Cancel, Together and FactorSquareFree refused a GCD past it silently, where WL 15.0.1 issues PolynomialGCD::lrgexp; FactorSquareFree also returned its argument where WL stays unevaluated. Both operands past the limit now reduce by a sparse Euclidean step, res(a, b) = (-1)^(mn) c^m res(b/c, a mod (b/c)), each power of x in a reduced by repeated squaring, until one operand is small and dense: Out[1] and Out[2] are WL 15.0.1's; Out[3], where WL timed out, is 10^(2^20) + 3 mod 10^9 + 7, since x^(2^21) + x + 1 is x + 10 modulo x^(2^20) + 3; and Out[4], which WL cannot reach, is 2, since x^(2^40) is -x modulo 1 + x^(2^20 - 1). Out[5] stays unevaluated within the reduction's budget, because its remainder 1 - 2 x reduces x^(2^20) + 2 to a fraction of 2^20 bits. Out[6] to Out[9] issue PolynomialGCD::lrgexp as WL 15.0.1 does, once for each term Cancel leaves, and FactorSquareFree stays unevaluated as in WL. *)
+Resultant[Plus[1, Power[x, 1048576]], Plus[2, Power[x, 1048576]], x]
+Resultant[Plus[1, Power[x, 1048576]], Plus[Power[x, 1048575], Power[x, 1048576]], x]
+Mod[Resultant[Plus[1, x, Power[x, 2097152]], Plus[3, Power[x, 1048576]], x], 1000000007]
+Resultant[Plus[1, Power[x, 1099511627776]], Plus[1, Power[x, 1048575]], x]
+Resultant[Plus[1, Power[x, 1048577]], Plus[2, Power[x, 1048576]], x]
+Cancel[Plus[Times[Plus[1, Power[x, 1048576]], Power[Plus[1, x], -1]], Times[Plus[1, Power[x, 1048576]], Power[Plus[1, x], -1], y]]]
+Together[Plus[Power[x, -1], Power[Plus[1, Power[x, 1048576]], -1]]]
+FactorSquareFree[Times[Plus[1, Power[x, 1048576]], Power[Plus[1, x], -1]]]
+PolynomialGCD[Power[Plus[Power[x, -1], Power[Plus[1, Power[x, 1048576]], -1]], -1], x]

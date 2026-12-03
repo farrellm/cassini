@@ -1,13 +1,19 @@
 Out[1]: 1
 Out[2]: PolynomialGCD[Plus[1, Power[x, 1048576]], x]
+Message[2]: PolynomialGCD::lrgexp
 Out[3]: Power[x, 2]
 Out[4]: PolynomialGCD[Plus[x, Power[x, 1048577]], Plus[1, x]]
+Message[4]: PolynomialGCD::lrgexp
 Out[5]: PolynomialGCD[Plus[1, Times[Power[x, 1048576], y]], y]
+Message[5]: PolynomialGCD::lrgexp
 Out[6]: PolynomialGCD[Plus[1, Power[x, 1099511627776]], x]
+Message[6]: PolynomialGCD::lrgexp
 Out[7]: Plus[1, x]
 Out[8]: Plus[1, x]
 Out[9]: Plus[1, Power[x, 1048575]]
 Out[10]: Times[Power[Plus[1, x], -1], Plus[1, Power[x, 1048576]]]
+Message[10]: PolynomialGCD::lrgexp
 Out[11]: Times[Power[x, -1048576], Plus[1, Power[x, 1048575]]]
 Out[12]: Plus[Power[x, -4194304], Power[x, -1]]
+Message[12]: PolynomialGCD::lrgexp
 Out[13]: Plus[1, Power[x, 1048576]]

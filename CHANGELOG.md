@@ -54,6 +54,12 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   trivariate GCDs over ℚ run up to 7× faster. A resultant reduced by squaring may now take 2^22 bits
   when its coefficients are integers, so `Resultant[1 + x^(2^20), x - 2, x]`, `2^(2^20) + 1`, answers
   as in WL (DESIGN.md §5.3, §5.4, regression case 0134).
+
+* Fixed: `Resultant` answers when both operands' degrees are 2^20 or more, by a sparse Euclidean
+  step: `Resultant[1 + x^(2^20), 2 + x^(2^20), x]` is 1, as in WL. `PolynomialGCD`, `Cancel`,
+  `Together` and `FactorSquareFree` issue `PolynomialGCD::lrgexp` where a GCD past the dense limit
+  is refused, as WL does, and `FactorSquareFree` then stays unevaluated, where it returned its
+  argument (DESIGN.md §5.4, regression case 0135).
 * Fixed: `PolynomialGCD`, `Cancel` and `Together` no longer exhaust memory on a sum of high degree.
   `PolynomialGCD[1 + x^(2^40), x]` asked the GCD's dense recursive view for 2^40 coefficients, and
   `PolynomialGCD[1 + x^16384, 1 + x]`'s pseudo-remainder rescaled the whole remainder at every step.

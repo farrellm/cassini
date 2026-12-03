@@ -1,3 +1,5 @@
+{-# LANGUAGE MultiWayIf #-}
+
 -- | The subresultant polynomial remainder sequence, resultants and
 -- discriminants (DESIGN.md §5.4 rung 3, §6.5).
 --
@@ -20,6 +22,7 @@ module Cassini.Poly.Resultant
     resultant,
     resultantIn,
     resultantReducing,
+    resultantLarge,
     discriminantIn,
     content,
     primitivePart,
@@ -182,6 +185,103 @@ resultantReducing ok v a b
           let r = foldl' (S.+) S.zero parts
           guard (okU r)
           Just (sign S.* cm S.* resultant monic r)
+
+-- | The resultant in @v@ of operands of any degrees: 'resultantReducing'
+-- once one of them is @dense@, and a Euclidean step on sparse powers of @v@
+-- before that. With @deg a = m ≥ deg b = n@ and @b@'s leading coefficient a
+-- constant @c@, @res(a, b) = (−1)^(mn) c^m res(b̂, r)@ for the monic
+-- @b̂ = b / c@ and @r = a mod b̂@ (Geddes et al. §9.5), and @r@ has lower
+-- degree than @b@. Each step's remainder is made from @a@'s powers of @v@ by
+-- repeated squaring, each product reduced modulo @b̂@ one leading term at a
+-- time. 'Nothing' when a leading coefficient met is not an invertible
+-- constant, when a power, remainder or @c^m@ fails @ok@, or past
+-- 'reductionSteps' term operations in all.
+--
+-- >>> import Cassini.Algebra.Rational (Q)
+-- >>> import Cassini.Poly.Multi (Lex, fromTerms)
+-- >>> let big c = fromTerms [([("x", 2 ^ (20 :: Int))], 1), ([], c)] :: Multi String Lex Q
+-- >>> resultantLarge (const True) (const False) "x" (big 1) (big 2)
+-- Just (fromTerms [([],1 % 1)])
+resultantLarge :: (Ord v, MonomialOrder ord, Eq a, UnitNormal a) => (Multi v ord a -> Bool) -> (Multi v ord a -> Bool) -> v -> Multi v ord a -> Multi v ord a -> Maybe (Multi v ord a)
+resultantLarge ok dense v = \a0 b0 -> snd <$> go reductionSteps a0 b0
+  where
+    -- the steps left, threaded through, with each result
+    go steps a b
+      | Multi.isZero a || Multi.isZero b = Just (steps, S.zero)
+      | otherwise = do
+          m <- Multi.degreeIn v a
+          n <- Multi.degreeIn v b
+          let sign = if odd m && odd n then S.negate else id
+          if
+            | m < n -> second sign <$> go steps b a
+            | n == 0 -> (steps,) <$> powerWithin ok (S.*) S.one b m
+            | dense b -> (steps,) <$> resultantReducing ok v a b
+            | dense a -> (steps,) . sign <$> resultantReducing ok v b a
+            | otherwise -> do
+                -- products of powers below n stay within a Word
+                guard (n <= maxBound `div` 2)
+                let bs = Map.fromList (powersOf v b)
+                c <- Multi.constantValue . snd =<< Map.lookupMax bs
+                cInverse <- E.divide S.one c
+                cm <- powerWithin ok (S.*) S.one (Multi.constant c) m
+                let tailB = Map.toList (Map.map (Multi.scale cInverse) (Map.deleteMax bs))
+                    okS = ok . sparseToMulti v
+                    timesMod k p q = reduceSparse n tailB k (multiplySparse p q)
+                    power k = powerSteps okS timesMod k (Map.singleton 0 S.one) (Map.singleton 1 S.one)
+                    addPart (k, acc) (e, ae) = second (Map.unionWith (S.+) acc . Map.map (ae S.*)) <$> power k e
+                (left, summed) <- foldlM addPart (steps, Map.empty) (powersOf v a)
+                (left', r) <- reduceSparse n tailB left (Map.filter (not . Multi.isZero) summed)
+                guard (okS r)
+                let monic = Multi.fromTerms [([(v, n)], S.one)] S.+ sparseToMulti v (Map.fromList tailB)
+                second (sign . (cm S.*)) <$> go left' monic (sparseToMulti v r)
+
+-- | The term operations 'resultantLarge' may spend reducing, 2^20: a
+-- leading term reduced modulo @v^n + t@ costs @t@'s terms, and modulo
+-- @x^n + x^(n−1)@ each reduction leaves another to reduce.
+reductionSteps :: Int
+reductionSteps = 2 ^ (20 :: Int)
+
+-- | A polynomial in @v@, sparse: its powers of @v@ with their non-zero
+-- coefficients.
+type Sparse v ord a = Map Word (Multi v ord a)
+
+-- | A sparse polynomial as a 'Multi' again.
+sparseToMulti :: (Ord v, MonomialOrder ord, Eq a, UnitNormal a) => v -> Sparse v ord a -> Multi v ord a
+sparseToMulti v s = foldl' (S.+) S.zero [Multi.fromTerms [([(v, k)], S.one)] S.* c | (k, c) <- Map.toList s]
+
+-- | The product of sparse polynomials.
+multiplySparse :: (Ord v, MonomialOrder ord, Eq a, UnitNormal a) => Sparse v ord a -> Sparse v ord a -> Sparse v ord a
+multiplySparse p q = Map.filter (not . Multi.isZero) (Map.fromListWith (S.+) [(i + j, a S.* b) | (i, a) <- Map.toList p, (j, b) <- Map.toList q])
+
+-- | A polynomial modulo the monic @v^n + t@, given @t@'s terms, with the
+-- steps left: its leading term @c v^e@, while @e ≥ n@, replaced by
+-- @−c v^(e−n) t@, at a step per term of @t@; 'Nothing' when they run out.
+reduceSparse :: (Ord v, MonomialOrder ord, Eq a, UnitNormal a) => Word -> [(Word, Multi v ord a)] -> Int -> Sparse v ord a -> Maybe (Int, Sparse v ord a)
+reduceSparse n t = loop
+  where
+    loop steps p = case Map.lookupMax p of
+      Just (e, c) | e >= n -> do
+        let cost = max 1 (length t)
+        guard (steps >= cost)
+        loop (steps - cost) (foldl' (\acc (d, s) -> Map.alter (nonZero . subtractFrom (c S.* s)) (e - n + d) acc) (Map.delete e p) t)
+      _ -> Just (steps, p)
+    subtractFrom x = maybe (S.negate x) (S.+ S.negate x)
+    nonZero q = if Multi.isZero q then Nothing else Just q
+
+-- | 'powerWithin' for a product that spends steps and can fail.
+powerSteps :: (t -> Bool) -> (Int -> t -> t -> Maybe (Int, t)) -> Int -> t -> t -> Word -> Maybe (Int, t)
+powerSteps ok times = go
+  where
+    go steps acc x k
+      | k == 0 = Just (steps, acc)
+      | otherwise = do
+          (steps', acc') <- if odd k then checked =<< times steps acc x else Just (steps, acc)
+          if k == 1
+            then Just (steps', acc')
+            else do
+              (steps'', x') <- checked =<< times steps' x x
+              go steps'' acc' x' (k `div` 2)
+    checked (k, t) = if ok t then Just (k, t) else Nothing
 
 -- | A polynomial as its powers of @v@ with their coefficients, the
 -- non-zero ones only, without the dense view's zeros between them.

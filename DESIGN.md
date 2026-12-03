@@ -3285,12 +3285,23 @@ multiplies the GCD's back, `x^min(μp, μq)`. That is exact because no variable 
 parts, and it means `x^(2^40) (1 + x)` is a polynomial of degree one to the view. And the builtins
 take the GCD only within `denseDegreeLimit`, which is WL 15.0.1's: an operand whose degree in some
 variable, its monomial content divided out, is 2^20 or more makes `PolynomialGCD` stay
-unevaluated, and `Cancel` and `Together` return their input. WL does the same at the same degree,
-with `PolynomialGCD::lrgexp`, which is not issued here. `PolynomialGCD[x + x^(2^20), 1 + x]` is
-`1 + x` in both, and `PolynomialGCD[1 + x^(2^20), x]` stays unevaluated in both (regression case
-0132). `Discriminant` and `FactorSquareFree` divide out no monomial content, and refuse a degree of
-2^20 or more as it stands. WL refuses `FactorSquareFree` there too, with
-`FactorSquareFree::lrgexp`, but computes `Discriminant[1 + x^(2^20), x]`.
+unevaluated, `Cancel` and `Together` return their input, and `FactorSquareFree` stays
+unevaluated when its cancellation needs such a GCD. WL does the same at the same degree, and so
+does this, each with `PolynomialGCD::lrgexp`, once for each term `Cancel` leaves
+(regression cases 0132 and 0135). `PolynomialGCD[x + x^(2^20), 1 + x]` is `1 + x` in both, and
+`PolynomialGCD[1 + x^(2^20), x]` stays unevaluated in both. The builtins carry the refusal up as
+an `Either`, `LargeExponent` against `NotApplicable`, since only the first is WL's message; a sum
+read deeply carries it beside its reading, as a sum whose GCD was refused is opaque.
+
+Yun's algorithm divides out no monomial content, and `FactorSquareFree` returns its input, without
+a message, when a degree is 2^20 or more as it stands. WL's own rule is not a degree:
+`FactorSquareFree[1 + x^(2^20)]` is the input in both, but WL leaves
+`FactorSquareFree[x^2 + 2 x^(2^20 + 1) + x^(2^21)]` unevaluated with `FactorSquareFree::lrgexp`,
+where this returns the input. Without the guard Yun's algorithm takes 1 s on the first and more
+than a minute on the second, so the guard stays. `Discriminant` refuses past 2^20 too, where WL
+computes it, with a `PolynomialGCD::lrgexp` on the way: its value is `res(p, p′)`, and
+`Discriminant[1 + x^(2^20), x]` is `(2^20)^(2^20)`, 6.3 million digits, past any bit budget of the
+reduction below, so it is not routed through it.
 
 **A resultant past the limit reduces by squaring.** WL has no limit on `Resultant`. It goes dense,
 in time linear in the degree: 0.07 s at 2^20 and 1.3 s at 2^24, and at 2^40 it exhausts memory.
@@ -3310,10 +3321,19 @@ subquadratic time, so `Resultant[1 + x^(2^20), x − 2, x]`, `2^(2^20) + 1`, ans
 `2^(2^22) + 1` in 0.2 s (regression case 0134). Many mid-sized coefficients multiply pairwise in
 schoolbook time, hence the product bound. With a fraction among them a power may take only 2^17
 bits, because every product also reduces its fractions by a GCD, which costs far more than the
-product: at 2^19 one such input took 2.3 s to refuse. Both operands past the limit, or a leading
-coefficient that is not a number, still refuse. WL answers
-`Resultant[1 + x^(2^20), 2 + x^(2^20), x]`, which is 1. A §7.3 law holds `resultantReducing` to
-`resultantIn`.
+product: at 2^19 one such input took 2.3 s to refuse.
+
+**Both operands past the limit reduce by a sparse Euclidean step** (`resultantLarge`). `a mod b̂`
+is made from `a`'s powers of the variable, each by repeated squaring, with products kept sparse
+and reduced modulo `b̂` one leading term at a time, and `res(b̂, a mod b̂)` follows by the same
+step until an operand is small and dense enough for `resultantReducing`: of degree below 2^10, or
+with a term for every 16 degrees. Within the dense limit is not cheap enough, since the dense view
+costs its degree squared a product: `Resultant[1 + x^(2^20), x^(2^20 − 1) + x^(2^20), x]`, whose
+first remainder is `1 − x^(2^20 − 1)`, ran past ten minutes when that remainder went dense, and
+takes milliseconds sparse. The reductions may spend 2^20 term operations in all. So
+`Resultant[1 + x^(2^20), 2 + x^(2^20), x]` is 1, as in WL (regression case 0135). A leading
+coefficient that is not a number still refuses. §7.3 laws hold `resultantReducing` and
+`resultantLarge` to `resultantIn`.
 
 **The pseudo-remainder is one pass.** The textbook loop, `r := lc(b) r − c x^k b`, copies and
 rescales the whole remainder at every step. Dividing by a linear `b` was therefore quadratic in
