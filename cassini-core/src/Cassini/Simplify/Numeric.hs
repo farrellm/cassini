@@ -35,10 +35,10 @@ module Cassini.Simplify.Numeric
   )
 where
 
-import Cassini.Core.Expr (Expr, apply, mkNumber, pattern App, pattern Call, pattern Int_, pattern Num, pattern Sym)
+import Cassini.Core.Expr (Expr, apply, infinityBearing, mkNumber, pattern Call, pattern Int_, pattern Num)
 import Cassini.Core.Order (compareCanonical)
 import Cassini.Core.Symbol (sDirectedInfinity, sPlus, sPower, sTimes)
-import Cassini.Number (Number (NInt, NRat), fromRational', toRational')
+import Cassini.Number (Number (NRat), fromRational', toRational')
 import Cassini.Number.Integer (isPerfectPower, multiplicity, primesBelow, trialBound)
 import Cassini.Simplify.Automatic (Undefined (..), powerBase, powerExponent, simplifyProduct, simplifySum)
 import Data.HashSet qualified as HashSet
@@ -201,24 +201,6 @@ infinite :: Infinite -> Expr
 infinite = \case
   Real d -> apply sDirectedInfinity [Int_ d]
   Complex -> apply sDirectedInfinity []
-
--- | Whether an expression is infinity-bearing (§4.15): @DirectedInfinity[…]@
--- itself, a sum with an infinity-bearing term, a product with an
--- infinity-bearing factor, or a power of an infinity-bearing base to a
--- positive rational. An infinity in a function's argument or an exponent
--- does not count.
-infinityBearing :: Expr -> Bool
-infinityBearing = \case
-  -- on every sum and product: no list of the arguments, no Rational
-  App (Sym h) xs
-    | h == sDirectedInfinity -> True
-    | h == sPlus || h == sTimes -> V.any infinityBearing xs
-    | h == sPower, [b, Num e] <- V.toList xs, positive e -> infinityBearing b
-  _ -> False
-  where
-    positive = \case
-      NInt i -> i > 0
-      NRat r -> r > 0
 
 indeterminate :: Maybe (Either Undefined Expr)
 indeterminate = Just (Left InfinityIndeterminate)

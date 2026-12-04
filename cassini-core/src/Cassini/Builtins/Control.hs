@@ -28,8 +28,8 @@ module Cassini.Builtins.Control (definitions) where
 
 import Cassini.Attributes (Attribute (..))
 import Cassini.Attributes qualified as Attributes
-import Cassini.Builtins.Define (Definition, args, curried, define, down, inLevel, isList, levelParts, levelSpec, message, number, own, rational, sFalseE, sNullE, sTrueE, settled, stepCount, steppedFrom, sub)
-import Cassini.Core.Expr (Expr, apply, mkApp, pattern App, pattern Call, pattern Infinity, pattern Int_, pattern Num, pattern Sym)
+import Cassini.Builtins.Define (Definition, args, curried, define, down, inLevel, isList, levelParts, levelSpec, message, own, rational, sFalseE, sNullE, sTrueE, settled, stepCount, steppedFrom, sub)
+import Cassini.Core.Expr (Expr, apply, mkApp, mkRational, pattern App, pattern Call, pattern Infinity, pattern Int_, pattern Num, pattern Sym)
 import Cassini.Core.Symbol (Symbol, sFunction, sList, sPlus, sSet, sSetDelayed, sSlot, sSlotSequence, sTimes, sWith, symContext, symName, symbol, systemSymbol)
 import Cassini.Eval.Kernel (Abort (..), EvalConfig (..), Kernel, Unwind (..), catchUnwind, emitMessage, emitOutput, evaluate, kernelConfig, lookupSymbol, modifySymbol, unwind)
 import Cassini.Number (toRational')
@@ -486,7 +486,7 @@ iterator spec = case spec of
             Just s <- rational d ->
               pure (Just (Iterator (Just i) (arith l s [0 ..]) True))
         _ -> pure Nothing
-    arith l s ks = [number (l + fromInteger k * s) | k <- ks]
+    arith l s ks = [mkRational (l + fromInteger k * s) | k <- ks]
 
 -- | Run over an iterator's values, with its variable localized as @Block@
 -- localizes it, given the way to set it to each value in turn.

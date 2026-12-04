@@ -15,7 +15,7 @@
 -- safe: @references/papers/haskell/zhu2025_hash_consing.pdf@.
 module Cassini.Core.Intern (intern) where
 
-import {-# SOURCE #-} Cassini.Core.Expr.Internal (Expr (..), Shape, hashShape)
+import {-# SOURCE #-} Cassini.Core.Expr.Internal (Expr (..), Shape, flagsShape, hashShape)
 import Control.Concurrent.MVar (modifyMVar, modifyMVar_)
 import Control.Exception (evaluate)
 import Data.HashMap.Strict qualified as HashMap
@@ -59,7 +59,7 @@ internIO s = do
         Just e -> pure (if dead then Table next table' else t, e)
         Nothing -> do
           key <- newIORef ()
-          let e = Expr h next key s
+          let e = Expr h next (flagsShape s) key s
           w <- weakOn key e (reap h next)
           pure (Table (next + 1) (HashMap.insert h ((next, w) : live) table'), e)
     -- The first live node with this shape, and whether any entry was dead.

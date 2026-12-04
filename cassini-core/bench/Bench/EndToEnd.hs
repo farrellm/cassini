@@ -4,9 +4,11 @@
 -- user rules through 'runScript'; 1b adds pattern replacement, with sequence
 -- variables and @Orderless@ matching, and definitions that need them; 1c
 -- adds infix inputs, parsed by "Cassini.Syntax.Parser", pure functions and
--- differentiation, and prints every output with "Cassini.Syntax.Pretty".
--- Each later milestone extends it, and each extension regenerates the
--- baselines deliberately: 2a adds polynomial arithmetic.
+-- differentiation, and prints every output with "Cassini.Syntax.Pretty";
+-- 2a adds polynomial arithmetic: GCDs, cancellation, sums over one
+-- denominator, resultants, squarefree decomposition, and Equal deciding a
+-- polynomial identity. Each extension regenerates the baselines
+-- deliberately.
 module Bench.EndToEnd (benchmarks, workload, run) where
 
 import Cassini.Script (resolveName, runScript)
@@ -29,7 +31,8 @@ run = do
 
 -- | Milestone 1c's inputs, in the infix syntax: pure functions in slot and
 -- named form, user derivatives, the product and chain rules through them,
--- repeated and partial differentiation, and rules over the results.
+-- repeated and partial differentiation, and rules over the results; then
+-- 2a's polynomial arithmetic.
 infixInputs :: [Text]
 infixInputs =
   [ "sq2 = #^2 + 1 &",
@@ -44,7 +47,13 @@ infixInputs =
     "D[{x^3 y, x y^2, u[x] + y}, {{x, y}}]",
     "Derivative[2][v][t] + Derivative[1][#^4 &][t]",
     "D[s1 s2 s3 s4 s5 s6 u[x s1] u[x s2] u[x s3], x] /. u'[z_] :> 3 z^2",
-    "% /. {s1 -> 1, s2 -> 2, s3 -> 3}"
+    "% /. {s1 -> 1, s2 -> 2, s3 -> 3}",
+    "PolynomialGCD[Expand[(x + y + 1)^3 (x - 2 y)^2], Expand[(x + y + 1)^2 (x + 3 y - 1)]]",
+    "Cancel[(x^6 - y^6)/(x^4 - y^4)]",
+    "Together[1/(x^2 - 1) + 1/(x^3 - 1) + x/(x^2 + 2 x + 1) + 1/(x y)]",
+    "Resultant[x^3 + a x + b, 3 x^2 + a, x]",
+    "FactorSquareFree[Expand[(x + 1)^3 (x^2 - y)^2 (x - 2)]]",
+    "(x + y)^5 == Expand[(x + y)^5]"
   ]
 
 -- | The script: definitions, then sums and products that collect, rules that

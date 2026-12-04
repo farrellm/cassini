@@ -1,0 +1,7 @@
+Out[1]: Equal[Power[Plus[1, x], 20000], 0]
+Out[2]: Equal[Power[Plus[a, b, c, d, e], 30], 0]
+Out[3]: 3
+Out[4]: Equal[Power[Plus[1, Sin[x]], 20000], 0]
+Out[5]: Equal[Power[Plus[Cos[y], Sin[x], Sin[z]], 32], 1]
+Out[6]: True
+Out[7]: True

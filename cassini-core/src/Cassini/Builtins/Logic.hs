@@ -12,9 +12,11 @@
 -- The comparisons are three-valued. @Equal@ asks 'Cassini.Zero.isZero' about
 -- the difference, and leaves the comparison unevaluated on 'Nothing', and on
 -- 'Just' 'False' when the difference has a free symbol: "not identically
--- zero" is not "unequal at the current values". Before milestone 2a,
--- 'isZero' has only its rational layer, so @(x + 1)^2 == x^2 + 2 x + 1@
--- stays unevaluated, which is the contract working (§10).
+-- zero" is not "unequal at the current values". Since milestone 2a,
+-- 'isZero' has its polynomial and trigonometric layers (3 and 3′), so
+-- @(x + 1)^2 == x^2 + 2 x + 1@ is @True@; a difference no layer decides
+-- still leaves the comparison unevaluated, which is the contract working
+-- (§10).
 module Cassini.Builtins.Logic (definitions) where
 
 import Cassini.Attributes (Attribute (..))

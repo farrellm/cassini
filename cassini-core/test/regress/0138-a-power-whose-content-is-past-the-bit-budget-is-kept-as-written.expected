@@ -1,0 +1,7 @@
+Out[1]: Power[Plus[2, Times[2, x]], 1000000000000]
+Out[2]: Power[Plus[2, Times[2, x]], -1000000000000]
+Out[3]: Power[Plus[2, Times[2, x]], 1000000000000]
+Out[4]: PolynomialGCD[Power[Plus[2, Times[2, x]], 1000000000000], Plus[1, x]]
+Out[5]: Times[Plus[-1, x], Power[Plus[2, Times[2, x]], 1000000000000]]
+Out[6]: Power[Plus[Rational[1, 2], Times[Rational[1, 2], x]], 1000000000000]
+Out[7]: Times[2, Plus[2, Times[2, x]]]

@@ -1,23 +1,21 @@
-{-# LANGUAGE PatternSynonyms #-}
-
 -- | "Cassini.Simplify.Trig" and "Cassini.Simplify.Rational": Cohen's worked
 -- examples from @references/papers/textbooks/cohen2002_*.pdf@ ch. 6–7, the
 -- appraisal's limits as the contract, and §7.3's @Simplify.Trig@ rows
 -- (DESIGN.md §4.12).
 module Test.Cassini.Simplify.Trig (tests) where
 
-import Cassini.Core.Expr (Expr, apply, mkNumber, mkSymbol, pattern Call)
-import Cassini.Core.Symbol (sPi, sPlus, sTimes)
+import Cassini.Core.Expr (Expr, apply, mkNumber, mkSymbol)
+import Cassini.Core.Symbol (globalSymbol, sPi, sPlus, sTimes)
 import Cassini.Number (fromRational')
 import Cassini.Simplify.Elementary (Fn (Sec), fnSymbol, simplifyE)
-import Cassini.Simplify.Trig (contractTrig, expandTrig, isTrigContracted, isTrigExpanded, simplifyTrig, trigSubstitute)
+import Cassini.Simplify.Trig (contractTrig, expandTrig, expandTrigRules, isTrigContracted, isTrigExpanded, simplifyTrig, trigSubstitute)
 import Data.Text qualified as T
 import Test.Gen (genTrig, genTrigQuotient, shrinkExpr)
 import Test.Kernel (evalStd, ff)
 import Test.Numeric (evalAt, genPoint)
 import Test.QuickCheck (Property, counterexample, forAll, forAllShrink, sized, (.&&.), (===))
-import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (testCase, (@?=))
+import Test.Tasty (TestTree, localOption, mkTimeout, testGroup)
+import Test.Tasty.HUnit (assertBool, testCase, (@?=))
 import Test.Tasty.QuickCheck (testProperty)
 
 tests :: TestTree
@@ -59,7 +57,30 @@ tests =
           -- Sec[π/2] built raw, as a procedure's intermediate can be: the
           -- pole is passed on, not dropped with the substitution.
           testCase "trigSubstitute passes an Undefined on" $
-            isLeft (trigSubstitute (apply (fnSymbol Sec) [apply sTimes [mkNumber (fromRational' (1 / 2)), mkSymbol sPi]])) @?= True
+            isLeft (trigSubstitute (apply (fnSymbol Sec) [apply sTimes [mkNumber (fromRational' (1 / 2)), mkSymbol sPi]])) @?= True,
+          -- expandTrigRules builds a DAG over shared subterms, linear in n,
+          -- whose tree has 2^63 terms; forcing it builds every node, as the
+          -- strict cached hash and flags do. A pass that walks a node's tree
+          -- as it is built hangs, hence the timeout: the infinity pass's
+          -- uncached infinity-bearing test did, from 2026-11-21 to the flag.
+          localOption (mkTimeout 10_000_000) $
+            testCase "expandTrigRules on a1 + … + a64 builds its DAG in time linear in n" $ do
+              let vars = [mkSymbol (globalSymbol ("a" <> show k)) | k <- [1 .. 64 :: Int]]
+              built <- case simplifyE (apply sPlus vars) of
+                Left _ -> pure False
+                Right u -> pure (either (const False) (\(sn, cs) -> sn `seq` cs `seq` True) (expandTrigRules u))
+              assertBool "expandTrigRules answered" built
+        ],
+      testGroup
+        "D51: an argument is read as written, as WL 15.0.1's TrigExpand reads it"
+        [ row "a power inside is not expanded" "TrigExpand[Sin[Power[Plus[x, 1], 7]]]" "Sin[Power[Plus[1, x], 7]]",
+          row "a function inside is not expanded" "TrigExpand[Sinh[Cosh[Times[7, Pi]]]]" "Sinh[Cosh[Times[7, Pi]]]",
+          row "nor is Simplify's expansion" "Simplify[Sinh[Cosh[Times[7, Pi]]]]" "Sinh[Cosh[Times[7, Pi]]]",
+          row "a number distributes over a sum" "TrigExpand[Sin[Times[Rational[1, 2], Plus[x, y]]]]" "Plus[Times[Cos[Times[Rational[1, 2], y]], Sin[Times[Rational[1, 2], x]]], Times[Cos[Times[Rational[1, 2], x]], Sin[Times[Rational[1, 2], y]]]]",
+          row "a symbol does not" "TrigExpand[Sin[Times[x, Plus[y, z]]]]" "Sin[Times[x, Plus[y, z]]]",
+          row "an integer multiple of a product is a multiple angle" "TrigExpand[Sin[Times[2, x, Plus[y, z]]]]" "Times[2, Cos[Times[x, Plus[y, z]]], Sin[Times[x, Plus[y, z]]]]",
+          row "a sum's terms are taken as written" "TrigExpand[Sin[Plus[x, Sin[Times[2, y]]]]]" "Plus[Times[Cos[x], Sin[Sin[Times[2, y]]]], Times[Cos[Sin[Times[2, y]]], Sin[x]]]",
+          row "contraction still sees equal arguments spelled apart" "Simplify[Plus[Sin[Power[Plus[x, 1], 2]], Times[-1, Sin[Plus[Power[x, 2], Times[2, x], 1]]]]]" "0"
         ],
       testGroup
         "laws (§7.3)"
@@ -95,18 +116,10 @@ procedureLaw f normal =
 sameValue :: Map Text Double -> Expr -> Expr -> Property
 sameValue pt u v = counterexample (show (ff u, ff v)) (sameValueB pt u v === True)
 
--- | Equal values at a point, to a tolerance relative to the size of the
--- terms: an expansion of @Sinh[3 x]^3@ has terms near 10⁹ that cancel to
--- hundreds, and comparing the result alone would blame the algebra for
--- the floating point.
+-- | Equal values at a point, to a relative tolerance of 1e-9. The values
+-- are 'evalAt''s high-precision ones, so an expansion of @Sinh[3 x]^3@
+-- whose terms near 10⁹ cancel to hundreds keeps its digits.
 sameValueB :: Map Text Double -> Expr -> Expr -> Bool
-sameValueB pt u v = case (evalAt pt u, evalAt pt v, magnitude u, magnitude v) of
-  (Just a, Just b, Just mu, Just mv) ->
-    let scale = max 1 (max mu mv)
-     in scale > 1e12 || abs (a - b) <= 1e-9 * scale
+sameValueB pt u v = case (evalAt pt u, evalAt pt v) of
+  (Just a, Just b) -> abs (a - b) <= 1e-9 * max 1 (max (abs a) (abs b))
   _ -> True
-  where
-    magnitude w = case w of
-      Call p ts | p == sPlus -> sum <$> traverse magnitude ts
-      Call t fs | t == sTimes -> product <$> traverse magnitude fs
-      _ -> abs <$> evalAt pt w

@@ -1,0 +1,2 @@
+(* sympy/polys/tests: test_together *)
+Together[Times[x, Power[Plus[1, Power[x, -1]], -1]]]

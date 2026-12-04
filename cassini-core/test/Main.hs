@@ -17,6 +17,8 @@ import Test.Cassini.Pattern qualified
 import Test.Cassini.Pattern.Commutative qualified
 import Test.Cassini.Pattern.Sequence qualified
 import Test.Cassini.Pattern.Syntactic qualified
+import Test.Cassini.Poly qualified
+import Test.Cassini.Polynomial qualified
 import Test.Cassini.Rules qualified
 import Test.Cassini.Simplify.Automatic qualified
 import Test.Cassini.Simplify.Elementary qualified
@@ -24,6 +26,7 @@ import Test.Cassini.Simplify.Infinity qualified
 import Test.Cassini.Simplify.Trig qualified
 import Test.Cassini.Structure qualified
 import Test.Cassini.Syntax qualified
+import Test.Cassini.Zero qualified
 import Test.Golden (goldenTests)
 import Test.Tasty (defaultMain, testGroup)
 
@@ -52,7 +55,10 @@ main = do
         Test.Cassini.Eval.tests,
         Test.Cassini.Control.tests,
         Test.Cassini.Message.tests,
+        Test.Cassini.Poly.tests,
+        Test.Cassini.Zero.tests,
         Test.Cassini.Logic.tests,
+        Test.Cassini.Polynomial.tests,
         Test.Cassini.Calculus.tests,
         Test.Cassini.Syntax.tests,
         golden

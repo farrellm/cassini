@@ -14,8 +14,8 @@
 module Cassini.Builtins.Integer (definitions) where
 
 import Cassini.Attributes (Attribute (..))
-import Cassini.Builtins.Define (Definition, Extended (..), args, complexInfinity, define, down, extended, extendedOf, infinity, isList, message, number, rational, truth)
-import Cassini.Core.Expr (Expr, apply, pattern Call, pattern Int_, pattern Num, pattern Sym)
+import Cassini.Builtins.Define (Definition, Extended (..), args, complexInfinity, define, down, extended, extendedOf, infinity, isList, message, rational, truth)
+import Cassini.Core.Expr (Expr, apply, mkRational, mkTimes, pattern Call, pattern Int_, pattern Num, pattern Sym)
 import Cassini.Core.Symbol (sE, sIndeterminate, sList, sPi, sPlus, sPower, sTimes, systemSymbol)
 import Cassini.Eval.Kernel (Kernel)
 import Cassini.Number (toRational')
@@ -79,7 +79,7 @@ absRule e = pure $ case args e of
     | Just inf <- extendedOf x, inf == PosInf || inf == NegInf -> Just (infinity 1)
     | Just sg <- realSign x -> Just (apply sTimes [Int_ sg, x])
     | Call a [_] <- x, a == systemSymbol "Abs" -> Just x
-    | (c, rest@(_ : _)) <- coefficient x, c /= 1 -> Just (apply sTimes [number (abs c), apply (systemSymbol "Abs") [times rest]])
+    | (c, rest@(_ : _)) <- coefficient x, c /= 1 -> Just (apply sTimes [mkRational (abs c), apply (systemSymbol "Abs") [mkTimes rest]])
   _ -> Nothing
 
 -- | @Sign@: exact on rationals and on expressions of known sign, @±1@ for
@@ -91,15 +91,8 @@ signRule e = pure $ case args e of
     | Just NegInf <- extendedOf x -> Just (Int_ (-1))
     | Just sg <- realSign x -> Just (Int_ sg)
     | Call a [_] <- x, a == systemSymbol "Sign" -> Just x
-    | (c, rest@(_ : _)) <- coefficient x, c /= 1 -> Just (apply sTimes [Int_ (signum (numerator c)), apply (systemSymbol "Sign") [times rest]])
+    | (c, rest@(_ : _)) <- coefficient x, c /= 1 -> Just (apply sTimes [Int_ (signum (numerator c)), apply (systemSymbol "Sign") [mkTimes rest]])
   _ -> Nothing
-
--- | A product of factors: @1@ for none, the factor itself for one.
-times :: [Expr] -> Expr
-times = \case
-  [] -> Int_ 1
-  [x] -> x
-  xs -> apply sTimes xs
 
 -- | @Floor[x]@, and @Floor[x, a]@, the multiple of @a@ it rounds to; the
 -- same for @Ceiling@ and @Round@. Haskell's 'round' breaks ties to even, as
@@ -108,7 +101,7 @@ rounding :: (Rational -> Integer) -> Expr -> Eff es (Maybe Expr)
 rounding f e = pure $ case map rational (args e) of
   [Just r] -> Just (Int_ (f r))
   [Nothing] | [x] <- args e, Just inf <- extendedOf x -> Just (extended inf)
-  [Just r, Just a] | a /= 0 -> Just (number (fromInteger (f (r / a)) * a))
+  [Just r, Just a] | a /= 0 -> Just (mkRational (fromInteger (f (r / a)) * a))
   _ -> Nothing
 
 -- | @Quotient[m, n]@ is @Floor[m/n]@; by zero it is @ComplexInfinity@, with
@@ -129,9 +122,9 @@ quotientRule e = case map rational (args e) of
 modRule :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
 modRule e = case map rational (args e) of
   [Just _, Just 0] -> indet
-  [Just m, Just n] -> pure (Just (number (m - n * fromInteger (floor (m / n)))))
+  [Just m, Just n] -> pure (Just (mkRational (m - n * fromInteger (floor (m / n)))))
   [Just _, Just 0, Just _] -> indet
-  [Just m, Just n, Just d] -> pure (Just (number (m - n * fromInteger (floor ((m - d) / n)))))
+  [Just m, Just n, Just d] -> pure (Just (mkRational (m - n * fromInteger (floor ((m - d) / n)))))
   _ -> pure Nothing
   where
     indet = Just (Sym sIndeterminate) <$ message "Mod" "indet" [e]
@@ -147,7 +140,7 @@ foldRationals f z e = pure $ case (nums, others) of
   _ -> Nothing
   where
     -- abs, not the identity: LCM's 1 would round LCM[1/2] up to 1
-    folded = number $ case nums of
+    folded = mkRational $ case nums of
       [] -> z
       n : ns -> abs (foldl' f n ns)
     (nums, others) = partitionWith (\x -> maybe (Right x) Left (rational x)) (args e)
@@ -171,7 +164,7 @@ binomialRule e = pure $ case args e of
   -- a symbolic n and an integer 0 ≤ k ≤ 5: n(n-1)…(n-k+1)/k!, as WL
   -- expands it (wolfram/PascalBinomial/BasicExamples/2); WL 15.0.1 leaves
   -- Binomial[n, 6] and beyond
-  [n, Int_ k] | Nothing <- rational n, k >= 0, k <= 5 -> Just (apply sTimes (number (1 / fromInteger (product [1 .. k])) : [apply sPlus [n, Int_ (negate i)] | i <- [0 .. k - 1]]))
+  [n, Int_ k] | Nothing <- rational n, k >= 0, k <= 5 -> Just (apply sTimes (mkRational (1 / fromInteger (product [1 .. k])) : [apply sPlus [n, Int_ (negate i)] | i <- [0 .. k - 1]]))
   _ -> Nothing
   where
     binomial n k
@@ -226,7 +219,7 @@ fraction pick e = pure $ case args e of
     factors = \case
       Call t fs | t == sTimes -> fs
       x -> [x]
-    both fs = let sides = map side fs in (times (mapMaybe fst sides), times (mapMaybe snd sides))
+    both fs = let sides = map side fs in (mkTimes (mapMaybe fst sides), mkTimes (mapMaybe snd sides))
     -- the factor's part above the line, and its part below
     side f = case f of
       Num n -> let r = toRational' n in (Just (Int_ (numerator r)), Just (Int_ (denominator r)))

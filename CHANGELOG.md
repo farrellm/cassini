@@ -4,6 +4,129 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* The polynomial substrate (DESIGN.md §5, milestone 2a): dense univariate and sparse distributed
+  multivariate polynomials that carry their variables, the GCD ladder's Euclidean, primitive and
+  subresultant rungs with content and primitive part, resultants, discriminants and Yun's
+  squarefree decomposition; and the builtins `PolynomialGCD`, `Cancel`, `Together`, `Resultant`,
+  `Discriminant`, `Coefficient`, `Exponent`, `Variables` and `FactorSquareFree`, in WL 15.0.1's
+  result forms. `Equal` now proves polynomial, rational and trigonometric identities through the
+  zero test's new layers: `(x + 1)^2 == x^2 + 2 x + 1` and `Sin[x]^2 + Cos[x]^2 == 1` are `True`,
+  where they had stayed unevaluated (WL leaves the first; D54).
+
+* Fixed: an expression whose degree could pass a `Word` is no longer read as a polynomial, where a
+  monomial's exponent wrapped and `x^(2^64) == 1` was `True`; and `Resultant` and `Discriminant`
+  stay unevaluated when their last argument is not a variable, where `Resultant[x^2 + 1, x^2 - 1,
+  x^2]` was 1.
+
+* Fixed: `Equal` no longer hangs on a large symbolic difference that is not an identity. The zero
+  test expanded `(x + 1)^20000 == 0` for minutes only to leave it unevaluated; one exact evaluation
+  modulo a prime now settles it at once. Its trigonometric layer is skipped past a budget on the
+  expansion's size, so `(Sin[x] + 1)^20000 == 0` stays unevaluated at once too.
+
+* Fixed: `TrigExpand` reads a sine's or cosine's argument as written, as WL does, where it expanded
+  inside it first: `TrigExpand[Sin[(x + 1)^7]]` and `Simplify[Sinh[Cosh[7 Pi]]]` ran for minutes
+  multiplying out multiple angles of binomial coefficients, and stay unchanged at once. `Equal`
+  reached the same expansion through the zero test.
+
+* Fixed: `Rational[p, q]` of integers built by evaluation is the number, as in WL: `Apply[Rational,
+  {1, 2}]` had stayed an application that printed as `1/2` but was not `SameQ` to it, and
+  `Replace[1/2, h_[s___] :> h[s]]` did not give `1/2` back. `Rational[4, 2]` is `2`.
+
+* Fixed: the polynomial builtins no longer refuse a whole input because some exponent in it passes
+  a `Word`. The check is now where a polynomial is built, so `Cancel[x^(2^64)/x]` is `x^(2^64 - 1)`
+  and `FactorSquareFree[x^(2^64)]` is `x^(2^64)`, as in WL, where both stayed unevaluated. A
+  product whose exponents would wrap is still refused.
+
+* Fixed: `PolynomialGCD` and `Together` express their factors over a coprime basis one at a time,
+  where they multiplied them into one polynomial first. `PolynomialGCD[x^(2^64 + 1), x^2]` is `x^2`,
+  as in WL, where the product's exponent passed a `Word` and the input stayed unevaluated.
+
+* Fixed: `Resultant` answers when one operand's degree is 2^20 or more and the other's leading
+  coefficient is a number, as WL does, by reducing the large one modulo the other with repeated
+  squaring: `Resultant[1 + x^(2^20), 1 + x^2, x]` is 4, and so is it at 2^40, which WL cannot reach.
+  A reduction whose powers grow past 2^10 terms or 2^17 bits stays unevaluated (DESIGN.md §5.4,
+  regression case 0133).
+
+* Fixed: rational arithmetic in the polynomial substrate reduced each fraction with Haskell's
+  generic `gcd` rather than GMP's, because `semirings`' instances for `Ratio a` are polymorphic and
+  were reached unspecialised. Coefficients are now `Cassini.Algebra.Rational.Q`, with instances of
+  their own: on 400,000-bit operands a quotient takes 0.15 s where it took 6.6 s, and §8.5's
+  trivariate GCDs over ℚ run up to 7× faster. A resultant reduced by squaring may now take 2^22 bits
+  when its coefficients are integers, so `Resultant[1 + x^(2^20), x - 2, x]`, `2^(2^20) + 1`, answers
+  as in WL (DESIGN.md §5.3, §5.4, regression case 0134).
+
+* Fixed: `Resultant` answers when both operands' degrees are 2^20 or more, by a sparse Euclidean
+  step: `Resultant[1 + x^(2^20), 2 + x^(2^20), x]` is 1, as in WL. `PolynomialGCD`, `Cancel`,
+  `Together` and `FactorSquareFree` issue `PolynomialGCD::lrgexp` where a GCD past the dense limit
+  is refused, as WL does, and `FactorSquareFree` then stays unevaluated, where it returned its
+  argument (DESIGN.md §5.4, regression case 0135).
+
+* Fixed: a `Resultant` of sparse operands within the dense limit no longer runs the dense
+  algorithm first: `Resultant[1 + x + x^(2^19), 3 + x^(2^18), x]` ran 16 s and printed nothing, and
+  now answers at once. The dense algorithm still runs where the sparse reduction refuses (DESIGN.md
+  §5.4, regression case 0136).
+
+* Fixed: the infinity pass no longer walks a shared subterm once per path to it. Whether a term is
+  infinity-bearing is cached on each node, as its hash is, so `expandTrigRules` over
+  `a1 + … + a32`, which had hung since the control-flow track, takes 0.5 ms. The nightly workflow
+  now runs every benchmark, failing on a timeout or a missing row (DESIGN.md §3.3, §8.6).
+
+* Fixed: `Q`'s `quotRem`, `quot` and `rem` are total, the quotient by zero being zero and the
+  remainder the dividend, where they threw; and the pseudo-remainder indexes its divisor totally,
+  which also allocates 5–10% less in a univariate GCD.
+
+* Fix: a semantic comparison in `cassini-corpus`, and in `cassini-oracle`'s SymPy runs, no longer
+  passes an output that is the input's argument unchanged where the expected output is not.
+  `Cancel`, `Together` and `FactorSquareFree` only rewrite into an equal expression, so `Equal`
+  alone passed a `Together` that did nothing on all 19 of its SymPy corpus cases (DESIGN.md §7.5,
+  §7.8).
+
+* Fixed: `Cancel`, `Together`, `PolynomialGCD` and `FactorSquareFree` no longer exhaust memory on a
+  sum with a content raised to a large power: `(2 + 2 x)^(10^12)` read as `2^(10^12) (1 + x)^(10^12)`.
+  Past a bit budget the power is kept as written (DESIGN.md §5.4, regression case 0138).
+
+* Fixed: `PolynomialGCD` keeps a number times a written factor in its factored form, as WL does:
+  `PolynomialGCD[2 (1 + x), 4 (1 + x)]` was `2 + 2 x` and is `2 (1 + x)` (regression case 0137).
+
+* Fixed: `Cancel` leaves a power alone as written, as WL does: `Cancel[(2 + 2 x)^5]` was
+  `32 (1 + x)^5` and is itself (regression case 0139).
+
+* Fixed: `PolynomialGCD` of a factored input and an expanded one is written over the factored
+  input's bases as written, as WL writes it: `PolynomialGCD[(2 + 2 x)^3, 4 + 4 x]` was `4 (1 + x)`
+  and is `2 (2 + 2 x)`. More than two inputs are taken pair by pair from the left, as in WL
+  (DESIGN.md §5.4, regression case 0140).
+
+* A GCD of polynomials in one variable runs its PRS over the coefficients themselves, not over
+  constant polynomials of the recursive view: at degree 600 over ℤ it takes 0.16 s where it took
+  0.28 s, and allocates 37% less (DESIGN.md §5.2).
+* Fixed: `PolynomialGCD`, `Cancel` and `Together` no longer exhaust memory on a sum of high degree.
+  `PolynomialGCD[1 + x^(2^40), x]` asked the GCD's dense recursive view for 2^40 coefficients, and
+  `PolynomialGCD[1 + x^16384, 1 + x]`'s pseudo-remainder rescaled the whole remainder at every step.
+  The GCD divides out monomial contents first, the pseudo-remainder is one pass (`1 + x^4096` by
+  `1 + x` took 27 s and takes 0.05 s), and a degree of 2^20 or more, once the monomial content is
+  divided out, leaves the input unevaluated, as WL 15.0.1 does.
+
+* Fixed: the multivariate GCD runs its remainder sequence in the variable of least degree, where it
+  took the first variable whatever its degree. `FactorSquareFree` of a trivariate polynomial of
+  degree 11 in its first variable and 8 in another took 2.7 s and takes 0.5 s; the same answer.
+
+* Fix: false failures of the numeric laws at 1,000 tests, on seeds 16, 24, 57, 80, 100, 219 and
+  2024. Most came from an exact zero that `Test.Numeric`'s `Double` evaluator rounds to about
+  ±10⁻¹⁶. `Cot[3π/2] Sinh[8π]` is 0, and came out as 7.6×10⁻⁶. `ArcCot[Cos[3π/2]]` is π/2, and
+  came out as −π/2. `Sin[π]^0` and `Log[Sin[π] x]` are undefined, but were compared, and
+  `Sin[π]^(1/2)` came out as 10⁻⁸. The evaluator now skips a point with any intermediate value past
+  10⁹, or within 10⁻⁸ of where a function is not Lipschitz. Two laws judged a correct answer by too
+  coarse a measure. `D`'s finite-difference law extrapolated from a step still too large for the
+  difference, and missed by 0.13 a slope `D` had right to twelve digits. The trigonometric laws'
+  tolerance ignored cancellation inside a power. `simplifyE`, `D`, `expandTrig` and the zero test
+  were right throughout; no regression case, since the fix is to a test.
+
+* Fix: the matcher's soundness law failed falsely on seed 27 at 1,000 tests. `h_[s___]` matches
+  `1/2` with `h` bound to `Rational`, as WL does (D37), and instantiating the pattern builds the
+  application `Rational[1, 2]`, which prints as the number but is not equal to it. The law now
+  reads a canonical `Rational[n, d]` as the number. The matcher was right; no regression case, since
+  the fix is to a test.
+
 * Control flow (DESIGN.md §4.13): `If`, `Which`, `Switch`, `Module`, `With`, `Block` (which
   localizes attributes and restores on every exit), `Catch`, `Throw`, `Break`, `Continue`,
   `Return`, `Abort`, `Do`, `While`, `For`, `Until`, `Scan`, `Table`, `Sum` and `Product` over

@@ -1,0 +1,2 @@
+(* sympy/polys/tests: test_terms_gcd *)
+PolynomialGCD[Plus[Times[x, y], Times[y, z, Power[x, 3]]], Times[x, Power[y, 2]]]

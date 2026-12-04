@@ -1,0 +1,4 @@
+Out[1]: Power[x, 18446744073709551615]
+Out[2]: Times[Power[Plus[-1, x], -1], Power[y, 18446744073709551616]]
+Out[3]: Times[Power[Plus[1, x], 2], Power[y, 18446744073709551616]]
+Out[4]: Equal[Times[Plus[1, Power[x, 9223372036854775808]], Plus[2, Power[x, 9223372036854775808]]], 1]

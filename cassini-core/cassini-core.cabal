@@ -37,6 +37,8 @@ common extensions
 library
   import:           warnings, extensions
   exposed-modules:
+    Cassini.Algebra.Class
+    Cassini.Algebra.Rational
     Cassini.Attributes
     Cassini.Builtins
     Cassini.Builtins.Arithmetic
@@ -71,6 +73,13 @@ library
     Cassini.Pattern.Net
     Cassini.Pattern.Sequence
     Cassini.Pattern.Syntactic
+    Cassini.Poly.Convert
+    Cassini.Poly.Factor
+    Cassini.Poly.GCD
+    Cassini.Poly.Multi
+    Cassini.Poly.Multi.Internal
+    Cassini.Poly.Resultant
+    Cassini.Poly.Uni
     Cassini.Rules
     Cassini.Script
     Cassini.Simplify.Automatic
@@ -104,7 +113,9 @@ library
     , logict ^>=0.8.2.0
     , megaparsec ^>=9.8.1
     , optics-core ^>=0.4.1
+    , poly ^>=0.5.1.0
     , recursion-schemes ^>=5.2.3
+    , semirings ^>=0.7
     , text ^>=2.1.4
     , unordered-containers ^>=0.2.21
     , vector ^>=0.13.2
@@ -136,6 +147,9 @@ test-suite cassini-test
     Test.Cassini.Pattern.Commutative
     Test.Cassini.Pattern.Sequence
     Test.Cassini.Pattern.Syntactic
+    Test.Cassini.Poly
+    Test.Cassini.Polynomial
+    Test.Cassini.PolynomialWL
     Test.Cassini.Rules
     Test.Cassini.Simplify.Automatic
     Test.Cassini.Simplify.Elementary
@@ -144,6 +158,7 @@ test-suite cassini-test
     Test.Cassini.Simplify.Trig
     Test.Cassini.Structure
     Test.Cassini.Syntax
+    Test.Cassini.Zero
     Test.Gen
     Test.Golden
     Test.Kernel
@@ -158,7 +173,9 @@ test-suite cassini-test
     , filepath ^>=1.5.5.0
     , hashable ^>=1.5.1
     , QuickCheck ^>=2.19
+    , semirings ^>=0.7
     , recursion-schemes ^>=5.2.3
+    , rounded ^>=1.1.1
     , tasty ^>=1.5.4
     , tasty-golden ^>=2.3.5
     , tasty-hunit ^>=0.10.2
@@ -184,6 +201,7 @@ test-suite cassini-corpus
     Test.Corpus.Case
     Test.Corpus.Expreduce
     Test.Corpus.Mathics
+    Test.Corpus.SymPy
     Test.Corpus.Wolfram
     Test.Script
 
@@ -240,6 +258,7 @@ benchmark cassini-bench
     Bench.EndToEnd
     Bench.Eval
     Bench.Pattern
+    Bench.Poly
     Bench.Simplify
     Bench.Trig
 
@@ -249,6 +268,7 @@ benchmark cassini-bench
     , cassini-core
     , cassini-prelude
     , effectful-core ^>=2.6.1.0
+    , semirings ^>=0.7
     , tasty-bench ^>=0.5.1
     , containers ^>=0.7
     , text ^>=2.1.4

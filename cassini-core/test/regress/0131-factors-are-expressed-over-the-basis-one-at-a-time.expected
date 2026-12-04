@@ -1,0 +1,5 @@
+Out[1]: Power[x, 2]
+Out[2]: Power[x, 18446744073709551616]
+Out[3]: Times[Plus[-1, x], Power[Plus[1, x], 3]]
+Out[4]: Power[Plus[1, x], 18446744073709551616]
+Out[5]: Power[x, -18446744073709551617]

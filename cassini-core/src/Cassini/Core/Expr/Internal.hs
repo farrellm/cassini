@@ -1,9 +1,9 @@
 {-# LANGUAGE MagicHash #-}
 {-# LANGUAGE TypeFamilies #-}
 
--- | The representation of 'Expr': node shape, cached hash, intern id, the
--- 'Eq' that holds whichever interning implementation is active, and the base
--- functor (DESIGN.md §3.3–§3.4, §3.6).
+-- | The representation of 'Expr': node shape, cached hash, intern id, cached
+-- flags, the 'Eq' that holds whichever interning implementation is active,
+-- and the base functor (DESIGN.md §3.3–§3.4, §3.6).
 --
 -- Imported only by @Cassini.Core.*@ and the interning-agreement test. Every
 -- other module uses "Cassini.Core.Expr", whose smart constructors keep the
@@ -19,13 +19,17 @@ module Cassini.Core.Expr.Internal
     ExprF (..),
     notInterned,
     hashShape,
+    flagsShape,
+    infinityBearingBit,
     mkNode,
   )
 where
 
 import Cassini.Core.Intern (intern)
-import Cassini.Core.Symbol (Symbol)
+import {-# SOURCE #-} Cassini.Core.Order (compareCanonical)
+import Cassini.Core.Symbol (Symbol, sDirectedInfinity, sPlus, sPower, sTimes)
 import Cassini.Number (Number (NInt, NRat), normalize)
+import Data.Bits (bit, testBit)
 import Data.Functor.Foldable (Base, Corecursive (embed), Recursive (project))
 import Data.Hashable (Hashable (hash))
 import Data.Vector qualified as V
@@ -39,6 +43,9 @@ data Expr = Expr
     exprHash :: {-# UNPACK #-} !Int,
     -- | Intern id, or 'notInterned'.
     exprId :: {-# UNPACK #-} !Int,
+    -- | Cached properties of the whole expression, computed from the
+    -- children's by 'flagsShape' when the node is built, as the hash is.
+    exprFlags :: {-# UNPACK #-} !Int,
     -- | Weak-pointer key (§3.4); one shared dummy when interning is off.
     exprKey :: !(IORef ()),
     -- | What the node is.
@@ -72,6 +79,14 @@ instance Eq Expr where
     isTrue# (reallyUnsafePtrEquality# x y)
       || (x.exprId == y.exprId && x.exprId /= notInterned)
       || (x.exprHash == y.exprHash && x.exprShape == y.exprShape)
+
+-- | 'compareCanonical', the kernel's only ordering (DESIGN.md §3.5): there
+-- is no second order on 'Expr' to use by mistake. It arrived with the first
+-- @Map@ keyed on expressions, the polynomial bridge's variables (§5.1), and
+-- comes through a boot import because "Cassini.Core.Order" is above this
+-- module.
+instance Ord Expr where
+  compare = compareCanonical
 
 instance Hashable Expr where
   hashWithSalt s e = hashWithSalt s e.exprHash
@@ -110,6 +125,43 @@ hashShape = \case
   SString t -> hashWithSalt 0x737472 (hash t)
   SSymbol s -> hashWithSalt 0x73796d (hash s)
   SApp h as -> V.foldl' (\acc a -> hashWithSalt acc a.exprHash) (hashWithSalt 0x617070 h.exprHash) as
+
+-- | Bit 'infinityBearingBit' of 'exprFlags': whether the expression is
+-- infinity-bearing (§4.15): @DirectedInfinity[…]@ itself, a sum with an
+-- infinity-bearing term, a product with an infinity-bearing factor, or a power
+-- of an infinity-bearing base to a positive rational. An infinity in a
+-- function's argument or an exponent does not count. Cached because the
+-- infinity pass asks it of every operand of every sum and product it builds,
+-- and a shared subterm would otherwise be walked once per path to it:
+-- @expandTrigRules@'s DAG over @a1 + … + a32@ has a tree of 2^31 terms.
+infinityBearingBit :: Int
+infinityBearingBit = 0
+
+-- | The flags of a shape whose children carry their own. Both interning
+-- implementations compute them with this.
+flagsShape :: Shape -> Int
+flagsShape = \case
+  SApp h as
+    | SSymbol f <- h.exprShape -> application f as
+  _ -> 0
+  where
+    application f as
+      | f == sDirectedInfinity = infinite
+      | f == sPlus || f == sTimes = if V.any bearing as then infinite else 0
+      | f == sPower,
+        V.length as == 2,
+        Just b <- as V.!? 0,
+        Just e <- as V.!? 1,
+        SNumber n <- e.exprShape,
+        positive n,
+        bearing b =
+          infinite
+      | otherwise = 0
+    infinite = bit infinityBearingBit
+    bearing x = testBit x.exprFlags infinityBearingBit
+    positive = \case
+      NInt i -> i > 0
+      NRat r -> r > 0
 
 -- | One layer of an 'Expr'.
 data ExprF r

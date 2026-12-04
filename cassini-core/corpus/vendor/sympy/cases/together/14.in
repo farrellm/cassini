@@ -1,0 +1,2 @@
+(* sympy/polys/tests: test_together *)
+Together[Plus[Power[x, -1], Power[y, -1], Power[z, -1]]]

@@ -1,0 +1,2 @@
+(* sympy/polys/tests: test_gcd *)
+PolynomialGCD[Plus[-1, Power[x, 3]], Plus[-1, Power[x, 2]]]

@@ -1,0 +1,5 @@
+Out[1]: Times[2, Plus[1, x]]
+Out[2]: Times[2, Plus[1, x]]
+Out[3]: Times[Rational[1, 6], Plus[1, x]]
+Out[4]: Plus[2, Times[2, x]]
+Out[5]: Times[2, x]

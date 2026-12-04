@@ -184,7 +184,7 @@ expose the API (the `containers`/`vector` convention).
 | **L1** | |
 | `Cassini.Core.Symbol` | Interned symbol names with contexts. `Text`-backed, `Int`-compared. |
 | `Cassini.Core.Expr` | The `Expr` API: smart constructors, pattern synonyms, accessors. **No representation.** |
-| `Cassini.Core.Expr.Internal` | The representation: node shape, cached hash, intern id, `Eq`. Imported only by `Cassini.Core.*`. |
+| `Cassini.Core.Expr.Internal` | The representation: node shape, cached hash, intern id, cached flags, `Eq`. Imported only by `Cassini.Core.*`. |
 | `Cassini.Core.Intern` | The hash-consing table, private behind the one exported `intern`. Two implementations behind a flag (§3.4). |
 | `Cassini.Core.Order` | `compareCanonical`, Cohen's order relation extended to all terms. The kernel's *only* ordering. |
 | `Cassini.Core.Traversal` | Base functor, `recursion-schemes` instances, `rewriteM`. |
@@ -233,14 +233,15 @@ expose the API (the `containers`/`vector` convention).
 | `Cassini.Script` | Script mode: `runScript` and `traceScript`, FullForm in and out (§4.10, §7.4). In `cassini-core`, because every suite runs scripts. |
 | `Cassini.REPL` | The read-eval-print loop, `In[]`/`Out[]` (§4.10), from milestone 1c; the executable's body. The one L5 module in `cassini-repl`. |
 | **A** | |
-| `Cassini.Algebra.Class` | The coefficient-tower classes `semirings` does not supply (§5.3). |
+| `Cassini.Algebra.Class` | The coefficient-tower classes `semirings` does not supply (§5.3): from 2a, `UnitNormal`. |
+| `Cassini.Algebra.Rational` | `Q`, ℚ as a coefficient: `Rational` with `semirings` instances of its own (§5.3). |
 | `Cassini.Poly.Uni` | Dense univariate over a coefficient ring. |
-| `Cassini.Poly.Multi` | Sparse distributed multivariate carrying its variables; operations align them (§5.2). Monomial order a type parameter. `.Internal` is the positional core for aligned inputs. |
+| `Cassini.Poly.Multi` | Sparse distributed multivariate carrying its variables; operations align them (§5.2). Monomial order a type parameter. `.Internal` is the positional core for aligned inputs, with `Vars`, `Monomial` and the orders; the `Multi` record and its instances are here (§5.2). |
 | `Cassini.Poly.Convert` | The `Expr` ↔ polynomial bridge (§5.1). |
 | `Cassini.Poly.GCD` | The GCD ladder (§5.4). |
-| `Cassini.Poly.Factor` | Squarefree, finite-field, Hensel, recombination (§5.5). |
+| `Cassini.Poly.Factor` | Squarefree, finite-field, Hensel, recombination (§5.5). Squarefree (Yun) from 2a; the rest is 2b's. |
 | `Cassini.Poly.Resultant` | Resultants and subresultant PRS. |
-| `Cassini.Zero` | The layered zero test (§5.6). The other bridge. Layers 1–2, rational only (§4.8), from the control-flow track, for `Equal`. |
+| `Cassini.Zero` | The layered zero test (§5.6). The other bridge. Layers 1–2, rational only (§4.8), from the control-flow track, for `Equal`; layers 3 and 3′ from 2a. |
 | `Cassini.Groebner` | Buchberger, then F4 (§6.1). |
 | `Cassini.Integrate.Rational`, `.Risch` | Rational and transcendental integration (§6.2). |
 | `Cassini.Summation.*` | Gosper, Zeilberger (§6.3). |
@@ -682,6 +683,7 @@ The representation lives in `Cassini.Core.Expr.Internal` and is not exported pas
 data Expr = Expr
   { exprHash  :: {-# UNPACK #-} !Int     -- ^ cached structural hash
   , exprId    :: {-# UNPACK #-} !Int     -- ^ intern id, or 'notInterned'
+  , exprFlags :: {-# UNPACK #-} !Int     -- ^ cached properties of the whole term
   , exprKey   :: !(IORef ())             -- ^ weak-pointer key (§3.4); one shared
                                          --   dummy when interning is off
   , exprShape :: !Shape
@@ -694,6 +696,17 @@ data Shape
   | SApp    !Expr !(Vector Expr)   -- ^ head and arguments, mirroring FullForm
 ```
 
+**`exprFlags` caches what a pass asks of every node it builds.** Its one bit so far is
+infinity-bearing (§4.15): `infinitySum` and `infinityProduct` ask it of every operand of every sum
+and product, and a walk to answer it visits a shared subterm once per path to it. On
+`expandTrigRules`'s DAG over `a1 + … + a32`, linear in size with a tree of 2^31 terms, that walk
+hung (§8.6). `flagsShape` computes the bits from the children's, as `hashShape` computes the hash,
+in both interning implementations, so `infinityBearing` is O(1). The field costs one word per node:
+measured 2026-12-03 against the uncached walk, 7–9% more allocation on the pure-construction
+microbenchmarks, 0–3% on the simplifier's, and 0.3% on §8.6's workload; the `Expand` swell rows
+allocate 10–12% less, no longer walking their sums, and `expandTrigRules` over `a1 + … + a16` takes
+0.17 ms where it took 25 ms.
+
 `Cassini.Core.Expr` exports the type abstractly, with **bidirectional pattern synonyms** and a
 `COMPLETE` pragma:
 
@@ -704,7 +717,7 @@ module Cassini.Core.Expr
   , pattern Num, pattern Str, pattern Sym, pattern App
   , pattern Call, pattern Int_, pattern Rat_, pattern Infinity
   , mkNumber, mkString, mkSymbol, mkApp, apply
-  , exprHead, exprArgs, exprArity, symbolOf
+  , exprHead, exprArgs, exprArity, symbolOf, infinityBearing
   ) where
 
 pattern Num :: Number -> Expr
@@ -937,7 +950,9 @@ where both exist, because that is how the wrong one gets used.
 `Cassini.Core.Expr.Internal`, since `-Wall`'s orphan warning is not relaxed per module (§2.4), and
 `compareCanonical` lives above that, in `Cassini.Core.Order`. Nothing in Stage 0 keys a map on
 `Expr`. The first `Map Expr` adds the instance to `Internal` through a `{-# SOURCE #-}` import of
-`compareCanonical`, the mechanism §3.4 already uses for `intern`.
+`compareCanonical`, the mechanism §3.4 already uses for `intern`. **Milestone 2a added it**, for the
+polynomial bridge's variables (§5.1), with `Cassini/Core/Order.hs-boot` naming `compareCanonical`
+over `Internal.hs-boot`'s `Expr`.
 
 ### 3.6 Traversal
 
@@ -1588,7 +1603,13 @@ matching sees this. The number is still an atom to `Length`, `Part`, `Map` and t
 of `ReplaceAll` and `Cases`, which do not descend into it: `Cases[{1/2}, _Integer, Infinity]` is
 `{}` and `1/2 /. 2 -> 3` is `1/2`. The matcher builds `Rational[n, d]` for a rational subject of
 any compound pattern; the fidelity track (§10) brought this, and regression cases 0066 and 0072
-pin it, the latter renamed from the atom reading it used to pin. And a `Verbatim[h]` head matches its
+pin it, the latter renamed from the atom reading it used to pin. The converse is the evaluator's:
+`Rational[p, q]` of integers evaluates to the number `p/q`, reduced, as WL 15.0.1's does
+(`Rational[4, 2]` is `2`; over zero it is `Divide`'s answer). So `Apply[Rational, {1, 2}]`, and a
+rule that rebuilds the `Rational[n, d]` it matched a fraction as, give back the atom: one that
+stayed an application printed as `1/2` but was not `SameQ` to it. The FullForm parser reads a
+literal one as the number already, where WL leaves a held `Rational[1, 2]` an application; nothing
+here depends on the difference. Regression case 0129. And a `Verbatim[h]` head matches its
 arguments in order without `h`'s `Flat` and `Orderless`, since `Verbatim` matches "with no
 substitutions for blanks or other transformations" (`wolfram_ref_verbatim.html`); Expreduce and
 Mathics3 agree. Regression cases 0066–0068.
@@ -2026,9 +2047,9 @@ symbolic expression is zero** (`references/papers/foundations/richardson1968_*.p
 simplification must never *need* a zero test it cannot perform. Cohen's algorithm is written to that
 constraint — it decides zero only for rational numbers and structurally identical operands — and the
 design's job is not to add a rule that quietly requires more. Until milestone 2a (§5.6, §10),
-`Cassini.Zero` exports only the rational case: built with the control-flow track for `Equal`, it
-decides exact numbers (layer 1) and the evaluated difference (layer 2's structural identity, which is
-a number or nothing until 2a).
+`Cassini.Zero` exported only the rational case: built with the control-flow track for `Equal`, it
+decided exact numbers (layer 1) and the evaluated difference (layer 2's structural identity, which
+was a number or nothing). Milestone 2a added layers 3 and 3′, behind the same signature.
 
 ### 4.9 Differentiation
 
@@ -2383,7 +2404,19 @@ procedures return `Undefined` when it does; the builtins map it as §4.7 does. `
 normalizes each node it rebuilds, so it can meet one too, and passes it on: falling back to its
 input would hand the next procedure a `Tan` it has no rule for, and drop the message. Every intermediate expression is built with
 `simplifyE` (§4.11), which is how Example 7.17's `Cos[x + π/6]` expands into terms whose `Cos[π/6]`
-becomes a number mid-algorithm. The builtins pass the procedures their evaluated argument as it
+becomes a number mid-algorithm. **Expansion reads a sine's or cosine's argument as it is written**,
+as WL 15.0.1's `TrigExpand` does (D51): the sum and multiple-angle formulas take the argument's
+own sums, its integer multiples, and a number times a sum, which distributes (`Sin[(x + y)/2]`,
+`Sin[2 (x + y)]`), and nothing inside the argument is expanded or walked. `Sin[x (y + z)]`,
+`Sin[(1 + x)^7]` and `Sin[x + Sin[2 y]]`'s inner `Sin[2 y]` stay as written. Expanding inside first,
+as §7.1 Exercise 8 reads, multiplies out: `Sin[(x + 1)^7]` becomes multiple angles of `21 x^5`,
+`35 x^4` and the rest, and `Sinh[Cosh[7 Pi]]` multiple angles of `Cosh[Pi]`'s binomial
+coefficients. Either has millions of terms, and both ran for minutes in `TrigExpand`, `Simplify`
+and `Equal`. That reading is one function, `Cassini.Structure.angleTerms`, which gives the argument
+as rational multiples of angles: expansion takes it, Definition 7.4's test reads it, and layer 3′'s
+budget bounds an expansion's size by it (§5.6), so the three cannot disagree about which arguments
+expand. It sits at L1 because `Cassini.Zero` may not import L4. Contraction still expands the arguments it rebuilds, so `Simplify` still sees
+`Sin[(x + 1)^2]` and `Sin[x^2 + 2 x + 1]` as one. The builtins pass the procedures their evaluated argument as it
 is: the evaluator's normal form is `simplifyE`'s (§4.11), so normalizing it again would only
 rebuild it. `Expand_trig` runs bottom up and algebraically expands each node it rebuilds; the
 operands below are expanded already, so the expansion takes them, and their operands, as they are
@@ -2406,7 +2439,7 @@ pair as Cohen's §7.1 Exercise 9 and §7.2 Exercise 9 do:
 
 | Form | Every … |
 | :--- | :--- |
-| trig-expanded (Def. 7.4, strengthened per §7.1 Exercise 8) | argument of a `Sin`, `Cos`, `Sinh` or `Cosh` is neither a sum nor a product with an integer operand; **and** every complete subexpression is in algebraic-expanded form |
+| trig-expanded (Def. 7.4, strengthened per §7.1 Exercise 8 outside the arguments, D51) | argument of a `Sin`, `Cos`, `Sinh` or `Cosh` is neither a sum, nor a product with an integer operand, nor a number times a sum; **and** every complete subexpression outside such an argument is in algebraic-expanded form. Inside one, anything goes |
 | trig-contracted (Def. 7.11) | product has at most one circular operand (`Sin`, `Cos`) and at most one hyperbolic operand (`Sinh`, `Cosh`); power with a positive integer exponent has none of the four as its base; complete subexpression is in algebraic-expanded form |
 
 Neither mentions `Tan` and the other seven: `TrigExpand` and `TrigReduce` apply `trigSubstitute`
@@ -2787,7 +2820,13 @@ have specific values" (`wolfram_ref_evaluation_of_expressions.html`, "Conditiona
   No further Boolean simplification: normal forms for Boolean expressions are not in scope.
 
 **Built with the control-flow track** (§10), in `Cassini.Builtins.Logic`, over `Cassini.Zero`'s
-rational layer (§4.8). The departures:
+rational layer (§4.8), and stronger from milestone 2a with no change to the module: `isZero`'s
+layers 3 and 3′ prove `(x + 1)^2 == x^2 + 2 x + 1` and `Sin[x]^2 + Cos[x]^2 == 1` `True`. **WL
+15.0.1 does not**: its `Equal` leaves `(1 + x)^2 == 1 + 2 x + x^2` unevaluated until it is expanded
+(`wolfram/Equal/Scope/SymbolicEqualities/2`), and decides only what evaluation already makes
+identical. This design decides more, deliberately (D54); a `Just False` still leaves the comparison
+alone, so the departure only ever turns an unevaluated equation into `True`, never a `False`. The
+departures:
 
 - `Equal` evaluates the difference under a `Quiet` of its own: the difference is the comparison's
   working, and `Infinity == -Infinity` must not report `Infinity::indet`. `Indeterminate` equals
@@ -3027,8 +3066,8 @@ deliberately asymmetric:
 -- qualify — so the bridge instantiates 'Multi''s variable type at 'Expr', whose
 -- 'Ord' is 'compareCanonical' (§3.5).
 
-toPolynomial   :: (MonomialOrder ord) => Vars Expr -> Expr -> Maybe (Multi Expr ord Rational)
-fromPolynomial :: (MonomialOrder ord) => Multi Expr ord Rational -> Expr
+toPolynomial   :: (MonomialOrder ord) => Vars Expr -> Expr -> Maybe (Multi Expr ord Q)
+fromPolynomial :: (MonomialOrder ord) => Multi Expr ord Q -> Expr
 
 isPolynomialGPE :: Vars Expr -> Expr -> Bool
 degreeGPE       :: Vars Expr -> Expr -> Maybe Integer
@@ -3045,6 +3084,30 @@ not guess; `Cassini.Builtins.Polynomial` guesses once, so `Factor[x^2-1]` needs 
 deterministic across sessions. `fromPolynomial` needs no variable argument: the polynomial carries
 its variables (§5.2), which is what makes a mismatch between a polynomial and "its" variable list
 unrepresentable rather than a check each caller must remember.
+
+**As built at 2a**, the bridge reads an expression two ways. Cohen's `isPolynomialGPE`, `degreeGPE`
+and `coefficientGPE` read it as it stands. `variables` and `toPolynomial` read it as the polynomial
+it expands to, multiplying out as they go, because that is what `PolynomialGCD` and its siblings
+need: `PolynomialGCD[(x + 1)^2, x^2 - 1]` is a question about polynomials in `x`. So `variables`
+departs from Cohen's Definition 6.19 at VAR-4, where a sum that is a factor of a product is a
+variable of its own; here its variables are. Two more readings were added for the rational
+builtins and `isZero`:
+
+- `rationalVariables` and `toRationalFunction` read an expression as a quotient of polynomials,
+  Cohen's §6.5: a power with any non-zero integer exponent contributes its base's variables. A base
+  raised to a negative power that is the zero polynomial fails recognition, since the expression is
+  undefined there. `nonZeroAtSample` reads it the same way, but evaluates it modulo a prime at a
+  point instead of building it, for `isZero`'s shortcut (§5.6). "The same way" is by construction:
+  `toPolynomial`, `toRationalFunction` and `nonZeroAtSample` are one fold, `readRational`, over a
+  `Target` that supplies the ring operations. A polynomial target has no inverses, a quotient of
+  polynomials inverts a non-zero numerator, and a residue mod p inverts a unit. D54's soundness
+  needs the residue to be read from the same quotient `toRationalFunction` builds, and a grammar
+  change in one hand-kept copy and not the other would have broken that silently.
+- **A power whose exponent is an integer multiple of a symbolic one is a power of one generalized
+  variable**: `E^(2 x)` is `(E^x)^2` and `E^(-x)` is `(E^x)^-1`. `(b^e)^k = b^(k e)` holds for every
+  principal power, so this is sound for `isZero`, and it is what lets
+  `Cancel[(E^(2 x) + 2 E^x + 1)/(E^x + 1)]` be `1 + E^x`, as in WL and SymPy. A rational multiple is
+  not read this way yet: `x` is not `(x^(1/2))^2` (D55).
 
 ### 5.2 Representations
 
@@ -3099,6 +3162,29 @@ main variable, over the remaining ones — and its inverse, computed on demand. 
 are univariate algorithms, and this view is how they apply to multivariate inputs without
 maintaining two representations. `Uni` itself stays variable-free; the caller of the view knows the
 main variable.
+Where only one variable occurs, the GCD skips the view and runs over `Uni a` itself: over the view,
+every coefficient operation is one on a constant `Multi`, a map. At degree 600 over ℤ that took
+0.28 s and 789 MB; directly, 0.16 s and 495 MB.
+
+**As built at 2a.** `Monomial` is an unboxed `Vector Word`, and its arithmetic does not check for
+overflow: past `maxBound` an exponent wraps, and `x^(2^64)` would be `1`. So the check is where an
+exponent the input chose meets a monomial. `Multi.timesChecked`, `powerChecked` and
+`productChecked` refuse a product or power whose exponents would pass `maxBound`. The readers in
+`Cassini.Poly.Convert`, and the builtins that multiply polynomials they read, build through them
+and nothing else. A pre-walk that refused any input whose degree *could* pass a `Word` came first.
+It needed a call at each entry point, and it refused `Cancel[x^(2^64)/x]`, whose answer needs no
+such polynomial. The algorithms of §5.4–§5.5 use the unchecked `Semiring` operations: their
+degrees are bounded by their inputs', except a resultant's, which is bounded by products of them.
+The `Multi` record itself is in
+`Cassini.Poly.Multi`, not `.Internal`: its `GcdDomain` instance must sit with the type (`-Worphans`,
+§2.4) and calls the ladder's default rung, which is above it, so `Cassini.Poly.Multi.hs-boot` and
+`Cassini.Poly.GCD.hs-boot` break that cycle as §3.4's boot file breaks `intern`'s. `.Internal` holds
+`Vars`, `Monomial`, the orders (`Lex`, `GrLex`, `GRevLex`) and the positional core on aligned terms.
+The recursive view keeps the layout in its coefficients, with the main variable's exponent zero,
+so `fromRecursive` restores a polynomial unchanged. `UnitNormal` (§5.3) makes a polynomial's
+leading coefficient normal, and which term leads depends on the layout, so two layouts of one
+polynomial can normalize to different associates; the laws of §7.3 compare GCDs as associates or
+on one layout for that reason.
 
 The monomial order is a type parameter (`references/papers/haskell/ishii2018_*.pdf`), because mixing
 lex and grevlex polynomials is a real bug that types prevent. **The parameter sits on `Monomial`**, so
@@ -3128,6 +3214,25 @@ into a semantic interface, and is too coarse — defining `+` forces `*`. (Its o
 
 **The switching cost:** `Cassini.Poly.Uni` is a newtype over `VPoly`, not a re-export, so replacing
 `poly` means rewriting that module, not the GCD and factorization code above it.
+
+**`Cassini.Algebra.Class` as built at 2a is one class**, `UnitNormal` (`unit`, `normal`), the unit
+normal element of `references/papers/textbooks/geddes_czapor_labahn1992_*.pdf` §2.3. `semirings`
+defines `gcd` only up to a unit: its `GcdDomain (Ratio a)` answers 1 for every pair, and its `divide`
+by zero is a runtime error, which the ladder never calls. A canonical associate is what makes the
+rungs' answers one polynomial rather than associates, and a content divide out exactly. Its
+instances are `Integer`, `Q`, `Uni a` and `Multi v ord a`; `poly`'s own `GcdDomain` on `Uni`
+is kept, as §8.5's reference.
+
+**ℚ is `Q`, not `Rational`** (`Cassini.Algebra.Rational`): a newtype over `Rational` with its own
+`Semiring`, `Ring`, `GcdDomain`, `Euclidean`, `Field` and `UnitNormal`, each applying `Rational`'s
+operations at the concrete type. `semirings`' instances for `Ratio a` are polymorphic in `a`, and
+only `Semiring` is specialised at `Integer`. The `Ring (Ratio a)` dictionary builds its `Semiring`
+superclass unspecialised, so code constrained by `Ring` or `UnitNormal`, which is every algorithm
+in the substrate, multiplied and divided rationals through base's generic `reduce`. Its `gcd` is
+Euclid over an `Integral` dictionary, one `rem` at a time, where the rewrite to GMP's `integerGcd`
+fires only at a known `Integer`. On 400,000-bit operands a product reached through `Ring` took
+3.9 s against 0.13 s through `Semiring`, and a `Multi` quotient 4.8 s; over `Q` both take 0.15 s.
+`Q`'s `Show` is `Rational`'s, so a polynomial prints as it did.
 
 **`poly` is built with its `sparse` flag off.** Only its dense univariate `VPoly` is used —
 multivariate polynomials are `Cassini.Poly.Multi` (§5.2) — and the flag, on by default, enables
@@ -3160,6 +3265,120 @@ Sources: `references/papers/textbooks/geddes_czapor_labahn1992_*.pdf` ch. 7 for 
 
 `content` and `primitivePart` are exported: factorization and `Together`/`Apart` need them
 independently.
+
+**As built at 2a**, each rung is a polynomial remainder sequence over `Uni r` for any `UnitNormal r`
+(Geddes et al. Definition 7.1), and the GCD is the normal GCD of the contents times the normal
+primitive part of the sequence's last member. Rung 1 is therefore the **Euclidean PRS** of Example
+7.3 — pseudo-remainders, no content removed — rather than Euclid over a field: the multivariate
+inputs run over coefficients that are polynomials, which have no field to run over, and in ℚ[x] the
+two agree up to units. It is the reference the other rungs agree with, not a rung a dispatcher
+would choose. Rung 3's sequence is Example 7.6's, with (7.3)–(7.4)'s signs, which
+for that example's R₄ differ from the book's printed one (`references/papers/textbooks/CLAUDE.md`
+records the misprint; the unit test follows the formulas). The resultant is computed by the subresultant
+algorithm in the coefficient domain throughout (Cohen's Algorithm 3.3.7, cited from the module).
+
+**The main variable is the one of least degree** in the two operands, the first in the layout on a
+tie. It changes the cost, not the answer: the result is made unit normal on the aligned layout
+(§5.2). A sequence in a variable of high degree is long, and its coefficients grow at every step;
+taking the layout's first variable whatever its degree, a squarefree decomposition's
+`gcd(f, ∂f/∂y)`, of degree 12 in `y` and 8 in `x` and `z`, cost ten to twenty times what it does in
+`x` or `z`, and `FactorSquareFree` of such an input took seconds (regression case 0128).
+Rungs 4–5 choose their own evaluation variables, at 2b.
+
+**Over ℚ, the ladder runs over ℤ.** A `Multi` over `Q` reduces a fraction by an integer GCD at
+every coefficient operation. Over `Rational`, before `Q` (§5.3), that GCD was base's generic one,
+and §8.5's trivariate GCDs ran ten times faster over ℤ with a quarter of the allocation. Over `Q`
+the GCD is GMP's and the gap is about 2× (0.079 s against 0.039 s at total degree 3), which still
+pays for clearing denominators. So `gcdRational` and `squarefreeRational` clear denominators, run
+over `Integer`, and map back; the builtins use them.
+The generic `gcdWith` stays, and §7.3's laws hold the two to one answer.
+
+**The recursive view is dense, so a degree is a length.** `Multi.asRecursive` builds a `Uni` with
+one coefficient per power of its variable, and `gcd(1 + x^(2^40), x)` asked for 2^40 of them. Two
+things keep that in bounds. `gcdWith` divides out each operand's monomial content `x^μ` first, and
+multiplies the GCD's back, `x^min(μp, μq)`. That is exact because no variable divides both remaining
+parts, and it means `x^(2^40) (1 + x)` is a polynomial of degree one to the view. And the builtins
+take the GCD only within `denseDegreeLimit`, which is WL 15.0.1's: an operand whose degree in some
+variable, its monomial content divided out, is 2^20 or more makes `PolynomialGCD` stay
+unevaluated, `Cancel` and `Together` return their input, and `FactorSquareFree` stays
+unevaluated when its cancellation needs such a GCD. WL does the same at the same degree, and so
+does this, each with `PolynomialGCD::lrgexp`, once for each term `Cancel` leaves
+(regression cases 0132 and 0135). `PolynomialGCD[x + x^(2^20), 1 + x]` is `1 + x` in both, and
+`PolynomialGCD[1 + x^(2^20), x]` stays unevaluated in both. The builtins carry the refusal up as
+an `Either`, `LargeExponent` against `NotApplicable`, since only the first is WL's message; a sum
+read deeply carries it beside its reading, as a sum whose GCD was refused is opaque.
+
+Yun's algorithm divides out no monomial content, and `FactorSquareFree` returns its input, without
+a message, when a degree is 2^20 or more as it stands. WL's own rule is not a degree:
+`FactorSquareFree[1 + x^(2^20)]` is the input in both, but WL leaves
+`FactorSquareFree[x^2 + 2 x^(2^20 + 1) + x^(2^21)]` unevaluated with `FactorSquareFree::lrgexp`,
+where this returns the input. Without the guard Yun's algorithm takes 1 s on the first and more
+than a minute on the second, so the guard stays. `Discriminant` refuses past 2^20 too, where WL
+computes it, with a `PolynomialGCD::lrgexp` on the way: its value is `res(p, p′)`, and
+`Discriminant[1 + x^(2^20), x]` is `(2^20)^(2^20)`, 6.3 million digits, past any bit budget of the
+reduction below, so it is not routed through it.
+
+**A power's content is within a bit budget.** A term's factors are read with each sum's rational
+content taken out, so `(2 + 2 x)^k` reads as `2^k (1 + x)^k`, and at `k = 10^12` computing `2^k`
+exhausted memory in `Cancel`, `Together`, `PolynomialGCD` and `FactorSquareFree`. A power whose
+coefficient would pass `contentPowerBits`, 2^22, the reduction's integer budget below, is kept as
+written, an opaque factor. `Cancel[(2 + 2 x)^(10^12)]` is then its input, as in WL. WL's own
+`Together` and `FactorSquareFree` run out of time on that input, so returning it is a choice, not a
+match. `PolynomialGCD[(2 + 2 x)^(10^12), 1 + x]` stays unevaluated, where WL answers `1 + x`: the
+GCD of the contents needs `2^(10^12)`'s factors, and finding them without computing it would be a
+special case for one shape of input (regression case 0138).
+
+**A resultant past the limit reduces by squaring.** WL has no limit on `Resultant`. It goes dense,
+in time linear in the degree: 0.07 s at 2^20 and 1.3 s at 2^24, and at 2^40 it exhausts memory.
+Dense here, the subresultant algorithm took 36 s at 2^20. When one operand is past the limit and
+the other, `b`, has a rational leading coefficient `c` in the variable, `resultantReducing`
+reduces the large one, `a`, modulo the monic `b / c`. Each `xᵏ` is reduced by repeated squaring.
+Then `res(a, b) = (−1)^(mn) c^m res(b / c, a mod (b / c))`, at a cost in `a`'s term count and
+`log m`, not `m`, so `Resultant[1 + x^(2^40), 1 + x^2, x]` is 4, where WL cannot answer
+(regression case 0133). A reduced power can still be large: `x^(2^40)` modulo `x − 2` is
+`2^(2^40)`, and modulo `x^2 + y + 1` it has `2^39 + 1` terms. So each power, as it is made, must be
+within the dense limit and within 2^10 terms, or the input stays unevaluated. The bound is checked
+on each power as it is made, so it must also bound the next product: two powers of 2^10 terms
+multiply in about 2^20 coefficient products. Its bits are bounded too, by budgets measured so that
+every input tried answers or stays unevaluated within 0.2 s. With integer coefficients a power may
+take 2^22 bits, and its terms times its bits at most 2^25: one large integer multiplies in GMP's
+subquadratic time, so `Resultant[1 + x^(2^20), x − 2, x]`, `2^(2^20) + 1`, answers as in WL, and
+`2^(2^22) + 1` in 0.2 s (regression case 0134). Many mid-sized coefficients multiply pairwise in
+schoolbook time, hence the product bound. With a fraction among them a power may take only 2^17
+bits, because every product also reduces its fractions by a GCD, which costs far more than the
+product: at 2^19 one such input took 2.3 s to refuse.
+
+**Both operands past the limit reduce by a sparse Euclidean step** (`resultantLarge`). `a mod b̂`
+is made from `a`'s powers of the variable, each by repeated squaring, with products kept sparse
+and reduced modulo `b̂` one leading term at a time, and `res(b̂, a mod b̂)` follows by the same
+step until an operand is small and dense enough for `resultantReducing`: of degree below 2^10, or
+with a term for every 16 degrees. Within the dense limit is not cheap enough, since the dense view
+costs its degree squared a product: `Resultant[1 + x^(2^20), x^(2^20 − 1) + x^(2^20), x]`, whose
+first remainder is `1 − x^(2^20 − 1)`, ran past ten minutes when that remainder went dense, and
+takes milliseconds sparse. The reductions may spend 2^20 term operations in all. So
+`Resultant[1 + x^(2^20), 2 + x^(2^20), x]` is 1, as in WL (regression case 0135). A leading
+coefficient that is not a number still refuses, past the limit.
+
+**Within the limit, sparse operands reduce sparsely too.** The dense subresultant algorithm's cost
+is in the degree, not the terms: `Resultant[1 + x + x^(2^19), 3 + x^(2^18), x]` ran 16 s and printed
+nothing. So operands within the limit go to `resultantLarge` too, which takes the dense algorithm
+itself only where both are cheap to view densely; it is now 0.03 s (regression case 0136). Within
+the limit the dense algorithm answered whatever the cost, so where the sparse reduction refuses, at
+a leading coefficient that is not a constant or at its budget, the dense algorithm still runs:
+nothing that answered stops answering, and what was slow stays slow. A resultant's degree in the
+other variables can exceed its operands', but not a `Word`: every path keeps each operand's degrees
+below 2^20, so a result's stay below 2^41. §7.3 laws hold `resultantReducing` and
+`resultantLarge` to `resultantIn`.
+
+**The pseudo-remainder is one pass.** The textbook loop, `r := lc(b) r − c x^k b`, copies and
+rescales the whole remainder at every step. Dividing by a linear `b` was therefore quadratic in
+`deg a`, and the lazy coefficients held a chain of thunks per step. `1 + x^4096` by `1 + x` took 27 s,
+and `1 + x^16384` exhausted memory. `Uni.pseudoRemainder` changes only the `deg b` coefficients a
+step touches, and defers the factor `lc(b)` the step applies to the rest. Each coefficient
+records the step it was last brought up to date at, and catches up by a power of `lc(b)` when it is
+next read. That is O(deg a · deg b) ring operations in O(deg a) space: 0.05 s for `1 + x^4096`, and
+about 10 s at the limit's `x + x^(2^20)`. `pseudoQuotRem` keeps the textbook loop, and a §7.3 law
+holds the two to one remainder.
 
 ### 5.5 Factorization
 
@@ -3243,9 +3462,40 @@ The layers, tried in order:
    simplification.
 4. **`Nothing`.**
 
+**As built at 2a.** Layer 3 reads the evaluated expression with `rationalVariables` and
+`toRationalFunction` (§5.1) and tests the numerator. A "free symbol" is a symbol that is neither
+`Protected` nor `Constant` and has no own value; built-in constants (`Pi`, `E`) and protected system
+symbols are not, so `Pi - 3` and `E^2 - 1` are `Nothing`. **An expression with an infinity or
+`Indeterminate` anywhere in it stops after layer 2**: a polynomial identity says nothing about
+`Infinity - Infinity`. Layer 3′ evaluates `` Cassini`TrigZero `` inside a `Quiet` of its own, since its
+messages are the test's working, and `Cassini.Zero` exports the symbol, which
+`Cassini.Builtins.Simplify` gives its downvalue.
+
+**Neither layer may cost more than the answer is worth** (D54). Before expanding, layer 3 evaluates
+the difference exactly at a fixed point modulo the prime 2⁶¹ − 1, each generalized variable given
+its own value, without expanding (`nonZeroAtSample`, §5.1's `Cassini.Poly.Convert`). Reduction mod
+p is a ring map on the rationals whose denominators p does not divide, so when no rational and no
+base raised to a negative power vanishes mod p, a non-zero residue proves the numerator is not the
+zero polynomial. Layer 3's outcome is then known without the expansion: `Just False` if every
+generalized variable is free, else on to 3′. Only a zero residue, which a non-identity reaches only
+by vanishing at the point, pays for the expansion, so proving a large identity still costs what the
+proof costs, and that is accepted. Before the check, `(x + 1)^20000 == 0` expanded for minutes to
+reach "not identically zero" and stay unevaluated, and an `If` or `While` testing it hung with it.
+Layer 3′'s `Simplify_trig` expands and reduces at a cost no sample can avoid, since a non-zero
+residue in `{Sin[x], Cos[x]}` proves nothing about `Sin[x]^2 + Cos[x]^2 - 1`. It is skipped, for
+`Nothing`, when a structural bound on the expansion's terms times its degree passes 5,000. The
+bound reads a sine's or cosine's argument as §4.12's expansion does: `Sin[n₁θ₁ + … + nₖθₖ]` has at
+most 2ᵏ⁻¹ ∏(⌊|nᵢ|/2⌋ + 1) terms of degree Σ|nᵢ|, so `Sin[1000000 x] == 0` is not expanded either. Within
+that budget every input measured took under a second, and past it the time climbs steeply:
+`(Sin[x] + Cos[y] + Sin[z])^16` took 0.7 s, its 32nd power 13 s. Skipping a layer that proves only
+`Just True` is never a wrong answer. Every layer's answers are checked by §7.3's `Zero`
+row against the numeric test evaluator, at 1,000 tests on four random seeds.
+
 **There is no random-evaluation layer yet.** It would help only where layer 3 cannot decide — the
 transcendental cases — and those do not evaluate to exact numbers at rational points. In exact
-arithmetic it would be redundant with layer 3; in floating point, unsound. A sound `Just False` from
+arithmetic it would be redundant with layer 3's decisions, which is why layer 3's modular sample
+above is a shortcut to the answer layer 3 would give, not a layer of its own; in floating point,
+unsound. A sound `Just False` from
 numerical evaluation needs certified interval bounds, out of scope per §0.2: D15, waiting on D9.
 (Returning `Just True` from agreement at sample points is the classic soundness bug, at any
 precision.)
@@ -3398,6 +3648,58 @@ converts at the boundary, in L4.
 `Apart` — land with milestones 2a and 2b (§10), so the polynomial substrate reaches a user when it is
 built, not a stage later. The result forms are fixed together, in one place, either way.
 
+**Milestone 2a's result forms**, each read off WL 15.0.1's answers through the Wolfram Cloud MCP
+and pinned in `test/Test/Cassini/PolynomialWL.hs`. An input is read in all its generalized
+variables in canonical order (§5.1), so none of these takes a variable list but the ones WL's do.
+Coefficients in a result are over ℤ: a polynomial is its rational content times a primitive integer
+polynomial, signed so that its leading coefficient in lexicographic order over the variables in
+canonical order is positive.
+
+- **`PolynomialGCD`** of expanded polynomials is expanded with the GCD of their contents
+  (`PolynomialGCD[2 x^2 - 2, 4 x + 4]` is `2 + 2 x`); of factored ones, or of rational functions, it
+  is taken factor by factor over a coprime basis of all their factors and keeps that form
+  (`PolynomialGCD[2 (1 + x) (2 + x), 4 (1 + x)]` is `2 (1 + x)`), the GCD of quotients being the
+  numerators' GCD over the denominators' LCM. A sum is expanded and a number times a sum,
+  `2 (2 + 2 x)`, is factored. Of one factored input and one expanded polynomial it is written over
+  the factored input's bases as written, not their primitive parts: `PolynomialGCD[(2 + 2 x)^3, 4 +
+  4 x]` is `2 (2 + 2 x)`. A number `c ≠ 1` written in the factored input takes `gcd(c, content p)`
+  out of both first; each base `b` to the power `k` then gives, up to `k` times and while it is not
+  constant, `gcd(b, q)` with content `gcd(content b, content q)`, `q` being what is left of the
+  expanded input; the GCD of the two leftovers' contents completes it. So `PolynomialGCD[(2 + 2 x)^3,
+  6 + 6 x]` is `2 + 2 x` but `PolynomialGCD[2 (2 + 2 x), 6 + 6 x]` is `2 (1 + x)`. This is no rule WL
+  documents: it was fitted to about forty of WL's answers and holds on every one, and it is the
+  whole of what regression case 0140 pins. A denominator whose content is not ±1 takes the
+  factor-by-factor form instead, as WL's answer to `PolynomialGCD[(2 + 2 x)^2/(3 + 3 y), 4 + 4 x]`
+  does. More than two inputs of both kinds are taken pair by pair from the left, so their order
+  changes the form: `PolynomialGCD[(2 + 2 x)^3, 4 + 4 x, 6 + 6 x]` is `2 (1 + x)` and
+  `PolynomialGCD[(2 + 2 x)^3, 6 + 6 x, 4 + 4 x]` is `2 + 2 x`, in WL and here.
+- **`Cancel`** works term by term on a sum, leaves a power alone as written (`Cancel[(2 + 2 x)^5]` is
+  itself, where `Together` gives `32 (1 + x)^5`), and in a term of several factors rewrites only a
+  factor that took part in a cancellation or a sum whose content is not ±1: `Cancel[1/((x - 1) (x + 1))]` is unchanged, and
+  `Cancel[(2 - 2 x)/(1 + x)]` is `-2 (-1 + x)/(1 + x)`. The content stays a factor
+  (`(3 (1 + x))/2`), and `-1` times a single sum is written as the negated sum, as WL's evaluator
+  writes it, since this one keeps `-(1 + x)` (D29).
+- **`Together`** puts a sum over the least common multiple of its terms' denominators, written over a
+  coprime basis of their factors by GCD refinement, never by factoring:
+  `Together[a/(x^2 - 1) + b/(x - 1)]` has the denominator `(-1 + x) (1 + x)`. The numerator is
+  expanded, and keeps its sign when its content is ±1 (`(1 - x^2 - x^3)/(1 + x)`); other content is
+  taken out with the leading coefficient's sign (`-2 (-16 - 14 x + x^2)`). A term with nothing to
+  combine keeps the factors it was written with.
+- **`Resultant`** and **`Discriminant`** are expanded polynomials in the remaining variables. A
+  discriminant of a non-zero constant `c` is `1/c^2`, WL's answer outside the polynomial ring.
+- **`Coefficient`** and **`Exponent`** read the expansion's terms; a denominator containing the form
+  leaves `Exponent` unevaluated, and any other factor is a coefficient. `Exponent[0, x, h]` is `h[]`,
+  `-Infinity` for `Max`.
+- **`Variables`** looks inside sums, products, lists and powers: a rational power contributes its
+  base's variables, a symbolic one is a variable unless its base is numeric, and a sum in a
+  symbolic exponent splits (`b^(2 c + 2 d)` gives `b^c` and `b^d`).
+- **`FactorSquareFree`** puts its argument over one denominator, cancels, and decomposes numerator
+  and denominator by Yun's algorithm, with integer primitive factors and the content in front.
+- `Cancel`, `Together` and `FactorSquareFree` thread over equations, inequalities and logic heads,
+  as `Expand` does (D50); all nine but `Variables` are `Listable`, as in WL.
+
+The forms WL has that 2a does not build are D55.
+
 ---
 
 ## 7. Testing
@@ -3425,7 +3727,7 @@ test/
   Test/Cassini/Poly/...
   Test/Gen.hs                 -- shared generators (§7.3)
   Test/Golden.hs              -- the regression driver (§7.4)
-  Test/Numeric.hs             -- test-only Double evaluator (§7.3)
+  Test/Numeric.hs             -- test-only evaluator, in two precisions (§7.3)
   regress/                    -- the regression corpus (§7.4)
 oracle/
   Main.hs                     -- the differential suite (§7.5)
@@ -3508,9 +3810,27 @@ are the smaller cost (D4).
 
 **Numeric checks use a test-only evaluator.** Several laws compare values at random points, and most
 expressions do not evaluate to exact rationals there (`2^(1/2)`, `Sin[1/3]`). `Test/Numeric.hs`
-evaluates an `Expr` to `Double` at a point and compares with a relative tolerance, skipping points
-near singularities, and skipping the test functions `f` and `g`, which are periodic, at arguments
-beyond 10⁶, where rounding the argument alone costs more than the tolerance. It lives in the test tree because it is a heuristic oracle, not a decision
+evaluates an `Expr` at a point twice, in `Double` and in 256-bit MPFR (`rounded`, §11.1), skips the
+point where the two disagree by more than the tolerance, and gives the high-precision value. The
+high-precision pass reads a value within 10⁻⁴⁰ of zero as an exact zero: rounding at 256 bits leaves
+about 10⁻⁶⁸ of a value up to 10⁹, and `Cot[3π/2]` and `Sin[π]` are exact zeros, which `Double` rounds
+to about ±10⁻¹⁶. So that pass sees the pole, the `0^0` or the `Log[0]` the expression has, and wherever
+the difference matters, at any point where a function is not Lipschitz, the passes disagree and the
+point is skipped. `ArcCot[Cos[3π/2]]` is π/2 but −π/2 on the far side; `Sin[π]^0` is `0^0`, which is
+undefined, but `(10⁻¹⁶)^0` is 1; and `Sin[π]^(1/2)` is 0, but 10⁻⁸ in `Double`s. The same comparison
+skips a periodic function of an argument too large for `Double` to keep its value, and a sum that
+cancels past `Double`'s digits. The evaluator once listed each of these by hand, as thresholds within
+10⁻⁸ of a pole or a jump and beyond 10⁶ in a periodic argument; the second precision replaces the list.
+What remains by hand is semantic: no intermediate value past 10⁹, so that what is compared is in the
+range the tolerance is relative to; real values only; and the domains of the inverses and `Log`.
+
+Two laws compare more than one value. `D`'s finite-difference law discards a point where its two
+steps' differences disagree by more than a tenth of the tolerance: where the step is not yet small
+enough for the error to fall as its square, extrapolation does not remove the error. The trigonometric
+laws compare to a relative tolerance of 10⁻⁹, tighter than the others: their expansions have terms
+near 10⁹ that cancel to hundreds, which the high-precision values keep exactly.
+
+It lives in the test tree because it is a heuristic oracle, not a decision
 procedure — which is exactly why the library's zero test has no such layer (§5.6).
 
 **The law table.** Each row is a property; the last column is what justifies its cost.
@@ -3538,7 +3858,7 @@ procedure — which is exactly why the library's zero test has no such layer (§
 | `Control` | `Function[x, b][a]` evaluates as `b` with `a` substituted, capture-free on generated nested scopes; `Block` leaves every localized symbol's attributes and its own, down, up and sub values as it found them on normal exit, `Throw`, `Break` and `Abort[]`; `Module`'s fresh names depend only on the initial `KernelState`; after any caught `Throw`, `Break`, `Continue` or `Return`, the recursion depth and fuel budget equal their values before the catching construct, and after an `Abort[]` they equal their values before the top-level input; an uncaught `Throw`, `Break`, `Continue` or `Return` comes back `Hold`-wrapped, and evaluating that result raises nothing | variable capture; a `Block` that leaks on unwind; session-dependent names; depth or fuel leaking through an unwind or an abort; an uncaught `Throw` that fires again when its result is reused (§4.13) |
 | `Message` | `Quiet[e]` evaluates to what `e` does; `Check[e, f]` is `f` exactly when `e` generates a message that is neither switched off nor inside a covering `Quiet`; after `Quiet` or `Check` exits by a value, a `Throw` or an `Abort[]`, a message emitted next is shown, and seen by an enclosing `Check`, as it was before | a quiet or check frame leaking through an unwind; a `Check` that reads the queue instead of what was generated (§4.7) |
 | `Logic` | `Equal a b` is `True` only when `isZero (a − b)` is `Just True`, and `False` only when it is `Just False` and `a − b` has no free symbol; `x == y` for distinct free `x`, `y` stays unevaluated; `And`/`Or` never evaluate an argument after the deciding one | a comparison that turns "don't know", or "not identically zero", into `False` (§4.14) |
-| `Pattern` | soundness: every `σ` from `matchAll p s` satisfies `applySubst σ p ≡ s` modulo attributes | the whole matcher, in one line |
+| `Pattern` | soundness: every `σ` from `matchAll p s` satisfies `applySubst σ p ≡ s` modulo attributes, and reading a canonical `Rational[n, d]` as the number, since a fraction is `Rational[n, d]` to every compound pattern (§4.5.1, D37) | the whole matcher, in one line |
 | `Pattern` | completeness: `genPattern` output always matches its subject | phases 1–2 over-pruning |
 | `Pattern` | for side-condition-free patterns, matching leaves `KernelState` unchanged except for messages | the backtracking rule (§4.5.2) |
 | `Pattern` | `matchOne ≡ listToMaybe <$> matchAll` | the observation functions diverging |
@@ -3668,7 +3988,7 @@ test-only builtin are skipped. Each input gets one verdict:
 - **agree:** structurally equal up to `Orderless` order, or a difference that Cassini evaluates
   to 0;
 - **disagree:** the difference is a nonzero number, or the message names differ;
-- **inconclusive:** anything else. Until 2a's zero test that includes every symbolic difference,
+- **inconclusive:** anything else. Until 2a's zero test that included every symbolic difference,
   and also an input on which Mathics3 raises a Python exception or runs past 30 seconds. Mathics3
   10.0.1 raises on an endless own-value chain (`RecursionError`), and its `Part` assignment fails
   on a list of indices. The limit is the driver's own `SIGALRM`: Mathics3's `evaluate` takes a
@@ -3683,6 +4003,23 @@ Mathics3's own failures; §10 has the counts at each milestone's completion.
 Eleven of those 15 were Mathics3 departing from WL's documented behaviour (`Protect`'s result,
 `Evaluate` inside `Hold`, `Power[x, y, z]`, `argx`). That is why the corpus is the higher authority
 for 1a's builtins.
+
+**The SymPy harness, as built at 2a.** `oracle/sympy_eval.py` reads FullForm calls of the
+polynomial builtins, translates their arguments (numbers, symbols, `Plus`, `Times`, `Power`,
+`Rational`, `Sin`, `Cos`, `E`) and runs SymPy's `gcd`, `cancel`, `together`, `resultant`,
+`discriminant`, `sqf`, `coeff` or `degree`, under `CASSINI_SYMPY_PYTHON` or else the Mathics3
+interpreter, which has SymPy as a dependency. Its cases are `oracle/sympy/`, and each side skips
+alone when its system is absent. SymPy's normal forms are not WL's, so its runs compare outputs
+alone, never messages, and almost always semantically. **The semantic comparison became `Equal`**
+for both externals at 2a: `True`, which is `isZero` of the difference (§5.6), agrees, where until
+then only a difference that evaluated to 0 did. Its first run: 37 SymPy inputs, all agreeing.
+`Cancel`, `Together` and `FactorSquareFree` only rewrite into an equal expression, so `Equal` alone
+cannot fail them: one that returned its argument would agree on every input. So in SymPy's runs
+equal outputs disagree where ours is the input's sole argument as evaluated and theirs is not
+(`leftAsArgument` in `test-support/Test/Script.hs`). Mathics3's runs do not check it: they compare
+the regression cases, where a no-op is often WL's own answer, and Mathics3 leaving a call such as
+`TrigExpand[Hold[…]]` unevaluated is equal to ours once evaluated; nine inputs would disagree there
+on WL's side.
 
 The Rubi problem corpus is the aspirational end state for `Integrate`; its size and timings are
 vendor-reported figures recorded in `notes/cas-haskell.md`, not measurements of this system. §7.8
@@ -3844,6 +4181,20 @@ of every input up to its own, since a session's state carries.
   change an output compared, and one that needs a builtin Cassini lacks can loop forever: Mathics3's
   `While[True, If[…, Return[…], i++]]` did, with `Increment` absent, and timed out the session's
   passing cases.
+
+**SymPy, as built at 2a.** SymPy's tests are Python asserts over its own API, so its corpus is
+generated rather than extracted: `corpus/tools/generate_sympy.py` holds inputs chosen from
+`sympy/polys/tests/test_polytools.py` and `test_rationaltools.py` — the GCD, `cancel`, `together`,
+resultant, discriminant and `sqf` tests, 62 cases, each citing its test function — and, run under
+SymPy 1.14.0, writes each as a FullForm WL call with SymPy's answer as its expected output. The
+output is vendored in `corpus/vendor/sympy/` with SymPy's licence and a `SOURCE` naming the
+version and the command. The index gains a seventh column, `structural` or `semantic`; a semantic
+case passes when Cassini evaluates `Equal` of the expected and actual outputs to `True`, which is
+`isZero` of their difference (§5.6), so SymPy's `(1 + (x + 1)^2)/(x + 1)^2` and WL's expanded
+numerator agree, and unless the actual output is the input's argument unchanged where the expected
+one is not, as for the oracle (§7.5). A `Together` that returned its input passed all 19 of its
+semantic cases before that check and fails them all after it. Its one failure on first run was `cancel((E^(2x) + 2E^x + 1)/(E^x + 1))`, which
+§5.1's symbolic powers now read.
 
 **Imported cases do not replace regression cases.** When one catches a bug, the fix still adds a
 numbered `test/regress/` case (§7.4): a corpus can be re-pinned, and the regression corpus must not
@@ -4105,6 +4456,21 @@ reference, so "our GCD is slow" can be told apart from "polynomial GCD is slow".
 point where the modular algorithm overtakes subresultant PRS, because that crossover is the
 dispatcher's input.
 
+**As built at 2a** (`bench/Bench/Poly.hs`), over rungs 1–3 and `poly`'s own `GcdDomain` and
+multiplication, on fixed pseudo-random inputs with a common factor of a third of their degree. In
+ℤ[x] the subresultant rung is within 1.5× of `poly`'s GCD at degree 24 (0.32 ms against 0.22) and
+4.5× at degree 6, where the PRS's set-up dominates; the Euclidean rung runs only at degree 6, past
+which its coefficients explode. `Multi`'s multiplication is 4× `Uni`'s at degree 64. The
+trivariate GCDs are run over ℚ and over ℤ on the same inputs, which is D1's measurement: at total
+degree 3 the subresultant rung takes 0.079 s over ℚ and 0.039 s over ℤ, and the primitive rung
+0.27 s and 0.040 s (§5.4). Before `Q` (§5.3) the same runs over ℚ took 0.31 s and 1.8 s.
+
+`toPolynomial` is measured too, on an expanded `(a + b + c + d + 1)^n` and on a product of powers of
+sums (§5.1). Its leaves, the variables, numbers, 0 and 1, are built in the target layout, so every
+sum and product meets equal layouts and none is reindexed. Building each in its own layout, as
+first built, cost 15 ms and 20 MB for the 1001 terms at `n = 10`; it now costs 9 ms and 17 MB.
+`toRationalFunction` builds its leaves the same way.
+
 Gröbner bases live in `cassini-slow`, benchmarked on a small fixed set of ideals **with a timeout** —
 a double-exponential benchmark without one eventually becomes a hang. The number to watch is the
 Buchberger/F4 ratio on the same inputs, not absolute time.
@@ -4119,7 +4485,9 @@ of automatic simplification and user rules through `runScript`; 1b adds the patt
 sequence variables, `Orderless` sums and definitions that need them (43 MB allocated, from 1a's
 22 MB); 1c adds infix parsing, printing and differentiation: thirteen infix inputs with pure
 functions, user derivatives and repeated and partial `D`, and every output printed by
-`Cassini.Syntax.Pretty` (106 MB); and 2a polynomial arithmetic. A gate that waited for the full workload would be off
+`Cassini.Syntax.Pretty` (106 MB); and 2a polynomial arithmetic: six infix inputs of
+`PolynomialGCD`, `Cancel`, `Together`, `Resultant`, `FactorSquareFree` and an `Equal` that
+`isZero`'s layer 3 decides (137 MB under hash interning, 160 MB under the weak table). A gate that waited for the full workload would be off
 through Stage 1, the most refactor-heavy stretch of the project. Each extension is a deliberate
 baseline regeneration, with the commit message saying what the workload gained.
 
@@ -4135,7 +4503,13 @@ machine, and gating on them produces flaky builds that get disabled.
   make it flaky or meaningless, so until one exists, time is reported, not gated.
 
 Baselines live in `bench/baseline/`, one per GHC version (cross-version comparison is meaningless),
-and are regenerated deliberately, with the commit message saying why.
+and are regenerated deliberately, with the commit message saying why, **from a complete run**. A
+benchmark that times out writes no row, and the 2026-11-29 regeneration kept the old rows for two
+that did: `expandTrigRules` over `a1 + … + a32` and `a64` had hung since 2026-11-21, when the
+infinity pass's uncached walk arrived (§3.3's `exprFlags`), and CI, which runs EndToEnd alone, did
+not see it. So `check-allocation.py` fails a baseline row the run lacks, and the nightly workflow
+runs every benchmark under both `intern` settings with `--advisory`, which reports the
+microbenchmarks' allocation without gating it and fails only on a timeout or a missing row.
 
 ### 8.7 What is not measured
 
@@ -4507,7 +4881,9 @@ Waits for 1c. **Done when** Cohen's Examples 7.15–7.18 simplify to 0, Fig. 7.9
   Expect D16, D18, D19 and D20 to account for most divergence entries here; one that none of them
   explains is a finding.
 
-**Done 2026-11-18, but for the clause that waits for 2a.** Cohen's Examples 7.15 and 7.16 contract
+**Done 2026-11-18, but for the clause that waited for 2a, which closed with 2a on 2026-11-29:
+`isZero` returns `Just True` for `Sin[x]^2 + Cos[x]^2 - 1` by layer 3′, a unit test in
+`Test.Cassini.Zero`.** Cohen's Examples 7.15 and 7.16 contract
 to 0, 7.17 simplifies to 0 by expansion then contraction while contraction alone leaves Cohen's
 three terms, and 7.18's difference simplifies to 0 while its left side alone is unchanged, as the
 appraisal says. Fig. 7.9's rows reproduce as §4.11 specifies, and `Sin`, `Cos` and `Tan` of
@@ -4641,6 +5017,47 @@ worked examples of `geddes_czapor_labahn1992_*.pdf` ch. 7 as unit tests — and 
   decomposition vendored (§7.8); they and the Wolfram pages of this milestone's builtins are
   triaged.
 
+**Done 2026-11-29.** Geddes et al.'s ch. 7 examples are unit tests: Knuth's pair's Euclidean,
+primitive and subresultant PRSs (Examples 7.3, 7.4, 7.6, with 7.6's printed sign corrected, §5.4),
+7.7's zero resultant, 7.15's GCD over ℤ, and 7.16's and 7.17's GCDs in ℤ[x, y, z], by every rung.
+`isZero` never returned `Just` wrongly in §7.3's `Zero` row at 1,000 tests on four random seeds;
+`Cancel[(x^2 - 1)/(x - 1)]` is `1 + x` and `(x + 1)^2 == x^2 + 2 x + 1` is `True`, which WL 15.0.1
+leaves unevaluated (D54). The elementary track's last clause closed: `Sin[x]^2 + Cos[x]^2 - 1` is
+`Just True` by layer 3′. Both suites pass under both `intern` settings with `-Werror`, `hlint`,
+`ormolu`, the layering fixtures, the Haddock floor and the doctests.
+
+- **Tests.** The `Algebra` row over `Integer`, `Rational`, `Uni` and `Multi`, with `UnitNormal`'s
+  laws; the `Poly` rows, the rungs agreeing as one normal GCD and with `poly`'s over ℤ, and the ℤ
+  route agreeing with the generic one; the `Poly.Multi` row; squarefree decomposition multiplying
+  back with squarefree, pairwise coprime factors; the `Zero` row; and 173 of WL 15.0.1's answers
+  for the nine builtins, through the Wolfram Cloud MCP, with two pinned departures.
+- **Benchmarks.** §8.5 as recorded there, and D1 checked against `perf` and kept, with the ladder
+  moved onto ℤ for ℚ inputs (§5.4); D13's trigger did not fire. Every existing benchmark is within
+  the gate; the §8.6 workload gained polynomial arithmetic and both baselines were regenerated. Two
+  rows, `expandTrigRules alone` at 32 and 64 terms, run past tasty-bench's 100-second timeout on
+  this machine, on the milestone's parent commit too, and keep their earlier baselines.
+- **Oracle.** 875 inputs: 690 agree, 137 are listed and 48 inconclusive, none disagreeing; the one
+  new inconclusive, `Variables`' order (D8), is listed after the run. SymPy
+  arrived, with `oracle/sympy/`'s 37 inputs all agreeing, and the semantic comparison became
+  `Equal`. The new Mathics3 inputs are `oracle/cases/polynomial.in` and regression cases
+  0121–0123.
+- **Corpus.** Wolfram: 2,126 cases in scope (2,047 at the control-flow track), 1,787 passing, 287
+  listed, 52 failing, all 52 from before; Expreduce 917, 853 and 64; Mathics3 222, 205 and 17;
+  SymPy, new, 62 and all 62. 69 Wolfram, 82 Expreduce and 62 SymPy cases were added after a person
+  read them. Listed: D54 1, D55 10, `Expreduce` 4 (`Exponent` of a rational function, which WL
+  leaves), `Mathics3` 1 and §4.11 1; `wolfram/Riffle/BasicExamples/2`, which PR 33 fixed, left D53.
+
+The departures it found are recorded in their sections:
+
+- `Ord Expr`, through a boot file (§3.5);
+- the bridge's expanded reading, its rational reading, and symbolic powers (§5.1);
+- the `Multi` record beside its instances, and layout-dependent normalization (§5.2);
+- `UnitNormal` as the whole of `Cassini.Algebra.Class` (§5.3);
+- rung 1 as the Euclidean PRS, the book's sign, and the ladder over ℤ for ℚ (§5.4);
+- the free-symbol test and the infinity guard in `isZero` (§5.6);
+- the builtins' result forms (§6.5); SymPy in the oracle and the corpus (§7.5, §7.8);
+- D1 and D13 checked; D54 and D55 opened.
+
 #### 2b — modular methods and factorization
 
 GCD rungs 4–5 (§5.4), and factorization over ℤ (§5.5 steps 2–4), with `Factor`, `Factor[…, Modulus
@@ -4738,6 +5155,7 @@ document requires it.
 | `haskeline`, `unix` | the interactive loop's line editing and history, and its SIGINT handler (§4.10); in `cassini-repl` only (D7) | L5 |
 | `poly`, `semirings` | polynomial substrate and coefficient classes (§5.3) | A |
 | `tasty`, `tasty-hunit`, `tasty-quickcheck`, `tasty-golden`, `tasty-bench` | §7, §8 | test |
+| `rounded` | the numeric laws' second precision, 256-bit MPFR beside `Double` (§7.3); binds the C library MPFR, which CI installs. Test-only: the library's numbers stay exact (D9) | test |
 
 Deliberately *not* dependencies: `enummapset`, whose `EnumMap` held the four rule tables until a
 record replaced it (§4.2); `lens`, for which `optics-core` stands in (§2.3). The structure
@@ -4758,7 +5176,7 @@ answer, not a deletion.
 
 | # | Decision | Trigger to revisit |
 | :--- | :--- | :--- |
-| D1 | `Integer` over a custom bignum (§3.1) | milestone 2a's polynomial benchmarks (§10) showing `Integer` overhead dominating |
+| D1 | `Integer` over a custom bignum (§3.1). **Checked 2026-11-29 at milestone 2a, and stands.** `perf` over §8.5's GCDs puts most of the time in GMP's division and `integerRem`, but it is `Ratio`'s reduction of every ℚ coefficient by an integer GCD, not bignum overhead: the same trivariate GCDs over ℤ ran ten times faster with a quarter of the allocation, and the builtins now run the ladder over ℤ (§5.4). A custom bignum would speed the same divisions, not remove them. **Rechecked 2026-12-02:** most of that reduction was base's generic `gcd`, reached unspecialised through `semirings`' `Ratio` instances; with ℚ as `Q` (§5.3) the gap over ℤ is 2×, and `perf` on a dense resultant puts the time in GMP's multiplication, so `Integer` still stands | milestone 2b's modular rungs (§8.5) showing `Integer` arithmetic dominating with ℚ out of the loop |
 | D2 | Interning on or off (§3.4). **Answered 2026-11-18: off.** On §8.4's real `Expand` workload, `(a+b+c+d)^30`, hash-only takes 108 ms and allocates 194 MiB, and the weak table takes 230 ms and 339 MiB: the table loses the gate on both counts, by more than on the proxy. It still wins residency (60 MiB peak over the whole run, against 105 MiB). The row as it stood: **Provisionally off, 2026-10-04**, on §8.2's proxy (GHC 9.12.4, plain `cabal bench` as §8.1 requires, one developer machine; figures from `bench/baseline/ghc-9.12.4-{hash,intern}.csv` as regenerated 2026-10-06). The weak table loses the gate on both counts. For the `(a+b+c+d)^30` swell, hash-only takes 26 ms and allocates 31 MiB, and the table takes 36 ms and allocates 70 MiB. The table wins residency, with peak memory of 16 MiB against 82 MiB over the whole run, and it wins equality of equal terms built apart, 2.5 ns against 784 µs on a depth-14 tree. It also builds that tree in about the same time and deep-`substitute`s it in under 60% of the time, but it allocates about twice as much doing either. Most of the table's allocation is one `IORef`, one `Weak` and one `HashMap` path copy per new node. | a workload where residency, not time or allocation, is the limit, or a GHC release that changes the table's per-node cost |
 | D3 | `recursion-schemes` over `uniplate` (§3.6) | traversal showing up in the §8.4 profile |
 | D4 | QuickCheck over Hedgehog (§7.3) | shrinking quality becoming the reason counterexamples go uninvestigated |
@@ -4770,7 +5188,7 @@ answer, not a deletion.
 | D10 | SMT-backed zero testing not adopted (§5.6) | polynomial side conditions needing more than layer 3 decides |
 | D11 | `logict` inside `MatchT` over a hand-rolled continuation type (§4.5.2, §9.2). **Measured 2026-10-10 (1b), trigger not fired:** on §8.3's sequence-variable grid allocation per match is flat at 5.0–5.5 KB from 31 to 4495 matches, and does not grow with the number of variables (§8.3's results). Most of it is the substitution map and the bindings, which any monad would build. `logict` stays | §8.3's allocation per match growing with the number of matches or the depth of backtracking on the grid, or a profile putting `LogicT`'s binds ahead of the matchers' own work |
 | D12 | Single-GHC CI, pinned to `base ^>=4.21.2.0` (§2.8) | GHC 9.14 reaching a Stackage LTS, or a Hackage upload needing a wider bound; widening the bound and the matrix is one change |
-| D13 | **Decided 2026-09-23:** polynomials carry their variables at runtime and every operation aligns them (§1.1, §5.2). Type-level arity is not adopted — it cannot catch same-arity mixing (ℚ[x,y] with ℚ[y,z]) — and type-level labels cannot name generalized variables | §8.5 profiles showing alignment or reindexing cost dominating |
+| D13 | **Decided 2026-09-23:** polynomials carry their variables at runtime and every operation aligns them (§1.1, §5.2). Type-level arity is not adopted — it cannot catch same-arity mixing (ℚ[x,y] with ℚ[y,z]) — and type-level labels cannot name generalized variables. **Checked 2026-11-29 at milestone 2a:** in `perf` over §8.5's GCDs, `align` is 0.05% of the samples and monomial comparison 0.6% | §8.5 profiles showing alignment or reindexing cost dominating |
 | D14 | No evaluated-expression marker; the fixed point re-evaluates settled subterms (§4.4). A round that fires no rule, or fires a user rule, is already known to be a fixed point and is not repeated, unless step 5 spliced a held `Sequence`, which starts over. That is §4.4's bug fix for repeated messages, not the marker. The fix is partial: a built-in's result goes round again with its unevaluated siblings, so `Plus[Part[{1, 2}, 3], x, x]` emits `Part::partw` twice, where WL emits it once (found 2026-10-09 in the PR #12 review) | §8.4's fixed-point benchmark showing re-evaluation dominating; or a message repeated by a built-in's round becoming an oracle or corpus divergence |
 | D15 | No numerical layer in `isZero` (§5.6) | D9 delivering interval arithmetic with certified bounds |
 | D16 | No `Sin[x]/Cos[x] → Tan[x]` in automatic evaluation, unlike WL: it would undo `Trig_substitute` inside `Simplify` (§4.11) | wanting WL's `Tan` spelling in output — answered first by a rewrite in `Cassini.Syntax.Pretty`, not by an evaluation rule |
@@ -4808,9 +5226,11 @@ answer, not a deletion.
 | D48 | **Opened 2026-11-18, in the elementary-functions track's corpus triage.** WL features on the elementary pages that no track builds: an elementary function of an infinity (`ArcTan[Infinity] → π/2`, `Exp[-Infinity] → 0`), `ArcTan[x, y]`, `D` to a symbolic order (`D[Sin[x], {x, n}]`) or of a function of a list argument, `Expand`'s second argument, and `b^Log[b, x] → x`. The corpus lists each such case as D48 | a corpus measurement (§7.9) putting one of them among the most-wanted missing behaviours, or §4.15's infinity pass landing, which makes the first cheap |
 | D49 | **Opened 2026-11-18, in the elementary-functions track.** §4.15 step 2 splits a fraction's radical, `(2/3)^(1/2) → 2^(1/2)·3^(-1/2)`, and WL 15.0.1 does not: it keeps `Sqrt[2/3]` whole. D39 settled a like question for WL; this one is kept as designed for now, because the canonical form for prime radicands, and the inverse tables' one spelling per value, rest on the split, and nothing yet shows what WL's own rule for a fraction under a radical is | WL's rule read off its answers for a table of fractions under radicals (`Sqrt[2]/Sqrt[3]`, `Sqrt[3/8]`, `(2/3)^(3/2)`), as D39's was; or a corpus or oracle case that the split makes fail |
 | D50 | **Answered 2026-11-25, with the control-flow track:** `overList` threads over `List`, `Equal`, `Unequal`, the four orderings, `Rule`, `And`, `Or` and `Not`, for all four builtins at once, so `Expand[(1 + x)^2 == a]` is `1 + 2 x + x^2 == a` (§4.12). The row as it stood: **Opened 2026-11-18, from the elementary-functions track's review.** WL 15.0.1 threads `Expand`, `TrigExpand`, `TrigReduce` and `Simplify` over equations, inequalities, rules and logic heads as well as lists, none of them `Listable`: `Expand[(1 + x)^2 == a]` is `1 + 2 x + x^2 == a`. Here they thread over a list only, through `Cassini.Builtins.Held.overList` (§4.12), so `Expand[(1 + x)^2 == a]` stays as it is. The three trigonometric ones reach an equation's sides anyway, because Cohen's procedures descend into every head (D51); `Expand` does not | `Equal` and the inequalities landing in the control-flow track (§4.14): widen `overList` to the heads WL threads over, for all four at once |
-| D51 | **Opened 2026-11-18, from the elementary-functions track's review.** Cohen's `Expand_trig` and `Contract_trig` descend into every complete subexpression (§7.1 Exercise 8, §4.12), and WL 15.0.1's `TrigExpand` and `TrigReduce` do not descend into a head they do not know or into an exponent's base: `TrigExpand[f[Sin[2 x]]]`, `TrigExpand[E^Sin[2 x]]` and `TrigExpand[Sqrt[Sin[2 x]]]` stay as they are there, and expand here. `Simplify` agrees, giving `f[1]` for `f[Sin[x]^2 + Cos[x]^2]` in both. Kept as designed, because Definitions 7.4 and 7.11 and their property laws are stated over every subexpression | a corpus or oracle case that the descent makes fail, or WL's rule for which heads it enters read off a table of probes |
+| D51 | **Answered in part 2026-11-30, in PR 34's review, for a sine's or cosine's argument:** expansion reads it as written, as WL 15.0.1 does, and does not expand inside it (§4.12). `TrigExpand[Sin[(x + 1)^7]]`, `TrigExpand[Sinh[Cosh[7 Pi]]]` and `TrigExpand[Sin[x + Sin[2 y]]]`'s inner `Sin[2 y]` stay as written in both; a number distributes over a sum and an integer multiple of anything else is a multiple angle, as in WL. Expanding inside multiplied out to millions of terms, and the zero test's layer 3′ made it reachable from `Equal`, where `Sinh[Cosh[13 Pi] + 3/2 Pi] == 0` exhausted memory. Definition 7.4's row and the `expandTrig` law now hold outside the arguments. The rest of the row stays open: expansion still descends into unknown heads and exponent bases, and contraction into everything, arguments included, which costs nothing like the same. The row as it stood: **Opened 2026-11-18, from the elementary-functions track's review.** Cohen's `Expand_trig` and `Contract_trig` descend into every complete subexpression (§7.1 Exercise 8, §4.12), and WL 15.0.1's `TrigExpand` and `TrigReduce` do not descend into a head they do not know or into an exponent's base: `TrigExpand[f[Sin[2 x]]]`, `TrigExpand[E^Sin[2 x]]` and `TrigExpand[Sqrt[Sin[2 x]]]` stay as they are there, and expand here. `Simplify` agrees, giving `f[1]` for `f[Sin[x]^2 + Cos[x]^2]` in both. Kept as designed, because Definitions 7.4 and 7.11 and their property laws are stated over every subexpression | a corpus or oracle case that the descent makes fail, or WL's rule for which heads it enters read off a table of probes |
 | D52 | **Opened 2026-11-18, from the elementary-functions track's review.** `simplifyE`'s per-node `step` (§4.11) dispatches by head to the functions the builtins register for `Plus`, `Times`, `Power` and the elementary heads, and keeps its own list of the heads that propagate `Indeterminate` where the evaluator reads `NumericFunction`; the two agree only by being kept in step. The internal elementary rules also return their unchanged input as "no rule", which `simplifyElementary` turns back into `Nothing`. Deferred, because only those 23 heads reach `step` from evaluator output today. The intended change: one pure table of node rules, `Symbol → Vector Expr → Maybe (Either Undefined Expr)`, from which both the builtins' downvalues and `step` are drawn, the rules returning `Nothing` for no rule | the control-flow track's first new `NumericFunction` head, or §4.15's infinity pass, which `simplifyE` gains then |
 | D53 | **Opened 2026-11-25, in the control-flow track's triage.** WL forms and messages on the track's pages that it does not build: `Partition`'s padding and alignment, `Riffle`'s and `Thread`'s sequence specifications, `MapIndexed`'s and `MapThread`'s levels, `Array`'s origins and heads, `Join` at a level, `All` in `Extract` and `MapAt` positions, `ReplacePart` on heads and by negative-index patterns, `Table` over indexed variables (`Table[x[1]^2, {x[1], 3}]`), `Max`/`Min` dropping a dominated argument, `Binomial` and `Factorial` of symbolic or infinite arguments beyond the product form, `Round[-x] → -Round[x]`, symbolic `Mod`, a condition inside a `Module` on a rule's right-hand side, the argument-count messages (`Sin::argx`, `Log::argt`), built-in message text (`General::argx`'s), and `D` of `If` and of a pure function. The corpus lists each such case as D53 (83 at the track's end) | a corpus measurement (§7.9) putting one of them among the most-wanted missing behaviours; or D44's trigger, the triage showing one blocking more cases than a builtin of the first set |
+| D54 | **Opened 2026-11-29, in milestone 2a's triage.** `Equal` decides a polynomial, rational or trigonometric identity through `isZero`'s layers 3 and 3′ (§4.14, §5.6): `(x + 1)^2 == x^2 + 2 x + 1` is `True`, as §10's 2a criterion asks. WL 15.0.1 leaves it unevaluated until it is expanded (`wolfram/Equal/Scope/SymbolicEqualities/2`). Only `True` is ever decided where WL leaves an equation; `False` still waits for a free-symbol-free difference. **Cost, 2026-11-30, in PR 34's review:** deciding more must not hang where WL answers at once by leaving the equation alone. Layer 3 shows a non-identity non-zero by one exact evaluation mod a prime before it would expand, and layer 3′ is skipped past a budget on the expansion's size (§5.6). A large *true* identity still costs its expansion, uncapped | an equation solver (`Solve`, §6.4) or a user program that needs an identity left as an equation, as WL leaves it |
+| D55 | **Opened 2026-11-29, in milestone 2a's triage.** WL forms of 2a's builtins it does not build (§6.5): `Resultant` and `Discriminant` of factored input as a product of differences; `Coefficient` by a symbolic exponent (`x^s x` by `x^s` is `x`); `Together` and `FactorSquareFree` reading `x` as `(x^(1/2))^2` and `x^(-2/5)` as a denominator, and `Together` taking a common exponential factor out of a numerator; `Together`'s `Modulus` and `Trig` options; and `Exponent` of one term over a denominator in the form, which WL answers (`{1}` for `a x/(3 + x^3)`) though it leaves `(1 + x)/(3 + x)` unevaluated. Ten corpus cases are listed | milestone 2b's `Factor`, which the factored forms need; or a corpus case outside this list |
 
 ### 11.3 Provenance
 

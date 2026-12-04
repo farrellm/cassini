@@ -6,15 +6,17 @@
 module Test.Cassini.Pattern (tests) where
 
 import Cassini.Attributes (isFlat, isOrderless)
-import Cassini.Core.Expr (Expr, apply, mkApp, mkSymbol, pattern App, pattern Sym)
+import Cassini.Core.Expr (Expr, apply, mkApp, mkNumber, mkSymbol, pattern App, pattern Int_, pattern Sym)
 import Cassini.Core.Order (compareCanonical)
-import Cassini.Core.Symbol (globalSymbol, sPattern, sSequence)
+import Cassini.Core.Symbol (globalSymbol, sPattern, sRational, sSequence)
 import Cassini.Eval.Kernel (KernelState (..))
+import Cassini.Number (fromRational')
 import Cassini.Pattern (Binding (..), Subst)
 import Cassini.Pattern.Match (matchAll, matchOne)
 import Cassini.Pattern.Net qualified as Net
 import Cassini.Rules (SymbolInfo (..))
 import Data.Map.Strict qualified as Map
+import Data.Ratio ((%))
 import Data.Vector qualified as V
 import Test.Gen (genExpr, genPattern, shrinkExpr)
 import Test.Kernel (ff, run, stateWith)
@@ -101,9 +103,19 @@ instantiate sigma = go
       _ -> Nothing
 
 -- | Flatten @Flat@ heads and sort @Orderless@ ones, bottom up: equal up to
--- the attributes the matcher reads.
+-- the attributes the matcher reads. And read a canonical @Rational[n, d]@
+-- as the number: to every compound pattern a fraction is @Rational[n, d]@
+-- (DESIGN.md §4.5.1, D37), so @h_[s___]@ matches @1/2@ with @h@ bound to
+-- @Rational@, and instantiating it builds the application, which the
+-- evaluator reads as the number and 'Eq' does not.
 normalize :: Expr -> Expr
 normalize = \case
+  App (Sym r) as
+    | r == sRational,
+      [Int_ n, Int_ d] <- V.toList as,
+      d > 1,
+      gcd n d == 1 ->
+        mkNumber (fromRational' (n % d))
   App h as ->
     let h' = normalize h
         as' = map normalize (V.toList as)

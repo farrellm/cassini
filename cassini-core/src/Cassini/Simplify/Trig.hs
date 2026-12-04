@@ -17,10 +17,17 @@
 --
 -- Every intermediate is built with "Cassini.Simplify.Elementary"'s 'nodeE',
 -- so a @Cos[π/6]@ that expansion exposes becomes a number mid-algorithm,
--- which Example 7.17 needs. An argument a formula builds is algebraically
--- expanded before the function is applied: Definitions 7.4 and 7.11 require
--- every complete subexpression to be expanded, and @Cos[2 (x + y)]@ and
+-- which Example 7.17 needs. An argument contraction builds is algebraically
+-- expanded before the function is applied: Definition 7.11 requires every
+-- complete subexpression to be expanded, and @Cos[2 (x + y)]@ and
 -- @Cos[2 x + 2 y]@ would otherwise be two spellings that do not cancel.
+--
+-- Expansion reads a sine's or cosine's argument as it is written, as
+-- WL 15.0.1's @TrigExpand@ does, and not as §7.1 Exercise 8 asks (D51):
+-- the formulas take its sums, its integer multiples and a number times a
+-- sum, and nothing inside it is expanded. Expanding inside first turns
+-- @Sin[(x + 1)^7]@ into multiple angles of @21 x^5@ and @35 x^4@, whose
+-- product has millions of terms.
 module Cassini.Simplify.Trig
   ( expandTrig,
     contractTrig,
@@ -32,12 +39,12 @@ module Cassini.Simplify.Trig
   )
 where
 
-import Cassini.Core.Expr (Expr, mkNumber, pattern App, pattern Call, pattern Int_, pattern Num)
+import Cassini.Core.Expr (Expr, mkRational, pattern App, pattern Call, pattern Int_, pattern Num)
 import Cassini.Core.Symbol (sPlus, sPower, sTimes)
-import Cassini.Number (Number (NInt), fromRational')
 import Cassini.Simplify.Automatic (Undefined (..))
 import Cassini.Simplify.Elementary (Fn (..), call, everyNode, fnOf, negateE, plus, power, rebuildArgs, rebuildE, subterms, times)
-import Cassini.Simplify.Rational (algebraicExpand, algebraicExpandFrom, choose, denominator', expandMainOp, isAlgebraicExpanded, numerator', rationalizeExpression)
+import Cassini.Simplify.Rational (algebraicExpand, algebraicExpandFrom, choose, denominator', expandMainOp, isAlgebraicExpanded, isAlgebraicExpandedNode, numerator', rationalizeExpression)
+import Cassini.Structure (angleTerms)
 
 -- $setup
 -- >>> import Cassini.Core.Expr (apply, mkSymbol)
@@ -106,9 +113,13 @@ trigSubstitute = go
     reciprocal g a = call g a >>= (`power` Int_ (-1))
 
 -- | Cohen's @Expand_trig@ (Fig. 7.3), strengthened as §7.1 Exercise 8 asks
--- so that every complete subexpression is also algebraically expanded, and
--- extended to @Sinh@ and @Cosh@ (Exercise 9). @Tan@ and the others are
--- substituted first.
+-- so that every complete subexpression outside a sine's or cosine's
+-- argument is also algebraically expanded, and extended to @Sinh@ and
+-- @Cosh@ (Exercise 9). An argument is read as written (D51). @Tan@ and the
+-- others are substituted first.
+--
+-- >>> expandTrig (apply (fnSymbol Sin) [apply sPower [apply sPlus [x, Int_ 1], Int_ 7]])
+-- Right Sin[Power[Plus[1, x], 7]]
 --
 -- >>> expandTrig (apply (fnSymbol Sin) [apply sPlus [x, y]])
 -- Right Plus[Times[Cos[y], Sin[x]], Times[Cos[x], Sin[y]]]
@@ -119,16 +130,16 @@ expandTrig = trigSubstitute >=> expandSubstituted
 expandSubstituted :: Expr -> Either Undefined Expr
 expandSubstituted = go
   where
-    go u = case u of
-      App h as -> do
-        (as', v) <- rebuildArgs go h as
-        w <- case sinCos v of
-          Just (fam, isSin, a) -> pick isSin <$> rulesFor fam a
-          Nothing -> Right v
-        -- the operands, and theirs: each is a result of go, so expanded,
-        -- and a rebuilt node reuses them, a sum's terms spliced in a level down
-        algebraicExpandFrom (subterms 1 as') w
-      _ -> Right u
+    go u = case sinCos u of
+      -- the argument as written: not expanded, and not walked
+      Just (fam, isSin, a) -> rulesFor fam a >>= algebraicExpand . pick isSin
+      Nothing -> case u of
+        App h as -> do
+          (as', v) <- rebuildArgs go h as
+          -- the operands, and theirs: each is a result of go, so expanded,
+          -- and a rebuilt node reuses them, a sum's terms spliced in a level down
+          algebraicExpandFrom (subterms 1 as') v
+        _ -> Right u
     pick isSin (s, c) = if isSin then s else c
 
 -- | Cohen's @Expand_trig_rules@: the pair @(sin A, cos A)@, so that a sum of
@@ -137,20 +148,30 @@ expandSubstituted = go
 expandTrigRules :: Expr -> Either Undefined (Expr, Expr)
 expandTrigRules = rulesFor Circular
 
--- | @Expand_trig_rules@ for either family.
+-- | @Expand_trig_rules@ for either family, over the argument's
+-- 'angleTerms'.
 rulesFor :: Family -> Expr -> Either Undefined (Expr, Expr)
-rulesFor fam a = case a of
-  Call p (t : ts@(_ : _)) | p == sPlus -> sumRules fam (t :| ts)
-  Call t (Int_ n : _ : _) | t == sTimes -> do
-    theta <- times [mkNumber (fromRational' (1 / fromInteger n)), a]
-    (s1, c1) <- rulesFor fam theta
-    let m = abs n
-    sinN <- multiple fam True m s1 c1
-    cosN <- multiple fam False m s1 c1
-    -- sin and sinh are odd, cos and cosh even (§7.1 Exercise 5)
-    sinN' <- if n < 0 then negateE sinN else Right sinN
-    pure (sinN', cosN)
-  _ -> (,) <$> call (sinOf fam) a <*> call (cosOf fam) a
+rulesFor fam = sumRules fam . angleTerms
+
+-- | The pair for one term: an integer multiple other than 1 by the
+-- multiple-angle formulas, and any other term as it stands.
+angleRules :: Family -> (Rational, Expr) -> Either Undefined (Expr, Expr)
+angleRules fam (q, theta)
+  | denominator q == 1,
+    n /= 1,
+    n /= 0 = do
+      (s1, c1) <- angleRules fam (1, theta)
+      let m = abs n
+      sinN <- multiple fam True m s1 c1
+      cosN <- multiple fam False m s1 c1
+      -- sin and sinh are odd, cos and cosh even (§7.1 Exercise 5)
+      sinN' <- if n < 0 then negateE sinN else Right sinN
+      pure (sinN', cosN)
+  | otherwise = do
+      a <- if q == 1 then Right theta else times [mkRational q, theta]
+      (,) <$> call (sinOf fam) a <*> call (cosOf fam) a
+  where
+    n = numerator q
 
 -- | Lines 1–6 of @Expand_trig_rules@, on the terms of the sum: the first
 -- term's pair, and the pair of the rest by recursion. Cohen's line 3 forms
@@ -158,11 +179,11 @@ rulesFor fam a = case a of
 -- instead gives the same pairs without building a sum of the remaining terms
 -- at every level, which would make the construction quadratic in the
 -- number of terms (§8.4).
-sumRules :: Family -> NonEmpty Expr -> Either Undefined (Expr, Expr)
+sumRules :: Family -> NonEmpty (Rational, Expr) -> Either Undefined (Expr, Expr)
 sumRules fam = \case
-  t :| [] -> rulesFor fam t
+  t :| [] -> angleRules fam t
   t :| (r : rest) -> do
-    (sf, cf) <- rulesFor fam t
+    (sf, cf) <- angleRules fam t
     (sr, cr) <- sumRules fam (r :| rest)
     s <- sequence [times [sf, cr], times [cf, sr]] >>= plus
     c <- sequence [times [cf, cr], times ([Int_ (-1) | fam == Circular] <> [sf, sr])] >>= plus
@@ -263,7 +284,7 @@ contractPower v = case v of
         terms <- forM [0 .. n] $ \j -> do
           arg <- times [Int_ (n - 2 * j), theta] >>= algebraicExpand
           f <- call fn arg
-          times [mkNumber (fromRational' (fromInteger (signOf j * choose n j) / 2 ^ n)), f]
+          times [mkRational (fromInteger (signOf j * choose n j) / 2 ^ n), f]
         plus terms
   _ -> Right v
 
@@ -280,7 +301,7 @@ contractProduct u = case u of
           sumArg <- plus [theta, phi] >>= algebraicExpand
           diffArg <- difference theta phi
           revArg <- difference phi theta
-          let half f x = call f x >>= \y -> times [mkNumber (fromRational' (1 / 2)), y]
+          let half f x = call f x >>= \y -> times [mkRational (1 / 2), y]
               neg x = x >>= negateE
               (cosF, sinF) = (cosOf fam, sinOf fam)
           terms <- case (sinA, sinB) of
@@ -326,22 +347,23 @@ simplifyTrig u = do
         _ -> pure q
 
 -- | Definition 7.4, strengthened per §7.1 Exercise 8 and extended to the
--- hyperbolic pair: no argument of a sine or cosine is a sum or a product with
--- an integer operand, and every complete subexpression is algebraically
--- expanded.
+-- hyperbolic pair, outside the arguments of a sine or cosine (D51): no
+-- argument of a sine or cosine is a sum, a product with an integer operand
+-- or a number times a sum, and every complete subexpression outside one is
+-- algebraically expanded. Inside an argument, anything goes.
 isTrigExpanded :: Expr -> Bool
-isTrigExpanded u = isAlgebraicExpanded u && everyNode ok u
+isTrigExpanded = outside
   where
-    ok v = case sinCos v of
-      Just (_, _, a) -> not (isSumOrIntegerProduct a)
-      Nothing -> True
-    isSumOrIntegerProduct = \case
-      Call p _ | p == sPlus -> True
-      Call t fs | t == sTimes -> any isInteger fs
-      _ -> False
-    isInteger = \case
-      Num (NInt _) -> True
-      _ -> False
+    outside v = case sinCos v of
+      Just (_, _, a) -> not (expandable a)
+      Nothing ->
+        isAlgebraicExpandedNode v && case v of
+          App h as -> outside h && all outside as
+          _ -> True
+    -- the formulas would expand it: a sum, or an integer multiple other than 1
+    expandable a = case angleTerms a of
+      (q, _) :| [] -> denominator q == 1 && q /= 1
+      _ -> True
 
 -- | Definition 7.11, extended to the hyperbolic pair: every product has at
 -- most one circular and at most one hyperbolic sine or cosine operand, no

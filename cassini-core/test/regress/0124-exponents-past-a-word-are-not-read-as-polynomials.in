@@ -1,0 +1,6 @@
+(* A monomial's exponents are Words: x^(2^64) read as a polynomial wrapped to x^0, so Equal proved x^(2^64) == 1 and (x^(2^63) + 1)^2 == 2 x^(2^63) + 2, and PolynomialGCD[x^(2^64 + 1), x^2] was x. A polynomial whose exponent would pass a Word is not built: Equal stays unevaluated, and so does a builtin that needs one. FactorSquareFree needs none for a power of a variable, and gives x^(2^64) as WL 15.0.1 does; nor does PolynomialGCD, which gives x^2 as WL does (0131). *)
+Equal[Power[x, 18446744073709551616], 1]
+Equal[Power[Plus[Power[x, 9223372036854775808], 1], 2], Plus[Times[2, Power[x, 9223372036854775808]], 2]]
+PolynomialGCD[Power[x, 18446744073709551617], Power[x, 2]]
+FactorSquareFree[Power[x, 18446744073709551616]]
+PolynomialGCD[Power[x, 3], Power[x, 2]]

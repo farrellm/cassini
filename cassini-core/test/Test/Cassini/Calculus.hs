@@ -80,8 +80,12 @@ tests =
 -- @h@ and @h/2@. A central difference is off by about @h²f‴/6@, which for a
 -- term like @g[(c x)^27]@ exceeded the tolerance about one run in a
 -- thousand, so a point where the two steps' differences disagree by more
--- than the tolerance is not one the difference can judge, and is discarded,
--- as are points where either side is undefined or @D@ stays unevaluated.
+-- than a tenth of the tolerance is not one the difference can judge, and is
+-- discarded, as are points where either side is undefined or @D@ stays
+-- unevaluated. A tenth, not the whole: where @h@ is not yet small enough for
+-- the error to fall as @h²@, extrapolating does not remove it, and
+-- @g[f[b], f[x]^-2]^(-1/2)@, with @f[x]@ near 0.1, passed the old check and
+-- missed by 0.13 in 646 a slope @D@ had to twelve digits.
 finiteDifferences :: (Int -> Gen Expr) -> Property
 finiteDifferences gen =
   forAllShrink (sized (gen . min 24)) shrinkExpr $ \e ->
@@ -98,7 +102,7 @@ finiteDifferences gen =
        in case (central h, central (h / 2), evalAt p d) of
             (Just fd1, Just fd2, Just slope)
               | abs slope < 1.0e6,
-                abs (fd1 - fd2) <= 1.0e-4 * max 1 (abs fd1 + abs fd2) ->
+                abs (fd1 - fd2) <= 1.0e-5 * max 1 (abs fd1 + abs fd2) ->
                   let fd = (4 * fd2 - fd1) / 3
                    in counterexample (T.unpack (ff d) <> " at " <> show p <> ": " <> show slope <> " vs " <> show fd) $
                         abs (slope - fd) <= 1.0e-4 * max 1 (abs slope + abs fd)

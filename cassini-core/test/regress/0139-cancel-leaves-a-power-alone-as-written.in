@@ -1,0 +1,10 @@
+(* Cancel took the content out of a lone power, so Cancel[(2 + 2 x)^5] was 32 (1 + x)^5. WL leaves a power alone as written, whatever its exponent's sign or its base's content, and takes the content out once the power is one factor of several. Every output is WL 15.0.1's (checked 2026-12-03). *)
+Cancel[Power[Plus[2, Times[2, x]], 5]]
+Cancel[Power[Plus[2, Times[2, x]], -3]]
+Cancel[Power[Plus[Rational[1, 2], Times[Rational[1, 2], x]], 3]]
+Cancel[Power[Plus[-2, Times[-2, x]], 3]]
+Cancel[Plus[Power[Plus[2, Times[2, x]], 3], 1]]
+Cancel[Times[Power[Plus[2, Times[2, x]], 3], y]]
+Cancel[Times[Power[Plus[2, Times[2, x]], -3], y]]
+Cancel[Times[3, Power[Plus[2, Times[2, x]], 5]]]
+Together[Power[Plus[2, Times[2, x]], 5]]

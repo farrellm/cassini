@@ -28,6 +28,9 @@ module Cassini.Core.Expr
     pattern Rat_,
     pattern Infinity,
     mkNumber,
+    mkRational,
+    mkTimes,
+    mkPlus,
     mkString,
     mkSymbol,
     mkApp,
@@ -36,12 +39,14 @@ module Cassini.Core.Expr
     exprArgs,
     exprArity,
     symbolOf,
+    infinityBearing,
   )
 where
 
-import Cassini.Core.Expr.Internal (Expr (exprShape), Shape (..), mkNode)
-import Cassini.Core.Symbol (Symbol, sDirectedInfinity, sInteger, sRational, sString, sSymbol)
-import Cassini.Number (Number (NInt, NRat))
+import Cassini.Core.Expr.Internal (Expr (exprFlags, exprShape), Shape (..), infinityBearingBit, mkNode)
+import Cassini.Core.Symbol (Symbol, sDirectedInfinity, sInteger, sPlus, sRational, sString, sSymbol, sTimes)
+import Cassini.Number (Number (NInt, NRat), fromRational')
+import Data.Bits (testBit)
 import Data.Vector qualified as V
 
 -- | A number.
@@ -149,3 +154,32 @@ symbolOf :: Expr -> Maybe Symbol
 symbolOf = \case
   Sym s -> Just s
   _ -> Nothing
+
+-- | A rational as a number, normalized: an integral value is an integer.
+mkRational :: Rational -> Expr
+mkRational = mkNumber . fromRational'
+
+-- | A product built as it stands, not simplified: 1 for no factors, the
+-- factor itself for one, and @Times@ otherwise. For factors already in
+-- the order and form a product of them needs.
+mkTimes :: [Expr] -> Expr
+mkTimes = \case
+  [] -> Int_ 1
+  [f] -> f
+  fs -> apply sTimes fs
+
+-- | A sum built as it stands, as 'mkTimes': 0 for no terms, the term itself
+-- for one, and @Plus@ otherwise.
+mkPlus :: [Expr] -> Expr
+mkPlus = \case
+  [] -> Int_ 0
+  [t] -> t
+  ts -> apply sPlus ts
+
+-- | Whether an expression is infinity-bearing (§4.15): @DirectedInfinity[…]@
+-- itself, a sum with an infinity-bearing term, a product with an
+-- infinity-bearing factor, or a power of an infinity-bearing base to a
+-- positive rational. Cached on the node, so O(1).
+infinityBearing :: Expr -> Bool
+infinityBearing e = testBit e.exprFlags infinityBearingBit
+{-# INLINE infinityBearing #-}

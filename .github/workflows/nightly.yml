@@ -1,7 +1,7 @@
 # DESIGN.md §2.8, D45: the suites too slow or too dependent for every commit.
 # The random-seed property run, cassini-corpus over the vendored Expreduce
-# corpus and the fetched Mathics3 one, and cassini-oracle against Mathics3 at
-# the version its manifests were read against. cassini-slow joins at 2b. The
+# corpus and the fetched Mathics3 one, cassini-oracle against Mathics3 at
+# the version its manifests were read against, and every benchmark (§8.6). cassini-slow joins at 2b. The
 # Wolfram documentation corpus is never on a runner (§7.9).
 name: Nightly
 
@@ -59,6 +59,10 @@ jobs:
           cabal-version: ${{ env.CABAL_VERSION }}
           cabal-update: true
 
+      # rounded, cassini-test's second precision, binds MPFR (§7.3)
+      - name: Install MPFR
+        run: sudo apt-get install --yes --no-install-recommends libmpfr-dev
+
       - name: Resolve the build plan
         run: cabal build all $CABAL_FLAGS --dry-run
 
@@ -79,6 +83,51 @@ jobs:
           echo "QuickCheck seed: \`$seed\` (${{ matrix.intern }})" >> "$GITHUB_STEP_SUMMARY"
           cabal test cassini-test $CABAL_FLAGS ${{ matrix.flag }} --test-show-details=direct \
             --test-options="--quickcheck-replay=$seed --quickcheck-tests=$QUICKCHECK_TESTS"
+
+  # Every benchmark, where CI runs only EndToEnd. A benchmark that times out
+  # fails cabal bench, and writes no row, which the check fails as missing;
+  # the microbenchmarks' allocation is reported, not gated (§8.6). The trig
+  # DAG benchmarks hung unseen from 2026-11-21 to 2026-12-03 without it.
+  benchmarks:
+    name: Every benchmark (${{ matrix.intern }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - intern: hash
+            flag: ""
+          - intern: intern
+            flag: -f intern
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: haskell-actions/setup@0f8e8c99d88aeb3fbfd523f1ef2c6f762d10d64d # v2
+        id: setup
+        with:
+          ghc-version: ${{ env.GHC_VERSION }}
+          cabal-version: ${{ env.CABAL_VERSION }}
+          cabal-update: true
+
+      # rounded, cassini-test's second precision, binds MPFR (§7.3)
+      - name: Install MPFR
+        run: sudo apt-get install --yes --no-install-recommends libmpfr-dev
+
+      - name: Resolve the build plan
+        run: cabal build all $CABAL_FLAGS --dry-run
+
+      - name: Restore the cabal store
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ steps.setup.outputs.cabal-store }}
+          key: ${{ runner.os }}-ghc-${{ env.GHC_VERSION }}-doctest-${{ env.DOCTEST_VERSION }}-${{ hashFiles('dist-newstyle/cache/plan.json') }}
+          restore-keys: ${{ runner.os }}-ghc-${{ env.GHC_VERSION }}-doctest-${{ env.DOCTEST_VERSION }}-
+
+      - name: Benchmarks
+        run: |
+          cabal bench cassini-bench $CABAL_FLAGS ${{ matrix.flag }} --benchmark-options="--csv $RUNNER_TEMP/out.csv"
+          python3 cassini-core/bench/check-allocation.py --advisory \
+            cassini-core/bench/baseline/ghc-9.12.4-${{ matrix.intern }}.csv "$RUNNER_TEMP/out.csv"
 
   oracle-and-corpus:
     name: Oracle and corpus, against Mathics3
@@ -102,6 +151,10 @@ jobs:
           python -m venv .venv
           .venv/bin/pip install --quiet "Mathics3==$MATHICS_VERSION"
           .venv/bin/python -c "import mathics; print('Mathics3', mathics.__version__)"
+
+      # rounded, cassini-test's second precision, binds MPFR (§7.3)
+      - name: Install MPFR
+        run: sudo apt-get install --yes --no-install-recommends libmpfr-dev
 
       - name: Resolve the build plan
         run: cabal build all $CABAL_FLAGS --dry-run

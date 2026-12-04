@@ -1,0 +1,5 @@
+(* A resultant reduced by squaring kept each power within 2^17 bits, because the substrate's rational arithmetic reduced every fraction with base's generic gcd, Euclid one rem at a time: semirings' instances for Ratio a are polymorphic, and the substrate reached them through Ring and UnitNormal dictionaries, unspecialised. Coefficients are now Cassini.Algebra.Rational.Q, whose instances use Rational's operations at the concrete type, which base specialises to GMP. A power with integer coefficients may now take 2^22 bits, so Resultant[1 + x^(2^20), x - 2, x], 2^(2^20) + 1, answers, as it does in WL 15.0.1. The values are taken mod 10^9 + 7 to keep this file small; Out[1], Out[3] and Out[4] are WL 15.0.1's, and Out[2], where WL timed out, is 2^(2^22) + 1 mod 10^9 + 7, the closed form Out[1] agrees with. *)
+Mod[Resultant[Plus[1, Power[x, 1048576]], Plus[-2, x], x], 1000000007]
+Mod[Resultant[Plus[1, Power[x, 4194304]], Plus[-2, x], x], 1000000007]
+Mod[Resultant[Plus[1, Power[x, 1048577]], Plus[3, x], x], 1000000007]
+Mod[Resultant[Plus[Power[x, 1048576], Times[5, x], 7], Plus[Power[x, 2], Times[3, x], -1], x], 1000000007]

@@ -293,3 +293,15 @@ control 41 Mathics3
 # MCP).
 0120-riffle-wants-a-list-first 1 Mathics3
 0120-riffle-wants-a-list-first 2 Mathics3
+
+# D8: Variables sorts its result in this evaluator's canonical order
+# (§3.5), which puts Sin[z] before x; WL and Mathics3 put it last.
+polynomial 24 D8
+# Mathics3: it issues no PolynomialGCD::lrgexp where a GCD is past the dense
+# limit; WL 15.0.1 does, through the Wolfram Cloud MCP, as the cases say (§5.4).
+0132-a-gcd-past-the-dense-limit-stays-unevaluated 2 Mathics3
+0132-a-gcd-past-the-dense-limit-stays-unevaluated 4 Mathics3
+0132-a-gcd-past-the-dense-limit-stays-unevaluated 5 Mathics3
+0132-a-gcd-past-the-dense-limit-stays-unevaluated 6 Mathics3
+0135-both-resultant-operands-past-the-dense-limit-and-lrgexp 8 Mathics3
+0135-both-resultant-operands-past-the-dense-limit-and-lrgexp 9 Mathics3

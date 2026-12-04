@@ -1,0 +1,1 @@
+Out[1]: Times[Power[x, -1], Power[Plus[1, x], -1], Power[Plus[2, x], -1], Plus[3, Times[2, x]]]

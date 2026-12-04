@@ -31,7 +31,10 @@ data Case = Case
     -- | The session's files, without extension, under the corpus directory.
     caseSession :: !FilePath,
     -- | The input it compares, or every input.
-    caseInput :: !(Maybe Int)
+    caseInput :: !(Maybe Int),
+    -- | Compared by @Equal@, which is 'Cassini.Zero.isZero', where the source
+    -- writes a normal form WL does not share (SymPy's, §7.8).
+    caseSemantic :: !Bool
   }
 
 -- | How a corpus writes its inputs: FullForm, or the infix syntax, which
@@ -59,9 +62,10 @@ inScope defined c =
     && not c.caseInexact
     && all (`HashSet.member` defined) c.caseSymbols
 
--- | The index the Expreduce and Mathics3 extractors write: per case, its ID,
--- status, session, input number, whether it is inexact, and its symbols.
--- 'Nothing' when the corpus is absent.
+-- | The index the Expreduce and Mathics3 extractors and SymPy's generator
+-- write: per case, its ID, status, session, input number, whether it is
+-- inexact, and its symbols; and SymPy's, whether it is compared
+-- @structural@ly or @semantic@ally. 'Nothing' when the corpus is absent.
 loadIndex :: FilePath -> IO (Maybe [Case])
 loadIndex dir = do
   let index = dir </> "index.tsv"
@@ -71,14 +75,16 @@ loadIndex dir = do
     else Just . mapMaybe row . drop 1 . lines . decodeUtf8 <$> readFileBS index
   where
     row line = case T.splitOn "\t" line of
-      [cid, status, session, input, inexact, symbols] ->
-        Just
-          Case
-            { caseId = cid,
-              caseStatus = status,
-              caseInexact = inexact /= "0",
-              caseSymbols = filter (not . T.null) (T.splitOn "," symbols),
-              caseSession = toString session,
-              caseInput = readMaybe (toString input)
-            }
+      [cid, status, session, input, inexact, symbols] -> Just (fields cid status session input inexact symbols False)
+      [cid, status, session, input, inexact, symbols, compare'] -> Just (fields cid status session input inexact symbols (compare' == "semantic"))
       _ -> Nothing
+    fields cid status session input inexact symbols semantic =
+      Case
+        { caseId = cid,
+          caseStatus = status,
+          caseInexact = inexact /= "0",
+          caseSymbols = filter (not . T.null) (T.splitOn "," symbols),
+          caseSession = toString session,
+          caseInput = readMaybe (toString input),
+          caseSemantic = semantic
+        }

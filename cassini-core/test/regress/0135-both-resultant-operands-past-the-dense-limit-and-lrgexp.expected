@@ -1,0 +1,14 @@
+Out[1]: 1
+Out[2]: 2
+Out[3]: 479110776
+Out[4]: 2
+Out[5]: Resultant[Plus[1, Power[x, 1048577]], Plus[2, Power[x, 1048576]], x]
+Out[6]: Plus[Times[Power[Plus[1, x], -1], Plus[1, Power[x, 1048576]]], Times[Power[Plus[1, x], -1], Plus[1, Power[x, 1048576]], y]]
+Message[6]: PolynomialGCD::lrgexp
+Message[6]: PolynomialGCD::lrgexp
+Out[7]: Plus[Power[x, -1], Power[Plus[1, Power[x, 1048576]], -1]]
+Message[7]: PolynomialGCD::lrgexp
+Out[8]: FactorSquareFree[Times[Power[Plus[1, x], -1], Plus[1, Power[x, 1048576]]]]
+Message[8]: PolynomialGCD::lrgexp
+Out[9]: PolynomialGCD[Power[Plus[Power[x, -1], Power[Plus[1, Power[x, 1048576]], -1]], -1], x]
+Message[9]: PolynomialGCD::lrgexp

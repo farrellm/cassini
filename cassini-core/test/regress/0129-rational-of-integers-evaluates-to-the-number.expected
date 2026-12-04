@@ -1,0 +1,6 @@
+Out[1]: True
+Out[2]: 1
+Out[3]: 2
+Out[4]: Rational[1, 2]
+Out[5]: True
+Out[6]: Rational[x, 2]

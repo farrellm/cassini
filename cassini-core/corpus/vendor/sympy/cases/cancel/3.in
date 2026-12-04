@@ -1,0 +1,2 @@
+(* sympy/polys/tests: test_cancel *)
+Cancel[x]

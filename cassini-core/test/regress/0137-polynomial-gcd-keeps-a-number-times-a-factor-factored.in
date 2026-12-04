@@ -1,0 +1,6 @@
+(* PolynomialGCD read a number times one written factor, 2 (1 + x), as expanded, as it reads 2 + 2 x, so PolynomialGCD[2 (1 + x), 4 (1 + x)] was 2 + 2 x. Only a sum whose content was taken out is expanded now; a number times a factor as written is factored and keeps its form. Out[1] to Out[3] are WL 15.0.1's; Out[4] and Out[5], expanded inputs, are unchanged. *)
+PolynomialGCD[Times[2, Plus[1, x]], Times[4, Plus[1, x]]]
+PolynomialGCD[Times[2, Plus[1, x]], Plus[4, Times[4, x]]]
+PolynomialGCD[Times[Rational[1, 2], Plus[1, x]], Times[Rational[1, 3], Plus[1, x]]]
+PolynomialGCD[Plus[Times[2, Power[x, 2]], -2], Plus[Times[4, x], 4]]
+PolynomialGCD[Times[2, x], Times[4, x]]
