@@ -559,3 +559,68 @@ expreduce/power/Exponent/12 Expreduce
 # §4.11: E^(c Log[z]) is rewritten for a rational c only; WL rewrites
 # E^(-Pi Log[2]) to 2^-Pi, and Together then takes E out of the second.
 wolfram/Exp/PossibleIssues/3 §4.11
+
+# Mathics3, as the normalizer: it distributes a rational coefficient over a
+# sum, writing 1/(4 (1 + x)) as Power[Plus[4, Times[4, x]], -1] and
+# -(1 + x + y) as Plus[-1, -x, -y]. WL 15.0.1's own FullForm, through the
+# Wolfram Cloud MCP (2026-12-04), keeps Times[Rational[1, 4], Power[1 + x, -1]],
+# and is this evaluator's, for each case below.
+wolfram/Apart/BasicExamples/1 Mathics3
+wolfram/Apart/BasicExamples/2 Mathics3
+wolfram/Apart/PropertiesAndRelations/1 Mathics3
+wolfram/Divide/PropertiesAndRelations/3 Mathics3
+wolfram/FullSimplify/PropertiesAndRelations/7 Mathics3
+wolfram/Expand/PropertiesAndRelations/2 Mathics3
+expreduce/manip/Apart/2 Mathics3
+
+# D43: Apart over a field of rational functions in the other variables, which
+# a denominator factor with a parameter in it needs.
+wolfram/Apart/Scope/BasicUses/2 D43
+wolfram/Apart/Scope/BasicUses/3 D43
+expreduce/manip/Apart/3 D43
+expreduce/manip/Apart/4 D43
+
+# D55: Factor reading x^s and x^(2 s/3) as powers of x^(s/3).
+wolfram/Factor/Scope/AdvancedUses/6 D55
+
+# D48: Derivative of a function defined by SubValues, egf[n, p]'.
+wolfram/Exp/Applications/ProbabilityStatisticsAndStatisticalMechanics/4 D48
+
+# D56: milestone 2b's limits. The Modulus option anywhere but Factor (each
+# builtin stays unevaluated with it), and TrigReduce's message for a modulus
+# that is not an integer; Apart in a variable that occurs as an algebraic
+# function of x (Sqrt[x]) or as two exponentials of one base (2^x and 4^x).
+wolfram/Apart/Options/Modulus/2 D56
+wolfram/Apart/Scope/AdvancedUses/1 D56
+wolfram/Apart/Scope/BasicUses/4 D56
+wolfram/Apart/Scope/BasicUses/6 D56
+wolfram/Cancel/Options/Modulus/1 D56
+wolfram/Coefficient/Options/Modulus/1 D56
+wolfram/Denominator/Options/Modulus/1 D56
+wolfram/Denominator/Scope/8 D56
+wolfram/Discriminant/Options/Modulus/2 D56
+wolfram/Discriminant/Options/Modulus/3 D56
+wolfram/Discriminant/Scope/5 D56
+wolfram/Expand/Options/Modulus/1 D56
+wolfram/Expand/Options/Modulus/2 D56
+wolfram/Expand/Scope/AdvancedUses/1 D56
+wolfram/Exponent/Options/Modulus/1 D56
+wolfram/FactorSquareFree/Options/Modulus/1 D56
+wolfram/FactorSquareFree/Scope/8 D56
+wolfram/Modulus/Scope/1 D56
+wolfram/Numerator/Options/Modulus/1 D56
+wolfram/Numerator/Scope/8 D56
+wolfram/PolynomialGCD/Options/Modulus/1 D56
+wolfram/PolynomialGCD/Scope/AdvancedUses/2 D56
+wolfram/Resultant/Options/Modulus/2 D56
+wolfram/Resultant/Options/Modulus/3 D56
+wolfram/Resultant/Scope/3 D56
+wolfram/Together/Options/Modulus/2 D56
+wolfram/Together/Scope/6 D56
+wolfram/TrigReduce/PossibleIssues/1 D56
+wolfram/Variables/Options/Modulus/1 D56
+
+# Mathics3: Apart[f[x + x]] with f HoldAll evaluates inside the held
+# argument, giving f[2 x]; WL 15.0.1 returns f[x + x] (checked 2026-12-04),
+# as this evaluator does.
+mathics/builtin/numbers/test_algebra/test_algebra/1 Mathics3

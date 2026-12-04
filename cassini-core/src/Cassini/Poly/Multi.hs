@@ -28,6 +28,8 @@ module Cassini.Poly.Multi
     variable,
     fromTerms,
     toTerms,
+    terms,
+    fromAligned,
     coefficients,
     termCount,
     withVars,
@@ -126,6 +128,18 @@ fromTerms ts = Multi layout (foldl' (\acc t -> addTerms acc (term t)) Map.empty 
 toTerms :: Multi v ord a -> [([(v, Word)], a)]
 toTerms (Multi (Vars vs) ts) =
   [([(v, e) | (v, e) <- zip (V.toList vs) (U.toList m), e > 0], c) | (Monomial m, c) <- Map.toAscList ts]
+
+-- | The terms by monomial, positionally per the polynomial's 'Vars': the
+-- positional core's representation, for an algorithm module that has
+-- aligned its operands once (§5.2).
+terms :: Multi v ord a -> Terms ord a
+terms = mTerms
+
+-- | A polynomial from terms laid out positionally per the given variables,
+-- every monomial one exponent per variable, none of them a zero
+-- coefficient: 'terms'' inverse.
+fromAligned :: Vars v -> Terms ord a -> Multi v ord a
+fromAligned = Multi
 
 -- | The coefficients, in ascending monomial order.
 coefficients :: Multi v ord a -> [a]

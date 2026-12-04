@@ -1,0 +1,2 @@
+Out[1]: Times[-4, x, Plus[3, Times[5, x]], Plus[-5, Times[5, x], Times[4, Power[x, 2]]], Plus[4, Times[5, x], Times[-4, Power[x, 2]], Times[3, Power[x, 3]]]]
+Out[2]: Times[x, Plus[4, Times[5, x], Times[-4, Power[x, 2]], Times[3, Power[x, 3]]]]

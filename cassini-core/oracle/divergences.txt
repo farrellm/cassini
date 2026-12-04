@@ -305,3 +305,7 @@ polynomial 24 D8
 0132-a-gcd-past-the-dense-limit-stays-unevaluated 6 Mathics3
 0135-both-resultant-operands-past-the-dense-limit-and-lrgexp 8 Mathics3
 0135-both-resultant-operands-past-the-dense-limit-and-lrgexp 9 Mathics3
+# Mathics3: Exponent takes an option for its head h, as this evaluator did
+# before 0145; WL 15.0.1 leaves the call unevaluated
+# (wolfram/Exponent/Options/Modulus/1, and the Wolfram Cloud MCP).
+0145-an-option-is-not-an-operand-of-polynomial-gcd-or-exponent 2 Mathics3

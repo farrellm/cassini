@@ -17,6 +17,7 @@ module Cassini.Poly.Uni
     isZero,
     degree,
     leadingCoefficient,
+    evaluate,
     scale,
     mapCoefficients,
     pseudoQuotRem,
@@ -95,6 +96,13 @@ degree (Uni p) = fst <$> P.leading p
 -- | The leading coefficient; zero for zero.
 leadingCoefficient :: (Semiring a) => Uni a -> a
 leadingCoefficient (Uni p) = maybe S.zero snd (P.leading p)
+
+-- | The value at a point, by Horner's rule.
+--
+-- >>> evaluate 2 (fromCoefficients [1, 0, 3 :: Integer])
+-- 13
+evaluate :: (Semiring a) => a -> Uni a -> a
+evaluate x = foldr (\c acc -> c S.+ x S.* acc) S.zero . coefficients
 
 -- | Every coefficient times @c@.
 scale :: (Eq a, Semiring a) => a -> Uni a -> Uni a

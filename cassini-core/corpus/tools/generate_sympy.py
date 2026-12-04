@@ -9,7 +9,10 @@ reads (§7.4). Its output is vendored under corpus/vendor/sympy/cases/.
 
 Milestone 2a's cases: GCD, Cancel, Together, resultants, discriminants and
 squarefree decomposition, from sympy/polys/tests/test_polytools.py and
-sympy/polys/tests/test_rationaltools.py. A case whose answer SymPy writes in
+sympy/polys/tests/test_rationaltools.py. Milestone 2b's: factorization, over
+the integers and modulo a prime, from test_polytools.py, and partial
+fractions from sympy/polys/tests/test_partfrac.py. An argument given as a
+string is an option, written into the call as it is. A case whose answer SymPy writes in
 a normal form WL does not share (Together's numerator left factored,
 FactorSquareFree's factor order and content) is marked semantic: the suite
 compares it by Equal, which is isZero (§5.6), not structurally.
@@ -23,8 +26,9 @@ import os
 import sys
 
 import sympy
-from sympy import (Add, Integer, Mul, Pow, Rational, Symbol, cancel,
-                   discriminant, gcd, resultant, sin, cos, exp, sqf, together)
+from sympy import (Add, Integer, Mul, Pow, Rational, Symbol, apart, cancel,
+                   discriminant, factor, gcd, resultant, sin, cos, exp, sqf,
+                   together)
 
 x, y, z, a, b, c = sympy.symbols("x y z a b c")
 
@@ -101,6 +105,28 @@ CASES = [
     ("together", "Together", together, (1 + 1/(2*x + 2)**2,), True, "test_together"),
     ("together", "Together", together, (sin(1/x + 1/y),), False, "test_together"),
     ("together", "Together", together, (1/exp(x) + 1/(x*exp(x)),), True, "test_together"),
+    # test_polytools.py::test_factor
+    ("factor", "Factor", factor, (x**5 - x**3 - x**2 + 1,), False, "test_factor"),
+    ("factor", "Factor", factor, (Integer(6),), False, "test_factor"),
+    ("factor", "Factor", factor, (3*x,), False, "test_factor"),
+    ("factor", "Factor", factor, (3*x**2,), False, "test_factor"),
+    ("factor", "Factor", factor, ((2*x**2 + 2)**7,), False, "test_factor"),
+    ("factor", "Factor", factor, ((x**5 - x**3 - x**2 + 1)/(x**2 - y**2),), False, "test_factor"),
+    ("factor", "Factor", factor, (x - 1,), False, "test_factor"),
+    ("factor", "Factor", factor, (-x - 1,), False, "test_factor"),
+    ("factor", "Factor", factor, (6*x - 10,), False, "test_factor"),
+    ("factor", "Factor", lambda f, _: factor(f, modulus=65537, symmetric=False),
+     (x**11 + x + 1, "Rule[Modulus, 65537]"), False, "test_factor"),
+    # test_polytools.py::test_factor_large
+    ("factor", "Factor", factor, ((x**2 + 4*x + 4)**10000000*(x**2 + 1)*(x**2 + 2*x + 1)**1234567,), False, "test_factor_large"),
+    ("factor", "Factor", factor, ((x**2 - y**2)**200000*(x**7 + 1),), False, "test_factor_large"),
+    # test_partfrac.py::test_apart
+    ("apart", "Apart", apart, (Integer(1),), False, "test_apart"),
+    ("apart", "Apart", apart, (Integer(1), x), False, "test_apart"),
+    ("apart", "Apart", apart, ((x**2 + 1)/(x + 1),), False, "test_apart"),
+    ("apart", "Apart", apart, (1/(x + 2)/(x + 1),), False, "test_apart"),
+    ("apart", "Apart", apart, (1/(x + 1)/(x + 5),), False, "test_apart"),
+    ("apart", "Apart", apart, (x/2, y), False, "test_apart"),
 ]
 
 FUNCTIONS = {sin: "Sin", cos: "Cos"}
@@ -108,6 +134,8 @@ FUNCTIONS = {sin: "Sin", cos: "Cos"}
 
 def fullform(e):
     """FullForm text of a SymPy expression, in WL's heads."""
+    if isinstance(e, str):
+        return e
     e = sympy.sympify(e)
     if isinstance(e, Integer):
         return str(int(e))
@@ -133,7 +161,8 @@ def fullform(e):
 def symbols_of(text):
     """The System` symbols a FullForm text mentions, as the scope rule reads."""
     known = ["Plus", "Times", "Power", "Rational", "Sin", "Cos", "E",
-             "PolynomialGCD", "Cancel", "Together", "Resultant", "Discriminant", "FactorSquareFree"]
+             "PolynomialGCD", "Cancel", "Together", "Resultant", "Discriminant", "FactorSquareFree",
+             "Factor", "Apart", "Rule", "Modulus"]
     return sorted(s for s in known if s + "[" in text or (s == "E" and "Power[E," in text))
 
 

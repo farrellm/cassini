@@ -1,14 +1,18 @@
--- | The polynomial substrate: §7.3's @Algebra@, @Poly@ and @Poly.Multi@
--- rows, squarefree decomposition's half of @Poly.Factor@, resultants, and
--- the worked examples of @references/papers/textbooks/geddes_czapor_labahn1992_*.pdf@
--- ch. 7 as unit tests (DESIGN.md §5, §10 milestone 2a).
+{-# LANGUAGE DataKinds #-}
+
+-- | The polynomial substrate: §7.3's @Algebra@, @Poly@, @Poly.Multi@ and
+-- @Poly.Factor@ rows, resultants, and the worked examples of
+-- @references/papers/textbooks/geddes_czapor_labahn1992_*.pdf@ ch. 7–8 and
+-- @references/papers/textbooks/vonzurgathen_gerhard2013_*.pdf@ ch. 14–15
+-- as unit tests (DESIGN.md §5, §10 milestones 2a and 2b).
 module Test.Cassini.Poly (tests) where
 
 import Cassini.Algebra.Class (UnitNormal (..))
+import Cassini.Algebra.Modular (Fp, residue, toFp)
 import Cassini.Algebra.Rational (Q (..))
 import Cassini.Core.Expr (Expr)
 import Cassini.Poly.Convert (fromPolynomial, toPolynomial, variables)
-import Cassini.Poly.Factor (squarefree, squarefreeRational)
+import Cassini.Poly.Factor (distinctDegree, equalDegree, factorFp, factorModularMulti, factorRational, factorUni, henselLift, recombine, squarefree, squarefreeFp, squarefreeRational)
 import Cassini.Poly.GCD (Rung (..), gcdRational, gcdUni, gcdWith, prsEuclidean, prsPrimitive, prsSubresultant, rungs)
 import Cassini.Poly.Multi (Lex, Multi)
 import Cassini.Poly.Multi qualified as Multi
@@ -20,7 +24,7 @@ import Data.Ratio ((%))
 import Data.Semiring (Ring)
 import Data.Semiring qualified as S
 import Test.Kernel (eval, ff, parseInfix, std)
-import Test.QuickCheck (Gen, Property, chooseInt, chooseInteger, counterexample, cover, elements, forAll, oneof, property, shuffle, sublistOf, vectorOf, (.&&.), (===), (==>))
+import Test.QuickCheck (Gen, Property, chooseInt, chooseInteger, conjoin, counterexample, cover, elements, forAll, oneof, property, shuffle, sublistOf, vectorOf, (.&&.), (===), (==>))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
 import Test.Tasty.QuickCheck (testProperty)
@@ -39,10 +43,14 @@ tests =
           ringLaws "Uni Integer" (genUni (chooseInteger (-5, 5))),
           ringLaws "Uni Q" (genUni genRational),
           ringLaws "Multi" genMulti,
+          ringLaws "Fp 7" (genFp @7),
+          ringLaws "Uni (Fp 2)" (genUni (genFp @2)),
           unitLaws "Integer" (chooseInteger (-20, 20)),
           unitLaws "Q" genRational,
           unitLaws "Uni Integer" (genUni (chooseInteger (-5, 5))),
           unitLaws "Multi" genMulti,
+          unitLaws "Fp 7" (genFp @7),
+          unitLaws "Uni (Fp 3)" (genUni (genFp @3)),
           testCase "Q's division by zero is total: a = 0 · 0 + a" $
             (E.quotRem (Q (3 % 4)) (Q 0), E.quot (Q (3 % 4)) (Q 0), E.rem (Q (3 % 4)) (Q 0))
               @?= ((Q 0, Q (3 % 4)), Q 0, Q (3 % 4))
@@ -63,21 +71,30 @@ tests =
             map Uni.coefficients (drop 2 (prsSubresultant knuthA knuthB))
               @?= [[9, 0, -3, 0, 15], [-245, 125, 65], [-12300, 9326], [260708]],
           testCase "Example 7.2: Knuth's pair is coprime, by every rung" $
-            [Uni.coefficients (gcdUni r knuthA knuthB) | r <- rungs] @?= replicate 3 [1],
+            [Uni.coefficients (gcdUni r knuthA knuthB) | r <- rungs] @?= replicate 5 [1],
           testCase "Example 7.7: a zero resultant and a common factor" $ do
             let a = Uni.fromCoefficients [-2, -1, 1, 3, 3 :: Integer]
                 b = Uni.fromCoefficients [5, 1, -3, 1]
             resultant a b @?= 0
-            [Uni.coefficients (gcdUni r a b) | r <- rungs] @?= replicate 3 [1, 1],
+            [Uni.coefficients (gcdUni r a b) | r <- rungs] @?= replicate 5 [1, 1],
           testCase "Example 7.15: GCD over ℤ" $
             [ gcdWith r (poly "x^4 + 25x^3 + 145x^2 - 171x - 360") (poly "x^5 + 14x^4 + 15x^3 - x^2 - 14x - 15")
             | r <- rungs
             ]
-              @?= replicate 3 (poly "x^2 + 14x + 15"),
+              @?= replicate 5 (poly "x^2 + 14x + 15"),
           testCase "Example 7.16: GCD in ℤ[x, y, z]" $
-            [gcdWith r example716A example716B | r <- [Primitive, Subresultant]] @?= replicate 2 example716C,
+            [gcdWith r example716A example716B | r <- [Primitive, Subresultant, Brown, Zippel]] @?= replicate 4 example716C,
           testCase "Example 7.17: GCD in ℤ[x, y, z], monic" $
-            [gcdWith r example717A example717B | r <- [Primitive, Subresultant]] @?= replicate 2 example716C
+            [gcdWith r example717A example717B | r <- [Primitive, Subresultant, Brown, Zippel]] @?= replicate 4 example716C,
+          -- the modular image's division test once took the contents' GCD
+          -- against the primitive parts, and never passed when that GCD had
+          -- positive degree in the last variable
+          testCase "the modular rungs, with a content of positive degree in the last variable" $
+            let c = poly "-1 - 3x^2"
+                a = poly "-2 + 3y^2"
+                p = a S.* c
+                q = poly "x z" S.* a S.* c
+             in [gcdWith r p q | r <- rungs] @?= replicate 5 (gcdWith Subresultant p p)
         ],
       testGroup
         "Poly (§7.3)"
@@ -111,7 +128,7 @@ tests =
             forAll (genUni (chooseInteger (-4, 4))) $ \a -> forAll (genUni (chooseInteger (-4, 4))) $ \b -> forAll (genUni (chooseInteger (-4, 4))) $ \c ->
               let p = a S.* c
                   q = b S.* c
-               in [gcdUni r p q | r <- rungs] === replicate 3 (normal (E.gcd p q))
+               in [gcdUni r p q | r <- rungs] === replicate 5 (normal (E.gcd p q))
         ],
       testGroup
         "Poly.Multi (§7.3)"
@@ -166,6 +183,52 @@ tests =
                in Multi.constant u S.* foldl' (S.*) S.one [f S.^ k | (f, k) <- fs] === p',
           testCase "Yun's example: (x − 1)² (x³ + 2x² + 2x + 1)" $
             snd (squarefree (poly "x^5 - x^3 - x^2 + 1")) @?= [(poly "x^3 + 2x^2 + 2x + 1", 1), (poly "x - 1", 2)]
+        ],
+      testGroup
+        "factorization (§5.5 steps 2–4)"
+        [ testCase "von zur Gathen & Gerhard Example 14.5: distinct-degree factorization over 𝔽₃" $
+            [(coefficientsFp g, d) | (g, d) <- distinctDegree (fp @3 [0, -1, -1, -1, 0, 1, -1, 1, 1])]
+              @?= [([0, 1], 1), ([2, 1, 0, 1, 1], 2), ([1, 2, 0, 1], 3)],
+          testCase "von zur Gathen & Gerhard Example 14.5 (continued): equal-degree splitting" $
+            sort (map coefficientsFp (equalDegree 1 2 (fp @3 [-1, 1, 0, 1, 1]))) @?= [[1, 0, 1], [2, 1, 1]],
+          testCase "von zur Gathen & Gerhard Example 15.4: recombination of four linear factors modulo 6473" $
+            sort (map Uni.coefficients (recombine 6473 (Uni.fromCoefficients [4, 5, 15, 5, 6]) [Uni.fromCoefficients [-819, 1], Uni.fromCoefficients [605, 1], Uni.fromCoefficients [2632, 1], Uni.fromCoefficients [2977, 1]]))
+              @?= [[1, 1, 3], [4, 1, 2]],
+          testCase "von zur Gathen & Gerhard Example 15.8: x⁴ − 1 lifted from 𝔽₅ to ℤ/625" $
+            let f = Uni.fromCoefficients [-1, 0, 0, 0, 1 :: Integer]
+                gs = map fst (snd (factorFp (Uni.mapCoefficients toFp f :: Uni (Fp 5))))
+                (m, hs) = henselLift (Proxy @5) 625 f gs
+             in (m, sort (map Uni.coefficients hs)) @?= (625, [[-182, 1], [-1, 1], [1, 1], [182, 1]]),
+          testCase "Geddes et al. Example 8.16: x¹⁶ + 11x⁴ + 121 is irreducible" $
+            snd (factorUni (Uni.fromCoefficients ([121, 0, 0, 0, 11] <> replicate 11 0 <> [1]))) @?= [(Uni.fromCoefficients ([121, 0, 0, 0, 11] <> replicate 11 0 <> [1]), 1)],
+          testCase "x³⁰ − 1 is the product of its eight cyclotomic factors" $
+            length (snd (factorUni (Uni.fromCoefficients ([-1] <> replicate 29 0 <> [1])))) @?= 8,
+          testCase "the Swinnerton-Dyer polynomial of 2, 3 and 5 is irreducible" $
+            length (snd (factorUni (Uni.fromCoefficients [576, 0, -960, 0, 352, 0, -40, 0, 1]))) @?= 1,
+          testProperty "over 𝔽ₚ, the factors multiply back, and each factors as itself" $
+            forAll (genUni (genFp @2)) (factorsFp @2)
+              .&&. forAll (genUni (genFp @3)) (factorsFp @3)
+              .&&. forAll (genProductFp @101) (factorsFp @101),
+          testProperty "over 𝔽₃, the squarefree factors multiply back to the monic input" $
+            forAll (genProductFp @3) $ \f ->
+              not (Uni.isZero f) ==> foldl' (S.*) S.one [g S.^ k | (g, k) <- squarefreeFp f] === normal f,
+          testProperty "over ℤ[x], the factors multiply back, and each factors as itself" $
+            forAll genProductZ $ \f ->
+              let (u, gs) = factorUni f
+               in (Uni.constant u S.* foldl' (S.*) S.one [g S.^ k | (g, k) <- gs] === f)
+                    .&&. conjoin [factorUni g === (1, [(g, 1)]) | (g, _) <- gs],
+          testProperty "over ℚ in several variables, the factors multiply back, and each factors as itself" $
+            forAll genSquares $ \p ->
+              let (u, gs) = factorRational p
+               in (Multi.constant u S.* foldl' (S.*) S.one [g S.^ k | (g, k) <- gs] === p)
+                    .&&. conjoin [factorRational g === (1, [(g, 1)]) | (g, _) <- gs],
+          testProperty "modulo 3 in several variables, the factors multiply back" $
+            forAll genSquares $ \p ->
+              let pz = Multi.mapCoefficients (\(Q c) -> numerator c) p
+                  reduce = Multi.mapCoefficients (`mod` 3)
+               in case factorModularMulti 3 pz of
+                    Nothing -> property True
+                    Just (u, gs) -> reduce (Multi.constant u S.* foldl' (S.*) S.one [g S.^ k | (g, k) <- gs]) === reduce pz
         ],
       testGroup
         "resultants"
@@ -314,6 +377,38 @@ genSquares = do
 
 genRung :: Gen Rung
 genRung = elements rungs
+
+genFp :: forall p. (KnownNat p) => Gen (Fp p)
+genFp = toFp <$> chooseInteger (0, 200)
+
+-- | A product of two to four small polynomials over 𝔽ₚ.
+genProductFp :: forall p. (KnownNat p) => Gen (Uni (Fp p))
+genProductFp = do
+  k <- chooseInt (2, 4)
+  foldl' (S.*) S.one <$> vectorOf k (genUni (genFp @p))
+
+-- | A product of two to four small integer polynomials, some repeated.
+genProductZ :: Gen (Uni Integer)
+genProductZ = do
+  k <- chooseInt (1, 4)
+  fs <- vectorOf k (genUni (chooseInteger (-5, 5)))
+  r <- chooseInt (1, 2)
+  pure (foldl' (S.*) S.one fs S.* foldl' (S.*) S.one (take r fs))
+
+-- | The factorization over 𝔽ₚ multiplies back, its factors are monic, and
+-- each factors as itself.
+factorsFp :: forall p. (KnownNat p) => Uni (Fp p) -> Property
+factorsFp f =
+  let (u, gs) = factorFp f
+   in (Uni.constant u S.* foldl' (S.*) S.one [g S.^ k | (g, k) <- gs] === f)
+        .&&. conjoin [factorFp g === (S.one, [(g, 1)]) | (g, _) <- gs]
+
+-- | A polynomial over 𝔽ₚ from integer coefficients, lowest first.
+fp :: forall p. (KnownNat p) => [Integer] -> Uni (Fp p)
+fp = Uni.fromCoefficients . map toFp
+
+coefficientsFp :: Uni (Fp p) -> [Integer]
+coefficientsFp = map residue . Uni.coefficients
 
 -- * Fixtures
 

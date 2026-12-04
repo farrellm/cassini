@@ -235,11 +235,13 @@ expose the API (the `containers`/`vector` convention).
 | **A** | |
 | `Cassini.Algebra.Class` | The coefficient-tower classes `semirings` does not supply (§5.3): from 2a, `UnitNormal`. |
 | `Cassini.Algebra.Rational` | `Q`, ℚ as a coefficient: `Rational` with `semirings` instances of its own (§5.3). |
+| `Cassini.Algebra.Modular` | `Fp p`, the integers modulo a type-level prime, with its field instances and `UnitNormal`; `withPrime` brings a prime chosen at run time to the type, and the two lists of primes the modular algorithms draw from (§5.3, §5.4, §5.5). From 2b. |
 | `Cassini.Poly.Uni` | Dense univariate over a coefficient ring. |
 | `Cassini.Poly.Multi` | Sparse distributed multivariate carrying its variables; operations align them (§5.2). Monomial order a type parameter. `.Internal` is the positional core for aligned inputs, with `Vars`, `Monomial` and the orders; the `Multi` record and its instances are here (§5.2). |
 | `Cassini.Poly.Convert` | The `Expr` ↔ polynomial bridge (§5.1). |
-| `Cassini.Poly.GCD` | The GCD ladder (§5.4). |
-| `Cassini.Poly.Factor` | Squarefree, finite-field, Hensel, recombination (§5.5). Squarefree (Yun) from 2a; the rest is 2b's. |
+| `Cassini.Poly.GCD` | The GCD ladder (§5.4), and the dispatcher's choice of rung. |
+| `Cassini.Poly.GCD.Modular` | Rungs 4–5 over ℤ: Brown's dense modular GCD and Zippel's sparse interpolation, one CRT driver with two strategies for the image in 𝔽ₚ (§5.4). From 2b. |
+| `Cassini.Poly.Factor` | Squarefree, finite-field, Hensel, recombination, Kronecker substitution (§5.5). Squarefree (Yun) from 2a; the rest is 2b's. |
 | `Cassini.Poly.Resultant` | Resultants and subresultant PRS. |
 | `Cassini.Zero` | The layered zero test (§5.6). The other bridge. Layers 1–2, rational only (§4.8), from the control-flow track, for `Equal`; layers 3 and 3′ from 2a. |
 | `Cassini.Groebner` | Buchberger, then F4 (§6.1). |
@@ -559,14 +561,14 @@ command-line `-f intern` reaches `cassini-core` whichever target is named, becau
 to every local package that declares the flag (checked in `plan.json`, cabal 3.16.1.0). The
 dependencies carry `^>=` bounds at the versions CI first resolved. Step 2 names
 its suite rather than `all`, which would pull the slow suite into every commit. A nightly job runs
-`cassini-oracle`, `cassini-corpus` and the random-seed property run, and will run `cassini-slow`
+`cassini-oracle`, `cassini-corpus`, the random-seed property run and `cassini-slow`
 (§7.1, §7.3, §7.8). It is `.github/workflows/nightly.yml` (D45), built in the fidelity track: daily, on
 demand, and on a pull request that changes the file, so a change to it is seen working. One job
 runs `cassini-test` under each `intern` setting at ten times the per-commit QuickCheck count, on a
 seed it draws and prints before the run and in the step summary, so a failure is reproduced with
 `--quickcheck-replay=SEED` whatever the log shows after it. The other installs Mathics3 at the
 oracle's pinned 10.0.1, runs `corpus/fetch.sh`, then `cassini-corpus` and `cassini-oracle`.
-`cassini-slow` has no stanza yet and joins at 2b. Its `cassini-corpus` covers the vendored and
+`cassini-slow` joined at 2b, after the random-seed run under each setting. Its `cassini-corpus` covers the vendored and
 fetched corpora only: the Wolfram documentation corpus is never on a CI runner (§7.9), so its
 ratchet stays a developer-machine check.
 
@@ -3285,6 +3287,30 @@ taking the layout's first variable whatever its degree, a squarefree decompositi
 `x` or `z`, and `FactorSquareFree` of such an input took seconds (regression case 0128).
 Rungs 4–5 choose their own evaluation variables, at 2b.
 
+**As built at 2b**, rungs 4–5 are `Cassini.Poly.GCD.Modular`'s, over ℤ: Brown's MGCD and PGCD
+(Geddes et al. Algorithms 7.1–7.2), and Zippel's sparse interpolation for the image in 𝔽ₚ
+(Geddes et al. §7.5; `references/papers/textbooks/zippel1993_*.pdf` §14.2 and §15.3), sharing one driver. The driver takes
+primes below 2³¹, descending, that divide neither operand's leading coefficient, combines the images
+by the CRT, and discards an image whose leading monomial is larger than another's, the unlucky
+prime's sign; once the combined image stops changing it is checked by trial division over ℤ, and the
+next prime is taken if that fails. "Leading" is lexicographic over the variables that occur, in
+layout order, which is what an evaluation preserves; the ladder's own order (§5.2) need not be lex.
+In 𝔽ₚ, Brown's image recurses on the last occurring variable, by evaluation, a degree bound and
+Newton interpolation, then a division test. Zippel's takes its monomial skeleton from the previous
+image and solves for the coefficients from linear systems overdetermined by one point; a skeleton
+that does not fit, or an image with more than one top monomial in the main variable, falls back to
+the dense image, and after two failed certifications over ℤ the driver runs dense for the rest.
+Over ℚ they run as the other rungs do, on the integer associates. A coefficient domain reaches them
+through the class `ModularCoefficient`, which ℤ and ℚ are; `gcdMulti`, behind `Multi`'s
+`GcdDomain`, stays the subresultant rung, so its boot signature is unchanged.
+
+**The dispatcher** (`dispatch`) takes Zippel's rung when two or more variables occur in the operands
+and the subresultant rung in one, on §8.5's crossover: in ℤ[x] the subresultant rung is 2–5× faster
+than either modular rung at every degree to 96, and in ℤ[x, y, z] the modular rungs are level at
+total degree 2, 4–5× faster at 3 and 75× at 5. Brown's and Zippel's are within a quarter of each other on
+those dense inputs; Zippel's is chosen because sparse inputs are the ones a CAS sees. The builtins
+take it through `gcdQ`, inside `denseDegreeLimit`.
+
 **Over ℚ, the ladder runs over ℤ.** A `Multi` over `Q` reduces a fraction by an integer GCD at
 every coefficient operation. Over `Rational`, before `Q` (§5.3), that GCD was base's generic one,
 and §8.5's trivariate GCDs ran ten times faster over ℤ with a quarter of the allocation. Over `Q`
@@ -3413,6 +3439,47 @@ factor stays whole, so `Apart[1/(x^3 - 2)]` is unchanged, as in WL. It needs no 
 rung 1's extended Euclid over ℚ[x] and `Factor`, which is why it lands with 2b. Other symbols in
 the coefficients need a coefficient field of rational functions, and until there is one such an
 input is left unevaluated.
+
+**As built at 2b**, steps 1–4 for ℤ[x], and multivariate factorization by a cheaper route than the
+paragraph above names. Sources: `geddes_czapor_labahn1992_*.pdf` §8.2 and §6.4–§6.5,
+`vonzurgathen_gerhard2013_*.pdf` §14.2–§14.3, §14.6, §15.4–§15.6 and Exercise 16.16, cited from
+the module.
+
+- **Over 𝔽ₚ:** `Fp p` (§5.3, `Cassini.Algebra.Modular`), squarefree decomposition with the `p`th
+  root where the derivative vanishes (Geddes et al. Algorithm 8.3), distinct-degree factorization
+  (vzGG Algorithm 14.3), and Cantor–Zassenhaus equal-degree splitting (Algorithm 14.8), with the
+  trace map in characteristic 2. **Berlekamp is not built**: with the trace map, Cantor–Zassenhaus
+  covers every `p`, small ones included, and a second algorithm would be a second thing to test.
+  The random choices come from a fixed-seed splitmix generator, so a factorization is the same every
+  run. Distinct-degree factorization raises to the `q`th power by Berlekamp's matrix of the
+  Frobenius map, built once, rather than by repeated squaring at every step: degree 300 modulo 10007
+  took 42 s the first way and takes 6 s, almost all of it Euclid's algorithm at each step. The
+  multiplication, remainder and GCD it runs are its own, over the residues with one reduction a
+  coefficient; `poly`'s, over `Fp`'s reducing arithmetic, cost ten times as much.
+- **The prime** is the one, of the first three that keep the input squarefree and its degree, whose
+  distinct-degree factorization counts the fewest factors (Geddes et al. Example 8.17's heuristic).
+- **Hensel lifting is quadratic**, not linear as step 3 says to ship first: vzGG's Algorithm 15.10,
+  which lifts the Bézout coefficients with the factors, on a balanced factor tree (§15.5). The
+  linear lift shipped first, and lifting `x^144 − 1`'s 32 factors modulo 5 past Mignotte's bound
+  took 10.8 s, about 65 steps of a nearly full product for each of 31 splits off one at a time; the
+  quadratic lift on the tree takes 0.06 s.
+- **Recombination** is Zassenhaus' subset search with the constant-term pretest of vzGG Example
+  15.4, against Mignotte's bound (vzGG Corollary 6.33) times the leading coefficient. It stays
+  exponential in the number of modular factors, the accepted limitation step 4 names:
+  `x^144 − 1`, 15 factors over ℤ from 32 modulo 5, takes 3.5 s, in `cassini-slow` (§7.1).
+- **Several variables** go by Kronecker substitution (vzGG Exercise 16.16), not by evaluation and
+  multivariate Hensel lifting: the polynomial maps to one variable by `x_i ↦ t^(w_i)`, with weights
+  past each degree, the image is factored, and sub-multisets of its factors are mapped back and
+  tried by trial division. Two shortcuts come first. A polynomial linear and primitive in some
+  variable is irreducible. A homogeneous one is dehomogenized in its last variable, factored in one
+  fewer, and each factor made homogeneous again, which needs no budget: `x^20 − y^20`'s Kronecker
+  image has degree 420, and factoring it ran past a minute. The substitution itself is bounded,
+  since the image's degree and its factors' subsets both grow fast: an image of degree past 2^8,
+  `kroneckerLimit`, or with more than 2^14 sub-multisets to try, leaves the polynomial as one
+  factor. The answer is then still a factorization, and factoring it again returns it, but not a
+  complete one (D56). Evaluation and multivariate Hensel lifting are the way past it.
+- **Modulo `p` in several variables** is the same substitution over 𝔽ₚ, without a squarefree
+  decomposition first, whose characteristic-zero form does not hold there.
 
 ### 5.6 Zero testing
 
@@ -3700,6 +3767,38 @@ canonical order is positive.
 
 The forms WL has that 2a does not build are D55.
 
+**Milestone 2b's result forms**, read off WL 15.0.1 the same way (2026-12-03), and pinned with 2a's
+in `test/Test/Cassini/PolynomialWL.hs`: 115 answers for `Factor` and `Apart`, with five pinned
+departures.
+
+- **`Factor`** puts its argument over one denominator, cancels, and factors each polynomial factor of
+  numerator and denominator over ℤ (§5.5), in the generalized variables `FactorSquareFree` reads.
+  Irreducible factors are primitive with a positive leading coefficient in lexicographic order over
+  the variables in canonical order, equal factors gathered into powers, the rational content in
+  front. `-1/d` times a single sum is written as the negated sum over `d`, so `Factor[1 - x]` is
+  `1 - x` and `Factor[1/2 - x]` is `(1 - 2 x)/2`, but `Factor[2 - 2 x]` is `-2 (-1 + x)`. A power
+  with a huge exponent stays a power: `Factor[(x^2 + 4 x + 4)^10000000 (x^2 + 1)]` is
+  `(2 + x)^20000000 (1 + x^2)`. Inexact coefficients are not read, where WL factors them.
+- **`Factor[e, Modulus -> p]`** factors numerator and denominator over ℤ modulo `p`, cancels their
+  common factors, and puts the quotient of their leading coefficients in front, coefficients in
+  `[0, p)`: `Factor[2 x^2 + 2, Modulus -> 3]` is `2 (1 + x^2)`. A modulus of 0 is none, a negative
+  one is its absolute value, a numerator that vanishes modulo `p` gives 0, and a denominator that
+  does, a modulus that is not a prime, or one that is not a number leaves the call unevaluated;
+  WL ignores a symbolic modulus.
+- **`Apart[e, x]`** writes the polynomial part one term per power of `x`, and each fraction's
+  numerator over ℤ, its content taken out when it is not one, with its leading coefficient's sign:
+  `Apart[(x/2 + 1/3)/((x^2 + 1) (x - 1))]` is `5/(12 (-1 + x)) + (1 - 5 x)/(12 (1 + x^2))`. Factors
+  of the denominator free of `x` are factored and multiplied into every term; a denominator in which
+  `x` does not occur is returned factored. The default `x` is the last generalized variable in
+  canonical order, so `Apart[Sin[x]/(x^2 - 1)]` decomposes in `x` where WL's `Variables` order
+  (D8) makes it leave the input. A denominator factor with `x` and another variable is left
+  unevaluated (D43), as is an option in place of `x`.
+- Like the others, both are `Listable` and thread over equations, inequalities and logic heads.
+  `PolynomialGCD` and `Exponent` with an option stay unevaluated: each had read `Modulus -> p` as an
+  operand (regression case 0145).
+
+The forms WL has that 2b does not build are D56.
+
 ---
 
 ## 7. Testing
@@ -3750,7 +3849,8 @@ times and different reasons to fail:
 | `cassini-slow` | Gröbner, factorization, integration at size | nightly |
 
 A suite that takes minutes stops being run; the fast suite's job is to be run compulsively.
-"Nightly" is the plan: until D45's job exists, those three suites run when a developer runs them.
+"Nightly" is D45's job, which runs all three; `cassini-slow` holds factorization and the modular GCD
+rungs at size, from 2b, each case under a timeout of its own.
 
 ### 7.2 Unit tests
 
@@ -4471,6 +4571,15 @@ sum and product meets equal layouts and none is reindexed. Building each in its 
 first built, cost 15 ms and 20 MB for the 1001 terms at `n = 10`; it now costs 9 ms and 17 MB.
 `toRationalFunction` builds its leaves the same way.
 
+**At 2b**, all five rungs run on the same inputs, ℤ[x] to degree 96 and ℤ[x, y, z] to total degree
+5, the primitive rung only to 24 and 3, past which it takes seconds. In ℤ[x] the subresultant rung
+stays ahead: 0.17 ms at degree 24 against Zippel's 0.51 and Brown's 0.54, and 3.0 ms at 96 against
+5.9 and 7.3, where `poly`'s own GCD takes 44 ms. In ℤ[x, y, z] the modular rungs are level with
+it at total degree 2 (2.7 ms against 3.1 and 3.4), ahead at 3 (7.5 ms and 9.7 against 40), and
+far ahead at 5 (45 ms and 42 against 3.2 s and 8 GB allocated). That crossover is the dispatcher's
+(§5.4): one variable, subresultant; more, Zippel. Factorization at size is `cassini-slow`'s: each
+case there checks its answer and fails past its timeout, at two minutes.
+
 Gröbner bases live in `cassini-slow`, benchmarked on a small fixed set of ideals **with a timeout** —
 a double-exponential benchmark without one eventually becomes a hang. The number to watch is the
 Buchberger/F4 ratio on the same inputs, not absolute time.
@@ -5077,6 +5186,51 @@ schedule slips.
 - Corpus: SymPy's generated factorization cases and the Wolfram pages of `Factor` and `Apart`,
   triaged.
 
+**Done 2026-12-04**, past the allowed stop: steps 1–4 for ℤ[x], and several variables by Kronecker
+substitution rather than as a follow-on (§5.5). `Factor` over ℤ[x] multiplies back and factors each
+of its factors to itself, at 100 tests a run of the `Poly.Factor` row and 5,000 once; so do 𝔽ₚ's,
+at 2, 3 and 101, and ℚ's in several variables. Rungs 4 and 5 return rung 3's normal GCD exactly, in
+the `Poly` rows over ℤ[x] and ℤ[x, y, z], in Geddes et al. Examples 7.16 and 7.17, and in
+`cassini-slow` at total degree 4; Brown's and Zippel's agree at 7. Every check passes under both
+`intern` settings with `-Werror`: `cassini-test`, `hlint`, `ormolu`, the layering fixtures, the
+common stanzas, the Haddock floor and the doctests.
+
+- **Tests.** The `Algebra` row's ring and unit laws over `Fp 7`, `Uni (Fp 2)` and `Uni (Fp 3)`; the
+  `Poly.Factor` row as above; vzGG's Examples 14.5 (distinct- and equal-degree factorization over
+  𝔽₃), 15.4 (recombination modulo 6473) and 15.8 (`x⁴ − 1` lifted to ℤ/625), and Geddes et al.'s
+  Example 8.16, irreducible, as unit tests; and 115 of WL 15.0.1's answers for `Factor` and `Apart`,
+  with five pinned departures (§6.5). Regression cases 0141–0148. The run at 5,000 tests found
+  two bugs that 100 did not: recombination's constant-term pretest, applied when `f(0)` is 0, kept
+  `x` inside another factor (0147); and the modular image's division test, taken against the
+  primitive parts with the contents' GCD in the candidate, looped forever when that GCD had
+  positive degree in the last variable (0148).
+- **Benchmarks.** §8.5 as recorded there, the crossover making the dispatcher (§5.4). The §8.6
+  workload is within the gate, +0.7% and +0.4% allocation, so the baselines stand; the new §8.5 rows
+  are reported, not gated. `cassini-slow` is new, eight cases in about a minute, and nightly (D45).
+- **Oracle.** 1,027 inputs: 824 agree, 145 are listed and 58 inconclusive, none disagreeing. The
+  new Mathics3 inputs are regression cases 0141–0148; the one new listing is 0145's `Exponent`,
+  which Mathics3 gets wrong as this evaluator did.
+- **Corpus.** Wolfram: 2,191 cases in scope, 1,813 passing, 326 listed, 52 failing, all 52 from
+  before; Expreduce 922, 855 and 67; Mathics3 230, 212 and 18; SymPy 80 and all 80, 18 of them new:
+  `Factor` and `Apart` from `test_polytools.py` and `test_partfrac.py`, `test_factor_large`'s powers
+  of huge exponent among them. 26 Wolfram, 2 Expreduce, 7 Mathics3 and 18 SymPy cases were added
+  after a person read them. Listed: D56 29, D43 4, D55 1, D48 1, and `Mathics3` 8, seven of them its
+  normalizer writing `1/(4 (1 + x))` as `1/(4 + 4 x)`, which WL's own FullForm, checked, does not.
+  The `Modulus` symbol's arrival brought every page's `Modulus` example into scope, and two of them
+  were wrong answers from 2a's builtins, not missing options: `PolynomialGCD` and `Exponent` read
+  the option as an operand (0145). A third, from the Mathics3 session `Apart` brought in, was
+  `Coefficient` of a number (0146).
+
+The departures it found are recorded in their sections:
+
+- `Fp` and the `withPrime` reflection (§2.2, §5.5);
+- the modular rungs' lex leading monomial, `ModularCoefficient`, and the dispatcher (§5.4);
+- Berlekamp not built, the Frobenius matrix, quadratic Hensel lifting on a tree, Kronecker
+  substitution with its shortcuts and limits (§5.5);
+- `Factor`'s and `Apart`'s result forms, and options left unevaluated (§6.5);
+- `cassini-slow` (§7.1, §8.5, D45);
+- D43 and D55 answered and deferred again; D56 opened.
+
 ### Stage 3
 
 **Deliberately partial.** Four independent milestones, each worth reaching alone, in the order
@@ -5218,19 +5372,20 @@ answer, not a deletion.
 | D40 | **Answered 2026-11-11, for the control-flow track (§10):** `Print` queues its evaluated arguments through a `Kernel` operation, `EmitOutput`, on the queue the messages use, and the front ends format them (§4.7). The row as it stood: No output channel. `Print` belongs to no module, and the `Kernel` effect has no operation for output, so the pure interpreter has nowhere to put it. The likely shape follows messages: an operation that appends to a queue in `KernelState`, drained by the front end (§4.7) | a second kind of output (`Echo`, `Write`, streams) that the one queue does not fit |
 | D41 | **Answered in part 2026-11-11, for the control-flow track (§10):** `Clear` and `ClearAll`, with WL 15.0.1's messages (§4.13). `Remove` and the string-pattern forms stay deferred. The row as it stood: `Clear`, `ClearAll` and `Remove` are absent; `Unset` and `ClearAttributes` are the only ways to take a definition back. `Remove` would also need the symbol table to forget a name, which §3.2's append-only table cannot | for `Remove`, a need to forget a name, which means revisiting §3.2's append-only table; for the string forms, D34 |
 | D42 | **Answered 2026-11-11, for the control-flow track (§10):** `Message`, `MessageName` and user message text, `Quiet`, `Check`, `Off`/`On` and `General::stop`, each as WL 15.0.1 answered a probe (§4.7). Scoping is two `Kernel` operations, `Quietly` and `Checking`. Left out, and unevaluated: `Quiet`'s third argument, `Off[]`/`On[]` without a message name, message groups, `$MessageList`, `Messages` and message languages. The row as it stood: Messages can be emitted by builtins and read by the front end, and that is all: `Message`, `Quiet`, `Off`/`On`, `Check` and user-defined message text (`f::tag = "…"`) are absent | a corpus's in-scope cases needing one of the forms left out |
-| D43 | **Answered 2026-11-11, for 2b (§10):** polynomial part by division, the denominator factored over ℚ, then `cohen2003_*.pdf` §4.4's partial-fraction procedures over the coprime factors (§5.5). The row as it stood: `Apart` is scheduled with 2b (§10) and has no algorithm section. Partial fractions over ℚ follow from §5.5's factorization and §5.4's extended Euclid, and §6.2's Hermite reduction does part of the same work; which of them `Apart` is built on is not decided | `Apart` needing parameters in its coefficients, which needs a coefficient field of rational functions |
+| D43 | **Built 2026-12-04, at 2b, and the trigger fired:** `Apart` as answered, over ℚ (§5.5, §6.5). The corpus has `Apart` with parameters in a denominator factor, `1/((a + x) (b + x) (c + x))` and `x^6/(a + b x)^2` (two Wolfram and two Expreduce cases, listed as D43), and they stay unevaluated: a coefficient field of rational functions is a second coefficient domain under the whole pipeline, factorization included, and no other 2b builtin needs it. Deferred again, to the trigger below. **Answered 2026-11-11, for 2b (§10):** polynomial part by division, the denominator factored over ℚ, then `cohen2003_*.pdf` §4.4's partial-fraction procedures over the coprime factors (§5.5). The row as it stood: `Apart` is scheduled with 2b (§10) and has no algorithm section. Partial fractions over ℚ follow from §5.5's factorization and §5.4's extended Euclid, and §6.2's Hermite reduction does part of the same work; which of them `Apart` is built on is not decided | `Apart` needing parameters in its coefficients, which needs a coefficient field of rational functions |
 | D44 | **Answered 2026-11-11, for the control-flow track (§10):** the first builtins are chosen by measured corpus scope and listed in §2.2. Over the Wolfram corpus, with the track's control, logic and integer builtins counted first (882 cases in scope become 1,357), each list builtin was ranked by the cases it then adds: `Flatten` 27, `Array`, `ReplacePart` and `Range` 23 each, `Partition` 22, `MapAt` 17, `Extract` and `Thread` 15, `MapThread` 14, `Take`, `Position` and `MapIndexed` 12, `Drop`, `Riffle`, `Join` and `Select` 11, `Sort` 10, and the basics (`First`, `Last`, `Rest`, `Most`, `Append`, `Prepend`, `Reverse`) 4–9 each; together they reach 1,676. Next in line, and not in the first set: `Subsets`, `Inner`, `Outer`, `Delete`, `Insert`. The row as it stood: `Cassini.Builtins.List` has a charter and no list of builtins (§2.2). `Table` is specified with the iterators (§4.13); `Range`, `Join`, `Append`, `First`, `Rest`, `Take`, `Sort`, `Select` and the rest are not | the track's triage showing a list builtin outside the first set blocking more cases than one inside it |
-| D45 | **Built 2026-11-17:** `.github/workflows/nightly.yml`, daily and on demand, and on a pull request that changes it (§2.8). Running the suite locally at its count found the `Calculus` row's finite-difference law failing about one run in a thousand on the difference's own truncation error, fixed in the test. **Scheduled 2026-11-11:** built in the fidelity track (§10): a scheduled workflow for the random-seed run, `cassini-corpus` and `cassini-oracle`, with Mathics3 at 10.0.1; `cassini-slow` joins at 2b. The row as it stood: The nightly CI job of §2.8 is not built: no scheduled workflow, no `cassini-slow` stanza, and the oracle and corpus suites run only on a developer machine. A runner would need Mathics3 for the oracle and `corpus/fetch.sh` for the fetched corpora | the scheduled run proving too slow or too flaky to leave on, which makes it a decision again |
+| D45 | **`cassini-slow` joined 2026-12-04, at 2b:** a step after the random-seed run, under each `intern` setting, of about a minute. **Built 2026-11-17:** `.github/workflows/nightly.yml`, daily and on demand, and on a pull request that changes it (§2.8). Running the suite locally at its count found the `Calculus` row's finite-difference law failing about one run in a thousand on the difference's own truncation error, fixed in the test. **Scheduled 2026-11-11:** built in the fidelity track (§10): a scheduled workflow for the random-seed run, `cassini-corpus` and `cassini-oracle`, with Mathics3 at 10.0.1; `cassini-slow` joins at 2b. The row as it stood: The nightly CI job of §2.8 is not built: no scheduled workflow, no `cassini-slow` stanza, and the oracle and corpus suites run only on a developer machine. A runner would need Mathics3 for the oracle and `corpus/fetch.sh` for the fetched corpora | the scheduled run proving too slow or too flaky to leave on, which makes it a decision again |
 | D46 | Renovate updates the CI's GitHub Actions only (digest-pinned, grouped, minor/patch/digest automerged); toolchain versions and Hackage bounds move by hand (§2.8) | a Hackage major or toolchain release going unnoticed long enough to matter, which would make a dashboard-only Hackage manager worth its noise |
 | D47 | **Opened 2026-11-17, from the PR #27 review.** The depth `$RecursionLimit` bounds counts every evaluation `Evaluate`'s handler runs (§4.3), argument descent included, so a deep but finite expression with no runaway can reach the limit: `Length` of 1022 nested `g[…]` around `f[]` is `TerminatedEvaluation["RecursionLimit"]` at the default 1024. WL 15.0.1 does not count that descent: under `Block[{$RecursionLimit = 20}, …]`, `ToExpression` of 100 nested `k[1 + …]`, of 100 nested `h[…]` with `h[x_] := {x}` firing at every level, and of 200 nested `g[…]` around `1 + 1` all evaluate with no message. What WL does count is not established; nesting of evaluations off the standard chain (§4.3) is the hypothesis to probe first, since the D30 rule already tracks it. A raw atom cannot be the first to reach the limit here: a node evaluates its head (step 2) at the depth its arguments would be, so the head trips first, except under a raw head such as `1[2]`. Not changed with the fidelity track, because a new depth rule moves which evaluation D30 replaces and would re-open regression cases 0010, 0011, 0077 and 0079 | a deep but finite input, from a corpus or a user, hitting `$RecursionLimit` where WL does not; or probes that settle what WL counts |
-| D48 | **Opened 2026-11-18, in the elementary-functions track's corpus triage.** WL features on the elementary pages that no track builds: an elementary function of an infinity (`ArcTan[Infinity] → π/2`, `Exp[-Infinity] → 0`), `ArcTan[x, y]`, `D` to a symbolic order (`D[Sin[x], {x, n}]`) or of a function of a list argument, `Expand`'s second argument, and `b^Log[b, x] → x`. The corpus lists each such case as D48 | a corpus measurement (§7.9) putting one of them among the most-wanted missing behaviours, or §4.15's infinity pass landing, which makes the first cheap |
+| D48 | **Opened 2026-11-18, in the elementary-functions track's corpus triage.** WL features on the elementary pages that no track builds: an elementary function of an infinity (`ArcTan[Infinity] → π/2`, `Exp[-Infinity] → 0`), `ArcTan[x, y]`, `D` to a symbolic order (`D[Sin[x], {x, n}]`) or of a function of a list argument, `Expand`'s second argument, and `b^Log[b, x] → x`. The corpus lists each such case as D48. 2b's triage added `Derivative` of a function defined by SubValues (`egf[n, p]'`) | a corpus measurement (§7.9) putting one of them among the most-wanted missing behaviours, or §4.15's infinity pass landing, which makes the first cheap |
 | D49 | **Opened 2026-11-18, in the elementary-functions track.** §4.15 step 2 splits a fraction's radical, `(2/3)^(1/2) → 2^(1/2)·3^(-1/2)`, and WL 15.0.1 does not: it keeps `Sqrt[2/3]` whole. D39 settled a like question for WL; this one is kept as designed for now, because the canonical form for prime radicands, and the inverse tables' one spelling per value, rest on the split, and nothing yet shows what WL's own rule for a fraction under a radical is | WL's rule read off its answers for a table of fractions under radicals (`Sqrt[2]/Sqrt[3]`, `Sqrt[3/8]`, `(2/3)^(3/2)`), as D39's was; or a corpus or oracle case that the split makes fail |
 | D50 | **Answered 2026-11-25, with the control-flow track:** `overList` threads over `List`, `Equal`, `Unequal`, the four orderings, `Rule`, `And`, `Or` and `Not`, for all four builtins at once, so `Expand[(1 + x)^2 == a]` is `1 + 2 x + x^2 == a` (§4.12). The row as it stood: **Opened 2026-11-18, from the elementary-functions track's review.** WL 15.0.1 threads `Expand`, `TrigExpand`, `TrigReduce` and `Simplify` over equations, inequalities, rules and logic heads as well as lists, none of them `Listable`: `Expand[(1 + x)^2 == a]` is `1 + 2 x + x^2 == a`. Here they thread over a list only, through `Cassini.Builtins.Held.overList` (§4.12), so `Expand[(1 + x)^2 == a]` stays as it is. The three trigonometric ones reach an equation's sides anyway, because Cohen's procedures descend into every head (D51); `Expand` does not | `Equal` and the inequalities landing in the control-flow track (§4.14): widen `overList` to the heads WL threads over, for all four at once |
 | D51 | **Answered in part 2026-11-30, in PR 34's review, for a sine's or cosine's argument:** expansion reads it as written, as WL 15.0.1 does, and does not expand inside it (§4.12). `TrigExpand[Sin[(x + 1)^7]]`, `TrigExpand[Sinh[Cosh[7 Pi]]]` and `TrigExpand[Sin[x + Sin[2 y]]]`'s inner `Sin[2 y]` stay as written in both; a number distributes over a sum and an integer multiple of anything else is a multiple angle, as in WL. Expanding inside multiplied out to millions of terms, and the zero test's layer 3′ made it reachable from `Equal`, where `Sinh[Cosh[13 Pi] + 3/2 Pi] == 0` exhausted memory. Definition 7.4's row and the `expandTrig` law now hold outside the arguments. The rest of the row stays open: expansion still descends into unknown heads and exponent bases, and contraction into everything, arguments included, which costs nothing like the same. The row as it stood: **Opened 2026-11-18, from the elementary-functions track's review.** Cohen's `Expand_trig` and `Contract_trig` descend into every complete subexpression (§7.1 Exercise 8, §4.12), and WL 15.0.1's `TrigExpand` and `TrigReduce` do not descend into a head they do not know or into an exponent's base: `TrigExpand[f[Sin[2 x]]]`, `TrigExpand[E^Sin[2 x]]` and `TrigExpand[Sqrt[Sin[2 x]]]` stay as they are there, and expand here. `Simplify` agrees, giving `f[1]` for `f[Sin[x]^2 + Cos[x]^2]` in both. Kept as designed, because Definitions 7.4 and 7.11 and their property laws are stated over every subexpression | a corpus or oracle case that the descent makes fail, or WL's rule for which heads it enters read off a table of probes |
 | D52 | **Opened 2026-11-18, from the elementary-functions track's review.** `simplifyE`'s per-node `step` (§4.11) dispatches by head to the functions the builtins register for `Plus`, `Times`, `Power` and the elementary heads, and keeps its own list of the heads that propagate `Indeterminate` where the evaluator reads `NumericFunction`; the two agree only by being kept in step. The internal elementary rules also return their unchanged input as "no rule", which `simplifyElementary` turns back into `Nothing`. Deferred, because only those 23 heads reach `step` from evaluator output today. The intended change: one pure table of node rules, `Symbol → Vector Expr → Maybe (Either Undefined Expr)`, from which both the builtins' downvalues and `step` are drawn, the rules returning `Nothing` for no rule | the control-flow track's first new `NumericFunction` head, or §4.15's infinity pass, which `simplifyE` gains then |
 | D53 | **Opened 2026-11-25, in the control-flow track's triage.** WL forms and messages on the track's pages that it does not build: `Partition`'s padding and alignment, `Riffle`'s and `Thread`'s sequence specifications, `MapIndexed`'s and `MapThread`'s levels, `Array`'s origins and heads, `Join` at a level, `All` in `Extract` and `MapAt` positions, `ReplacePart` on heads and by negative-index patterns, `Table` over indexed variables (`Table[x[1]^2, {x[1], 3}]`), `Max`/`Min` dropping a dominated argument, `Binomial` and `Factorial` of symbolic or infinite arguments beyond the product form, `Round[-x] → -Round[x]`, symbolic `Mod`, a condition inside a `Module` on a rule's right-hand side, the argument-count messages (`Sin::argx`, `Log::argt`), built-in message text (`General::argx`'s), and `D` of `If` and of a pure function. The corpus lists each such case as D53 (83 at the track's end) | a corpus measurement (§7.9) putting one of them among the most-wanted missing behaviours; or D44's trigger, the triage showing one blocking more cases than a builtin of the first set |
 | D54 | **Opened 2026-11-29, in milestone 2a's triage.** `Equal` decides a polynomial, rational or trigonometric identity through `isZero`'s layers 3 and 3′ (§4.14, §5.6): `(x + 1)^2 == x^2 + 2 x + 1` is `True`, as §10's 2a criterion asks. WL 15.0.1 leaves it unevaluated until it is expanded (`wolfram/Equal/Scope/SymbolicEqualities/2`). Only `True` is ever decided where WL leaves an equation; `False` still waits for a free-symbol-free difference. **Cost, 2026-11-30, in PR 34's review:** deciding more must not hang where WL answers at once by leaving the equation alone. Layer 3 shows a non-identity non-zero by one exact evaluation mod a prime before it would expand, and layer 3′ is skipped past a budget on the expansion's size (§5.6). A large *true* identity still costs its expansion, uncapped | an equation solver (`Solve`, §6.4) or a user program that needs an identity left as an equation, as WL leaves it |
-| D55 | **Opened 2026-11-29, in milestone 2a's triage.** WL forms of 2a's builtins it does not build (§6.5): `Resultant` and `Discriminant` of factored input as a product of differences; `Coefficient` by a symbolic exponent (`x^s x` by `x^s` is `x`); `Together` and `FactorSquareFree` reading `x` as `(x^(1/2))^2` and `x^(-2/5)` as a denominator, and `Together` taking a common exponential factor out of a numerator; `Together`'s `Modulus` and `Trig` options; and `Exponent` of one term over a denominator in the form, which WL answers (`{1}` for `a x/(3 + x^3)`) though it leaves `(1 + x)/(3 + x)` unevaluated. Ten corpus cases are listed | milestone 2b's `Factor`, which the factored forms need; or a corpus case outside this list |
+| D55 | **Trigger fired 2026-12-04, at 2b, and deferred again.** `Factor` exists, and none of the forms listed below was built with it: each is a reading of the input (a product of differences, a power of `x^(1/2)`, a common exponential factor) that `Factor` does not make either. 2b's triage added one case of the same kind, `Factor` reading `x^s` and `x^(2 s/3)` as powers of `x^(s/3)`. The trigger is now the second. **Opened 2026-11-29, in milestone 2a's triage.** WL forms of 2a's builtins it does not build (§6.5): `Resultant` and `Discriminant` of factored input as a product of differences; `Coefficient` by a symbolic exponent (`x^s x` by `x^s` is `x`); `Together` and `FactorSquareFree` reading `x` as `(x^(1/2))^2` and `x^(-2/5)` as a denominator, and `Together` taking a common exponential factor out of a numerator; `Together`'s `Modulus` and `Trig` options; and `Exponent` of one term over a denominator in the form, which WL answers (`{1}` for `a x/(3 + x^3)`) though it leaves `(1 + x)/(3 + x)` unevaluated. Ten corpus cases are listed | milestone 2b's `Factor`, which the factored forms need; or a corpus case outside this list |
+| D56 | **Opened 2026-12-04, in milestone 2b.** 2b's limits. Factorization in several variables by Kronecker substitution gives up past an image of degree 2^8 or 2^14 sub-multisets of its factors, and keeps the polynomial whole, so `Factor` is then a factorization but not a complete one (§5.5); homogeneous inputs and those linear in a variable are exempt. Univariate recombination is exponential (§5.5 step 4), with no van Hoeij. The `Modulus` option is built for `Factor` only: `Apart`, `PolynomialGCD`, `Cancel`, `Together`, `Expand`, `Coefficient`, `Exponent`, `Numerator`, `Denominator`, `Resultant`, `Discriminant`, `FactorSquareFree` and `Variables` stay unevaluated with it, and `TrigReduce` gives no `TrigReduce::modn`. `Apart` does not decompose in a variable that occurs as an algebraic function of `x` or as two exponentials of one base (`2^x` and `4^x`). `Factor` reads no inexact coefficients. 29 corpus cases are listed | a corpus case or user input that is a polynomial in several variables left whole, which makes evaluation and multivariate Hensel lifting (§5.5) the next step; or a measurement putting the `Modulus` option among the most-wanted missing behaviours |
 
 ### 11.3 Provenance
 

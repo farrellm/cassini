@@ -5,11 +5,13 @@
 -- @Algebraic_expand@ over the evaluator's normal form (§4.12), and from
 -- milestone 2a @PolynomialGCD@, @Cancel@, @Together@, @Resultant@,
 -- @Discriminant@, @Coefficient@, @Exponent@, @Variables@ and
--- @FactorSquareFree@, over "Cassini.Poly.*" through "Cassini.Poly.Convert".
+-- @FactorSquareFree@, and from milestone 2b @Factor@ and @Apart@, over
+-- "Cassini.Poly.*" through "Cassini.Poly.Convert".
 --
 -- The algorithms are the polynomial modules', which cite their sources;
 -- what is here is WL's surface: which variables an input is read in, and the
--- result forms, each checked against WL 15.0.1 on 2026-11-29.
+-- result forms, each checked against WL 15.0.1 on 2026-11-29 (2a's) and
+-- 2026-12-03 (2b's).
 --
 -- * An input is read in all its generalized variables, in
 --   'Cassini.Core.Order.compareCanonical' order (§5.1), so
@@ -36,18 +38,21 @@ import Cassini.Attributes (Attribute (..), isNumericFunction, member)
 import Cassini.Builtins.Define (Definition, args, define, down, infinity, message)
 import Cassini.Builtins.Held (overList, unary)
 import Cassini.Core.Expr (Expr, apply, mkRational, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Str, pattern Sym)
-import Cassini.Core.Symbol (sList, sPlus, sPower, sTimes, systemSymbol)
+import Cassini.Core.Symbol (sList, sPlus, sPower, sRule, sTimes, systemSymbol)
 import Cassini.Eval.Kernel (Kernel, lookupAttributes)
 import Cassini.Number (toRational')
 import Cassini.Poly.Convert (fromPolynomial, rationalVariables, symbolicPower, toPolynomial, variables)
-import Cassini.Poly.Factor (squarefreeRational)
-import Cassini.Poly.GCD (Rung (Subresultant), denseDegreeLimit, gcdFits, gcdRational, rationalContent, rationalGcd, withinDenseLimit)
+import Cassini.Poly.Factor (factorModularMulti, factorRational, squarefreeRational)
+import Cassini.Poly.GCD (clearDenominators, denseDegreeLimit, dispatch, gcdFits, gcdRational, rationalContent, rationalGcd, withinDenseLimit)
 import Cassini.Poly.Multi (Lex, Multi, Vars, varList)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Resultant (discriminantIn, resultantIn, resultantLarge)
+import Cassini.Poly.Uni (Uni)
+import Cassini.Poly.Uni qualified as Uni
 import Cassini.Simplify.Rational (algebraicExpand)
 import Cassini.Structure (freeOf)
 import Data.Euclidean qualified as E
+import Data.List (partition)
 import Data.Map.Strict qualified as Map
 import Data.Semiring qualified as S
 import Data.Set qualified as Set
@@ -66,10 +71,14 @@ definitions =
     define "Together" listable [down (overList (flagged . single together))],
     define "Resultant" listable [down (pure . resultantRule . args)],
     define "Discriminant" listable [down (pure . discriminantRule . args)],
-    define "Coefficient" listable [down (pure . coefficientRule . args)],
+    define "Coefficient" listable [down coefficientRule],
     define "Exponent" listable [down (pure . exponentRule . args)],
     define "Variables" [Protected] [down variablesRule],
-    define "FactorSquareFree" listable [down (overList (answer . (factorSquareFree <=< arg)))]
+    define "FactorSquareFree" listable [down (overList (answer . (factorSquareFree <=< arg)))],
+    define "Factor" listable [down (overList (answer . factorRule . args))],
+    define "Apart" listable [down (overList apartRule)],
+    -- an option name, with no rules of its own
+    define "Modulus" [Protected] []
   ]
   where
     listable = [Listable, Protected]
@@ -119,10 +128,10 @@ lrgexp = message "PolynomialGCD" "lrgexp" [Sym (systemSymbol "PolynomialGCD")]
 
 -- * Reading and writing polynomials
 
--- | The default rung's GCD, over ℤ; 'LargeExponent' past
+-- | The dispatcher's rung's GCD, over ℤ; 'LargeExponent' past
 -- 'denseDegreeLimit', where a builtin that needs it stays unevaluated.
 gcdQ :: P -> P -> Outcome P
-gcdQ p q = if gcdFits p q then Right (gcdRational Subresultant p q) else Left LargeExponent
+gcdQ p q = if gcdFits p q then Right (gcdRational (dispatch p q) p q) else Left LargeExponent
 
 -- | Each expression as a polynomial in the generalized variables of all of
 -- them; 'Nothing' if one is not a polynomial in them.
@@ -167,9 +176,12 @@ scaled c p = fromPolynomial (Multi.scale c p)
 -- expanded; an expanded one is then its polynomial already, and a factored
 -- one is read again, deeply, only where it has a sum with a denominator
 -- inside.
+--
+-- An option, WL's @Modulus@, leaves it unevaluated: the GCD modulo a prime
+-- is not built (§6.5), and read as an operand the rule made the answer 1.
 polynomialGCD :: [Expr] -> Outcome Expr
 polynomialGCD es = do
-  when (null es) (Left NotApplicable)
+  when (null es || any isRule es) (Left NotApplicable)
   let vs = variablesOfAll rationalVariables es
       -- a shallow read combines no sum, so refuses no GCD
       shallow = map (\e -> (e, snd (readTerm False vs e))) es
@@ -452,12 +464,16 @@ splitTerm bases t = foldr step ([], []) (factorsOf t)
 
 -- | @Coefficient[expr, form, n]@: the sum of the cofactors of @form^n@ over
 -- the terms of the expansion whose powers of the form's bases are exactly
--- @n@ times the form's. @Coefficient[x y + x y^2, x y]@ is 1.
-coefficientRule :: [Expr] -> Maybe Expr
-coefficientRule = \case
-  [e, form] -> coefficientOf e form 1
-  [e, form, Num n] -> coefficientOf e form (toRational' n)
-  _ -> Nothing
+-- @n@ times the form's. @Coefficient[x y + x y^2, x y]@ is 1. A number as
+-- the form is no variable: unevaluated, with @Coefficient::ivar@, as in WL,
+-- where every term's cofactor of it had made the answer 0.
+coefficientRule :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
+coefficientRule call = case args call of
+  [_, form@(Num _)] -> Nothing <$ message "Coefficient" "ivar" [form]
+  [_, form@(Num _), Num _] -> Nothing <$ message "Coefficient" "ivar" [form]
+  [e, form] -> pure (coefficientOf e form 1)
+  [e, form, Num n] -> pure (coefficientOf e form (toRational' n))
+  _ -> pure Nothing
   where
     coefficientOf e form n = do
       ts <- expandedTerms e
@@ -475,11 +491,12 @@ coefficientRule = \case
 -- Any other factor counts as a coefficient, as in WL
 -- (@Exponent[1 + x^x^x, x^x, List]@ is @{0}@), except a denominator that
 -- contains the form, which leaves the call unevaluated, as WL's
--- @Exponent[(1 + x^2)/(1 + x), x]@ is.
+-- @Exponent[(1 + x^2)/(1 + x), x]@ is. An option, WL's @Modulus@, leaves it
+-- unevaluated, where it was taken for @h@.
 exponentRule :: [Expr] -> Maybe Expr
 exponentRule = \case
   [e, form] -> exponentOf e form (Sym (systemSymbol "Max"))
-  [e, form, h] -> exponentOf e form h
+  [e, form, h] | not (isRule h) -> exponentOf e form h
   _ -> Nothing
   where
     exponentOf e form h
@@ -888,3 +905,253 @@ factorSquareFree e =
        in ( u * product [r ^ k | (r, _, k) <- parts],
             [(polyFactor f, toInteger k) | (_, f, k) <- parts]
           )
+
+-- * Factor
+
+-- | @Factor[e]@ and @Factor[e, Modulus -> p]@. A modulus of 0 is no
+-- modulus; a negative one is its absolute value; a modulus that is not a
+-- prime, or any other option, leaves the call unevaluated.
+factorRule :: [Expr] -> Outcome Expr
+factorRule = \case
+  [e] -> factorExpr e
+  [e, Call r [Sym m, Int_ p]]
+    | r == sRule && m == systemSymbol "Modulus" ->
+        if p == 0 then factorExpr e else factorModulo (abs p) e
+  _ -> Left NotApplicable
+
+-- | @Factor@ over ℤ: the expression over one denominator, cancelled, and
+-- each polynomial factor of numerator and denominator factored completely
+-- ("Cassini.Poly.Factor"), the rational content in front. As WL 15.0.1
+-- writes it: irreducible factors primitive over ℤ with a positive leading
+-- coefficient in lexicographic order over the variables in canonical
+-- order, and @-1/d@ times a single sum written as the negated sum over
+-- @d@, so @Factor[1 - x]@ is @1 - x@ and @Factor[1/2 - x]@ is
+-- @(1 - 2 x)/2@, but @Factor[2 - 2 x]@ is @-2 (-1 + x)@. An expression with
+-- a factor that is no polynomial in its variables, or one past the dense
+-- limit, is returned as it is; WL factors a polynomial with inexact
+-- coefficients, which this does not read.
+factorExpr :: Expr -> Outcome Expr
+factorExpr e =
+  let vs = rationalVariables e
+      (refused, r0) = overOneDenominator vs e
+   in if getAny refused
+        then Left LargeExponent
+        else case cancelFactors r0 of
+          Left why -> if why == LargeExponent then Left why else Right e
+          Right (Rat c n d) -> Right . fromMaybe e $ do
+            nums <- polyFactors n
+            dens <- polyFactors d
+            guard (all (withinDenseLimit . fst) (nums <> dens))
+            let factorEach fs =
+                  let parts = [(factorRational f, k) | (f, k) <- fs]
+                   in (product [u ^ k | ((u, _), k) <- parts], [(g, toInteger m * k) | ((_, gs), k) <- parts, (g, m) <- gs])
+                (un, fn) = factorEach nums
+                (ud, fd) = factorEach dens
+                coefficient = c * un / ud
+            Just (writeFactored coefficient (gather fn) (gather fd))
+  where
+    -- equal factors as one
+    gather fs = Map.elems (Map.fromListWith (\(g, a) (_, b) -> (g, a + b)) [(Multi.toTerms g, (g, k)) | (g, k) <- fs])
+
+-- | A factored rational function as WL writes it: the coefficient, then
+-- each factor to its power. @-1/d@ times a single sum to the first power
+-- is the negated sum over @d@, as WL writes @Factor[1/2 - x]@.
+writeFactored :: Q -> [(P, Integer)] -> [(P, Integer)] -> Expr
+writeFactored c nums dens = case (nums, dens) of
+  ([(f, 1)], []) | numerator c.unQ == -1, Multi.termCount f >= 2 -> mkTimes [mkRational (1 / fromInteger (denominator c.unQ)), fromPolynomial (S.negate f)]
+  _ -> mkTimes ([mkRational c.unQ | c /= 1] <> [pow f k | (f, k) <- nums] <> [pow f (negate k) | (f, k) <- dens])
+  where
+    pow f k = if k == 1 then fromPolynomial f else apply sPower [fromPolynomial f, Int_ k]
+
+-- | @Factor[e, Modulus -> p]@: numerator and denominator over ℤ, each
+-- factored modulo the prime @p@, their common factors cancelled, the
+-- quotient of the leading coefficients in front, coefficients in
+-- @[0, p)@, as WL 15.0.1 writes @Factor[2 x^2 + 2, Modulus -> 3]@ as
+-- @2 (1 + x^2)@. Unevaluated where a denominator vanishes modulo @p@, or
+-- in several variables past "Cassini.Poly.Factor"'s Kronecker budget.
+factorModulo :: Integer -> Expr -> Outcome Expr
+factorModulo p e = do
+  let vs = rationalVariables e
+      (refused, r0) = overOneDenominator vs e
+  when (getAny refused) (Left LargeExponent)
+  Rat c n d <- cancelFactors r0
+  num <- orNot (polyProduct n)
+  den <- orNot (polyProduct d)
+  let (dn, nz) = clearDenominators (Multi.scale c num)
+      (dd, dz) = clearDenominators den
+      -- N/D = (nz dd) / (dz dn)
+      top = Multi.scale dd nz
+      bottom = Multi.scale dn dz
+  (un, fn) <- orNot (factorModularMulti p top)
+  (ud, fd) <- orNot (factorModularMulti p bottom)
+  when (ud `mod` p == 0) (Left NotApplicable)
+  let -- each factor's exponent in the numerator less the denominator's
+      exps = Map.fromListWith (+) ([(Multi.toTerms g, toInteger k) | (g, k) <- fn] <> [(Multi.toTerms g, negate (toInteger k)) | (g, k) <- fd])
+      polys = Map.fromList [(Multi.toTerms g, g) | (g, _) <- fn <> fd]
+      lead = (un * inverseModulo ud p) `mod` p
+      factors = [(Multi.mapCoefficients fromInteger g, k) | (key, k) <- Map.toList exps, k /= 0, Just g <- [Map.lookup key polys]]
+  Right $
+    if un `mod` p == 0
+      then Int_ 0
+      else mkTimes ([Int_ lead | lead /= 1 || null factors] <> [pow f k | (f, k) <- factors])
+  where
+    pow f k = if k == 1 then fromPolynomial f else apply sPower [fromPolynomial f, Int_ k]
+
+-- | Whether an argument is an option, @lhs -> rhs@.
+isRule :: Expr -> Bool
+isRule = \case
+  Call h [_, _] -> h == sRule
+  _ -> False
+
+-- | The inverse of @a@ modulo the prime @p@, for @a@ it does not divide.
+inverseModulo :: Integer -> Integer -> Integer
+inverseModulo a p = go (a `mod` p) p 1 0 `mod` p
+  where
+    go r0 r1 x y
+      | r1 == 0 = x
+      | otherwise = let (q, r2) = r0 `quotRem` r1 in go r1 r2 y (x - q * y)
+
+-- * Apart
+
+-- | @Apart[e]@ and @Apart[e, x]@: the partial fraction decomposition in
+-- @x@, by default the last of the generalized variables in canonical
+-- order, as WL 15.0.1 takes it (D43, §5.5). Unevaluated, with
+-- @General::ivar@, when @x@ is a number, a sum, a product or a power. When
+-- @x@ does not occur every factor of the denominator is free of it, and is
+-- factored: @Apart[1/(x^2 - 1), y]@ is @1/((-1 + x) (1 + x))@, as in WL.
+-- An option in place of @x@, WL's @Modulus@, leaves it unevaluated: the
+-- decomposition modulo a prime is not built, and the rule is no variable.
+apartRule :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
+apartRule e = case args e of
+  [u] -> answer (apartIn Nothing u)
+  -- an option: WL's Modulus, not built (§6.5)
+  [_, o] | isRule o -> pure Nothing
+  [u, x]
+    | validVariable x -> answer (apartIn (Just x) u)
+    | otherwise -> Nothing <$ message "General" "ivar" [x]
+  _ -> pure Nothing
+  where
+    validVariable = \case
+      Num _ -> False
+      Call h _ -> h `notElem` [sPlus, sTimes, sPower]
+      _ -> True
+
+-- | The partial fraction decomposition (§5.5): over one denominator and
+-- cancelled; the denominator's factors free of @x@ kept as a factor of
+-- every term; the rest, which must be polynomials in @x@ alone, factored
+-- over ℚ; the polynomial part by division; and the proper part split over
+-- the coprime prime powers by the extended Euclidean algorithm, then each
+-- prime power by repeated division, as
+-- @references/papers/textbooks/cohen2003_*.pdf@ §4.4's
+-- @Partial_fraction@ procedures do. The numerator may have other variables
+-- in it; a denominator factor with @x@ and another variable in it leaves
+-- the call unevaluated, since its decomposition needs a coefficient field
+-- of rational functions (D43).
+--
+-- Each term is written as WL writes it: the polynomial part one term per
+-- power of @x@, and a term's numerator over ℤ, its content taken out only
+-- when it is not one, with its leading coefficient's sign, so
+-- @Apart[(x/2 + 1/3)/((x^2 + 1) (x - 1))]@ has the term
+-- @(1 - 5 x)/(12 (1 + x^2))@.
+apartIn :: Maybe Expr -> Expr -> Outcome Expr
+apartIn chosen e = case chosen <|> viaNonEmpty last (varList vs) of
+  Nothing -> Right e
+  Just x -> do
+    let (refused, r0) = overOneDenominator vs e
+    when (getAny refused) (Left LargeExponent)
+    Rat c n d <- cancelFactors r0
+    num <- orNot (polyProduct n)
+    dens <- orNot (polyFactors d)
+    let (inner, outer) = partition (\(f, _) -> maybe False (> 0) (Multi.degreeIn x f)) dens
+    unless (all (\(f, _) -> Multi.occurring f == [x]) inner) (Left NotApplicable)
+    unless (all (withinDenseLimit . fst) ((num, 1) : inner)) (Left NotApplicable)
+    let -- the outer factors, factored, their constants to the coefficient
+        outerParts = [(factorRational f, k) | (f, k) <- outer]
+        outerContent = product [oc ^ k | ((oc, _), k) <- outerParts]
+        outerFactors = Map.elems (Map.fromListWith (\(g, a) (_, b) -> (g, a + b)) [(Multi.toTerms g, (g, toInteger m * k)) | ((_, gs), k) <- outerParts, (g, m) <- gs])
+        factored = [(factorRational f, k) | (f, k) <- inner]
+        u = product [fu ^ k | ((fu, _), k) <- factored]
+        irreducibles = Map.toList (Map.fromListWith (\(g, a) (_, b) -> (g, a + b)) [(Multi.toTerms g, (toUniQ x g, toInteger m * k)) | ((_, gs), k) <- factored, (g, m) <- gs])
+        primes = [(g, k) | (_, (g, k)) <- irreducibles]
+        numerator' = Multi.asRecursive x (Multi.scale (c / (u * outerContent)) num)
+        denominator' = foldl' (S.*) S.one [g S.^ k | (g, k) <- primes]
+        (polynomialPart, remainder) = divideByQ numerator' denominator'
+        fractions =
+          [ (r, g, j)
+          | (g, k) <- primes,
+            let powerOf = g S.^ k
+                cofactor = fst (divideByQ (Uni.mapCoefficients Multi.constant denominator') powerOf)
+                s = inverseIn (constantPart cofactor) powerOf
+                a = snd (divideByQ (remainder S.* Uni.mapCoefficients Multi.constant s) powerOf),
+            (r, j) <- byPowers a g k,
+            not (Uni.isZero r)
+          ]
+        outerExprs = [apply sPower [fromPolynomial f, Int_ (negate k)] | (f, k) <- outerFactors]
+        polynomialTerms =
+          [ mkTimes (writeNumerator coefficient <> [apply sPower [x, Int_ i] | i > 0] <> outerExprs)
+          | (i, coefficient) <- zip [0 :: Integer ..] (Uni.coefficients polynomialPart),
+            not (Multi.isZero coefficient)
+          ]
+        fractionTerms =
+          [ mkTimes (writeNumerator (Multi.fromRecursive x r) <> outerExprs <> [apply sPower [fromPolynomial (fromUniQ x g), Int_ (negate j)]])
+          | (r, g, j) <- fractions
+          ]
+    -- a term's numerator can share a factor with the outer ones, which
+    -- WL cancels: Apart[1/(x^2 - 1) + 1/(y^2 - 1)] has 1/(2 (-1 + y))
+    let cancelled t = if null outerFactors then t else snd (cancel t)
+    Right $ case map cancelled (polynomialTerms <> fractionTerms) of
+      [] -> Int_ 0
+      [t] -> t
+      ts -> apply sPlus ts
+  where
+    vs = rationalVariables e
+    -- a polynomial in x alone as a univariate one over ℚ
+    toUniQ x g = Uni.mapCoefficients (fromMaybe 0 . Multi.constantValue) (Multi.asRecursive x g)
+    fromUniQ :: Expr -> Uni Q -> P
+    fromUniQ x g = Multi.fromRecursive x (Uni.mapCoefficients Multi.constant g)
+    constantPart = Uni.mapCoefficients (fromMaybe 0 . Multi.constantValue)
+
+-- | A numerator as WL writes one: over ℤ, its content taken out with its
+-- leading coefficient's sign when the content is not one, else left with
+-- its sign; the factors to multiply.
+writeNumerator :: P -> [Expr]
+writeNumerator p =
+  let (d, z) = clearDenominators p
+      g = foldl' gcd 0 (Multi.coefficients z)
+      sign = if Multi.leadingCoefficient z < 0 then -1 else 1
+      (k, body) = if g == 1 then (1, z) else (sign * g, Multi.mapCoefficients (`div` (sign * g)) z)
+      coefficient = fromInteger k / fromInteger d :: Rational
+   in [mkRational coefficient | coefficient /= 1] <> [fromPolynomial (Multi.mapCoefficients fromInteger body) | Multi.mapCoefficients fromInteger body /= (S.one :: P)]
+
+-- | Division of a polynomial over ℚ[others] by one over ℚ, whose leading
+-- coefficient is a unit: quotient and remainder.
+divideByQ :: Uni P -> Uni Q -> (Uni P, Uni P)
+divideByQ a b = go S.zero a
+  where
+    n = fromMaybe 0 (Uni.degree b)
+    lb = Uni.leadingCoefficient b
+    bp = Uni.mapCoefficients Multi.constant b
+    go q r = case Uni.degree r of
+      Just dr
+        | dr >= n ->
+            let t = Uni.monomial (dr - n) (Multi.scale (recip lb) (Uni.leadingCoefficient r))
+             in go (q S.+ t) (r S.- t S.* bp)
+      _ -> (q, r)
+
+-- | The inverse of @a@ modulo @m@ in ℚ[x], for @a@ coprime to @m@, by the
+-- extended Euclidean algorithm.
+inverseIn :: Uni Q -> Uni Q -> Uni Q
+inverseIn a m = go (snd (E.quotRem a m)) m S.one S.zero
+  where
+    go r0 r1 s0 s1
+      | Uni.isZero r1 = Uni.scale (recip (Uni.leadingCoefficient r0)) s0
+      | otherwise =
+          let (q, r2) = E.quotRem r0 r1
+           in go r1 r2 s1 (s0 S.- q S.* s1)
+
+-- | @a / g^k@, for @deg a < k deg g@, as @Σ rⱼ / g^j@ with @deg rⱼ < deg g@:
+-- each @rⱼ@ with its @j@.
+byPowers :: Uni P -> Uni Q -> Integer -> [(Uni P, Integer)]
+byPowers a g k
+  | k <= 0 = []
+  | otherwise = let (q, r) = divideByQ a g in (r, k) : byPowers q g (k - 1)

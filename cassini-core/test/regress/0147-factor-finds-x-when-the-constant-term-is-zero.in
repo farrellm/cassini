@@ -1,0 +1,3 @@
+(* Zassenhaus recombination's constant-term pretest asks that a candidate's constant term divide the leading coefficient times f(0), and rejects one whose constant term is 0; when f(0) is 0 that rejected every candidate containing x, which then stayed inside another factor. Factor[240 x + 460 x^2 - 632 x^3 - 1040 x^4 + 312 x^5 - 124 x^6 - 240 x^7] gave x (4 + 5 x - 4 x^2 + 3 x^3) as one factor. Found by the Poly.Factor row at 5,000 tests. Out[1] is WL 15.0.1's (checked 2026-12-04). *)
+Factor[Plus[Times[240, x], Times[460, Power[x, 2]], Times[-632, Power[x, 3]], Times[-1040, Power[x, 4]], Times[312, Power[x, 5]], Times[-124, Power[x, 6]], Times[-240, Power[x, 7]]]]
+Factor[Plus[Times[4, x], Times[5, Power[x, 2]], Times[-4, Power[x, 3]], Times[3, Power[x, 4]]]]

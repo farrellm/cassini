@@ -1,15 +1,17 @@
 {-# LANGUAGE PatternSynonyms #-}
 
 -- | The polynomial benchmarks (DESIGN.md §8.5): GCD across the ladder's
--- rungs 1–3 and multiplication, measured against @poly@'s own operations as
+-- five rungs and multiplication, measured against @poly@'s own operations as
 -- the reference, so that "our GCD is slow" can be told apart from
 -- "polynomial GCD is slow".
 --
 -- Each univariate pair has a common factor of a third of its degree, so the
 -- PRS runs to a non-trivial GCD. Rung 1, the Euclidean PRS, grows its
 -- coefficients exponentially, and runs only at the smallest size. The
--- multivariate pairs run over the recursive view (§5.2). Rungs 4 and 5, and
--- the sizes where the modular one overtakes the subresultant, are 2b's.
+-- multivariate pairs run over the recursive view (§5.2), the modular rungs
+-- 4 and 5 over ℤ only, since over ℚ they clear denominators and run the
+-- same. The sizes run past the point where the modular rungs overtake the
+-- subresultant one, which §8.5 records.
 module Bench.Poly (benchmarks) where
 
 import Cassini.Algebra.Rational (Q (..))
@@ -38,7 +40,7 @@ benchmarks =
             ( [bench (show r) (nf (uncurry (gcdUni r)) (pair n)) | r <- rungsAt n]
                 <> [bench "poly" (nf (uncurry E.gcd) (pair n))]
             )
-        | n <- [6, 12, 24]
+        | n <- [6, 12, 24, 48, 96]
         ],
       bgroup
         "multiply ℤ[x]"
@@ -62,8 +64,17 @@ benchmarks =
         "gcd ℤ[x, y, z]"
         [ bgroup
             ("total degree " <> show n)
-            [bench (show r) (nf (uncurry (gcdWith r)) (bimap integral integral (multiPair n))) | r <- [Primitive, Subresultant]]
+            [bench (show r) (nf (uncurry (gcdWith r)) (bimap integral integral (multiPair n))) | r <- [Primitive, Subresultant, Brown, Zippel]]
         | n <- [2, 3]
+        ],
+      -- Past total degree 3 the primitive rung is left out: at 4 it runs
+      -- for seconds.
+      bgroup
+        "gcd ℤ[x, y, z] large"
+        [ bgroup
+            ("total degree " <> show n)
+            [bench (show r) (nf (uncurry (gcdWith r)) (bimap integral integral (multiPair n))) | r <- [Subresultant, Brown, Zippel]]
+        | n <- [4, 5]
         ],
       -- Reading an expression as a polynomial in given variables (§5.1):
       -- an expanded sum of many terms, and a product of powers of sums.
@@ -76,7 +87,10 @@ benchmarks =
         )
     ]
   where
-    rungsAt n = if n <= 6 then [Euclidean, Primitive, Subresultant] else [Primitive, Subresultant]
+    rungsAt n
+      | n <= 6 = [Euclidean, Primitive, Subresultant, Brown, Zippel]
+      | n <= 24 = [Primitive, Subresultant, Brown, Zippel]
+      | otherwise = [Subresultant, Brown, Zippel]
 
 -- | The variables a, b, c and d.
 abcd :: Vars Expr

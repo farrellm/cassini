@@ -1,0 +1,5 @@
+(* Factor[x^12 - y^12] came back whole: its Kronecker image had degree 156 and more factors than the recombination's budget allowed. A homogeneous polynomial is now factored by setting its last variable to 1 and making the image's factors homogeneous again, which needs no budget. Every output is WL 15.0.1's up to canonical order (checked 2026-12-04). *)
+Factor[Plus[Power[x, 12], Times[-1, Power[y, 12]]]]
+Factor[Plus[Power[x, 20], Times[-1, Power[y, 20]]]]
+Factor[Plus[Power[x, 3], Power[y, 3], Power[z, 3], Times[-3, x, y, z]]]
+Factor[Plus[Times[Power[x, 3], y], Times[-1, x, Power[y, 3]]]]

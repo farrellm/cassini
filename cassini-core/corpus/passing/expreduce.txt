@@ -359,6 +359,7 @@ expreduce/list/Thread/6
 expreduce/list/Thread/7
 expreduce/list/Thread/8
 expreduce/list/Thread/9
+expreduce/manip/Apart/1
 expreduce/manip/Denominator/1
 expreduce/manip/Denominator/2
 expreduce/manip/Denominator/3
@@ -667,6 +668,7 @@ expreduce/power/Exponent/5
 expreduce/power/Exponent/6
 expreduce/power/Exponent/7
 expreduce/power/Exponent/8
+expreduce/power/Factor/1
 expreduce/power/FactorSquareFree/1
 expreduce/power/FactorSquareFree/2
 expreduce/power/FactorSquareFree/3

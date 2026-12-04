@@ -4,6 +4,22 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* Modular methods and factorization (DESIGN.md §5.4–§5.5, milestone 2b): the integers modulo a
+  prime as a coefficient; Brown's and Zippel's modular GCDs as the ladder's rungs 4 and 5, which the
+  builtins now take for polynomials in several variables, where they run 4–75× faster than the
+  subresultant rung; factorization over 𝔽ₚ (Cantor–Zassenhaus) and over ℤ (quadratic Hensel lifting
+  and Zassenhaus recombination), and in several variables by Kronecker substitution; and the
+  builtins `Factor`, `Factor[…, Modulus -> p]` and `Apart`, in WL 15.0.1's result forms. A new
+  nightly suite, `cassini-slow`, runs factorization and the modular GCDs at size.
+
+* Fixed: `PolynomialGCD` and `Exponent` stay unevaluated with an option, as the other polynomial
+  builtins do, where they read `Modulus -> p` as an operand: `PolynomialGCD[(1 + x)^3, x + x^3,
+  Modulus -> 2]` was 1, and `Exponent[1 - x + 2 x^2, x, Modulus -> 2]` applied the rule to the
+  exponents.
+
+* Fixed: `Coefficient` with a number as its form stays unevaluated with `Coefficient::ivar`, as in
+  WL, where `Coefficient[3 + x + y, 5]` was 0.
+
 * The polynomial substrate (DESIGN.md §5, milestone 2a): dense univariate and sparse distributed
   multivariate polynomials that carry their variables, the GCD ladder's Euclidean, primitive and
   subresultant rungs with content and primitive part, resultants, discriminants and Yun's

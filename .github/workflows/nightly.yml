@@ -1,8 +1,9 @@
 # DESIGN.md §2.8, D45: the suites too slow or too dependent for every commit.
-# The random-seed property run, cassini-corpus over the vendored Expreduce
-# corpus and the fetched Mathics3 one, cassini-oracle against Mathics3 at
-# the version its manifests were read against, and every benchmark (§8.6). cassini-slow joins at 2b. The
-# Wolfram documentation corpus is never on a runner (§7.9).
+# The random-seed property run and cassini-slow, cassini-corpus over the
+# vendored Expreduce corpus and the fetched Mathics3 one, cassini-oracle
+# against Mathics3 at the version its manifests were read against, and every
+# benchmark (§8.6). The Wolfram documentation corpus is never on a runner
+# (§7.9).
 name: Nightly
 
 on:
@@ -83,6 +84,11 @@ jobs:
           echo "QuickCheck seed: \`$seed\` (${{ matrix.intern }})" >> "$GITHUB_STEP_SUMMARY"
           cabal test cassini-test $CABAL_FLAGS ${{ matrix.flag }} --test-show-details=direct \
             --test-options="--quickcheck-replay=$seed --quickcheck-tests=$QUICKCHECK_TESTS"
+
+      # Factorization and the modular GCD rungs at size, each case under its
+      # own timeout (§7.1, §8.5).
+      - name: Slow suite
+        run: cabal test cassini-slow $CABAL_FLAGS ${{ matrix.flag }} --test-show-details=direct
 
   # Every benchmark, where CI runs only EndToEnd. A benchmark that times out
   # fails cabal bench, and writes no row, which the check fails as missing;

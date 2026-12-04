@@ -1,0 +1,1 @@
+Out[1]: Times[Power[Plus[x, y], 200000], Power[Plus[x, Times[-1, y]], 200000], Plus[1, x], Plus[1, Power[x, 2], Power[x, 4], Power[x, 6], Times[-1, x], Times[-1, Power[x, 3]], Times[-1, Power[x, 5]]]]

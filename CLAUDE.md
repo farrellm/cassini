@@ -4,7 +4,7 @@ A computer algebra system for Haskell: a Wolfram-Language-style term rewriting k
 numeric and polynomial substrate.
 
 **Stage 0 and Stage 1 are built: milestones 1a, 1b and 1c, and the fidelity, elementary-functions
-and control-flow tracks; and Stage 2's milestone 2a.** Stage 0 is the
+and control-flow tracks; and Stage 2's milestones 2a and 2b.** Stage 0 is the
 foundations: exact numbers, symbols, `Expr` with switchable interning, canonical order, traversal
 and structural operators, under the tooling that enforces the rules below. 1a is the evaluator: attributes, the rule tables, the `Kernel`
 effect, the standard evaluation sequence, the syntactic matcher, Cohen's automatic simplification,
@@ -20,8 +20,10 @@ conditionals, scoping, non-local exits, loops and iterators, comparison and logi
 tables and integer functions, the first list builtins, and message control. Milestone 2a brought
 the polynomial substrate: univariate and multivariate polynomials, the GCD ladder's first three
 rungs, resultants, squarefree decomposition, the zero test's polynomial and trigonometric layers,
-and their builtins, with SymPy in the oracle and the corpus. Milestone 2b, modular methods and
-factorization, is next. [`DESIGN.md`](./DESIGN.md) is the architecture, and
+and their builtins, with SymPy in the oracle and the corpus. Milestone 2b brought modular methods
+and factorization: 𝔽ₚ, the GCD ladder's modular rungs 4–5 and a dispatcher, factorization over 𝔽ₚ
+and ℤ with quadratic Hensel lifting, several variables by Kronecker substitution, `Factor`, `Factor`
+modulo a prime and `Apart`, and the nightly `cassini-slow` suite. [`DESIGN.md`](./DESIGN.md) is the architecture, and
 it is ahead of the code. Where the two disagree, the design is the intent and the code is behind.
 
 Three packages under one `cabal.project` (`DESIGN.md` §2.1, D7). Each has its own `CLAUDE.md`
@@ -30,7 +32,7 @@ with its paths, commands and local traps:
 | Package | What it is |
 | :--- | :--- |
 | [`cassini-prelude/`](./cassini-prelude/CLAUDE.md) | `Cassini.Prelude`: relude minus the collisions (§2.3). |
-| [`cassini-core/`](./cassini-core/CLAUDE.md) | The library, L0–L5 including script mode; the `intern` flag; every test suite, the corpora, the oracle and the benchmarks. |
+| [`cassini-core/`](./cassini-core/CLAUDE.md) | The library, L0–L5 including script mode; the `intern` flag; every test suite, the slow suite, the corpora, the oracle and the benchmarks. |
 | [`cassini-repl/`](./cassini-repl/CLAUDE.md) | The `cassini` executable: the interactive loop, and script mode. |
 
 What spans packages stays at the root:
