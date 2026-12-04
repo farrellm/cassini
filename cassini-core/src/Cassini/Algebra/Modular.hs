@@ -15,7 +15,6 @@ module Cassini.Algebra.Modular (Fp, residue, symmetric, toFp, modulusOf, withPri
 import Cassini.Algebra.Class (UnitNormal (..))
 import Data.Euclidean (Euclidean (..), Field, GcdDomain (..))
 import Data.Semiring (Ring (..), Semiring (..))
-import GHC.TypeNats (KnownNat, SomeNat (..), natVal, someNatVal)
 import Text.Show (Show (showsPrec))
 
 -- $setup
