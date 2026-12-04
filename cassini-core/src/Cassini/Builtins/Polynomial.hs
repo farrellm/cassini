@@ -38,12 +38,12 @@ import Cassini.Attributes (Attribute (..), isNumericFunction, member)
 import Cassini.Builtins.Define (Definition, args, define, down, infinity, message)
 import Cassini.Builtins.Held (overList, unary)
 import Cassini.Core.Expr (Expr, apply, mkRational, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Str, pattern Sym)
-import Cassini.Core.Symbol (sList, sPlus, sPower, sRule, sTimes, systemSymbol)
+import Cassini.Core.Symbol (sList, sPlus, sPower, sRule, sRuleDelayed, sTimes, systemSymbol)
 import Cassini.Eval.Kernel (Kernel, lookupAttributes)
 import Cassini.Number (toRational')
 import Cassini.Poly.Convert (fromPolynomial, rationalVariables, symbolicPower, toPolynomial, variables)
 import Cassini.Poly.Factor (factorModularMulti, factorRational, squarefreeRational)
-import Cassini.Poly.GCD (clearDenominators, denseDegreeLimit, dispatch, gcdFits, gcdRational, rationalContent, rationalGcd, withinDenseLimit)
+import Cassini.Poly.GCD (clearDenominators, contentAndPrimitivePartIn, denseDegreeLimit, dispatch, gcdFits, gcdRational, rationalContent, rationalGcd, withinDenseLimit)
 import Cassini.Poly.Multi (Lex, Multi, Vars, varList)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Resultant (discriminantIn, resultantIn, resultantLarge)
@@ -997,10 +997,10 @@ factorModulo p e = do
   where
     pow f k = if k == 1 then fromPolynomial f else apply sPower [fromPolynomial f, Int_ k]
 
--- | Whether an argument is an option, @lhs -> rhs@.
+-- | Whether an argument is an option, @lhs -> rhs@ or @lhs :> rhs@.
 isRule :: Expr -> Bool
 isRule = \case
-  Call h [_, _] -> h == sRule
+  Call h [_, _] -> h == sRule || h == sRuleDelayed
   _ -> False
 
 -- | The inverse of @a@ modulo the prime @p@, for @a@ it does not divide.
@@ -1044,7 +1044,8 @@ apartRule e = case args e of
 -- prime power by repeated division, as
 -- @references/papers/textbooks/cohen2003_*.pdf@ §4.4's
 -- @Partial_fraction@ procedures do. The numerator may have other variables
--- in it; a denominator factor with @x@ and another variable in it leaves
+-- in it; a denominator factor's content in @x@ is one of the factors free
+-- of it, and a primitive part with @x@ and another variable in it leaves
 -- the call unevaluated, since its decomposition needs a coefficient field
 -- of rational functions (D43).
 --
@@ -1061,8 +1062,12 @@ apartIn chosen e = case chosen <|> viaNonEmpty last (varList vs) of
     when (getAny refused) (Left LargeExponent)
     Rat c n d <- cancelFactors r0
     num <- orNot (polyProduct n)
-    dens <- orNot (polyFactors d)
-    let (inner, outer) = partition (\(f, _) -> maybe False (> 0) (Multi.degreeIn x f)) dens
+    readDens <- orNot (polyFactors d)
+    let hasX f = maybe False (> 0) (Multi.degreeIn x f)
+        -- a factor's content in x is free of it, and goes with the outer
+        -- factors: 1/(x^2 y - y) is 1/(y (x^2 - 1)), as in WL
+        dens = concat [if hasX f then let (cf, pf) = contentAndPrimitivePartIn x f in [(cf, k), (pf, k)] else [(f, k)] | (f, k) <- readDens]
+        (inner, outer) = partition (hasX . fst) dens
     unless (all (\(f, _) -> Multi.occurring f == [x]) inner) (Left NotApplicable)
     unless (all (withinDenseLimit . fst) ((num, 1) : inner)) (Left NotApplicable)
     let -- the outer factors, factored, their constants to the coefficient

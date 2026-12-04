@@ -1,5 +1,3 @@
-{-# LANGUAGE DataKinds #-}
-
 -- | @cassini-slow@ (DESIGN.md §7.1, §8.5): factorization and the modular
 -- GCD rungs at sizes too large for every commit, each under a timeout, run
 -- nightly (D45). A case here checks an answer, as @cassini-test@ does, and

@@ -1,0 +1,2 @@
+Out[1]: PolynomialGCD[Power[Plus[1, x], 3], Plus[x, Power[x, 3]], RuleDelayed[Modulus, 2]]
+Out[2]: Exponent[Plus[1, x], x, RuleDelayed[Modulus, 2]]

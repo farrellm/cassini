@@ -105,9 +105,13 @@ overIntegers strategy0 layout a b
                      in if h' == h
                           then case certified h of
                             Just c -> c
-                            -- a sparse image the skeleton fit wrongly at
-                            -- every point is rarer than three failures
-                            Nothing -> loop (if failures >= 2 then Dense else strategy) (failures + 1) (Just (h', m * p, k)) ps
+                            -- a sparse image the skeleton fit wrongly
+                            -- stays in the combination modulo its prime,
+                            -- so after two failures the combination
+                            -- starts again, dense
+                            Nothing
+                              | failures >= 1 -> loop Dense (failures + 1) Nothing ps
+                              | otherwise -> loop strategy (failures + 1) (Just (h', m * p, k)) ps
                           else loop strategy failures (Just (h', m * p, k)) ps
               _ -> loop strategy failures (Just (Map.map (symmetricMod p) image, p, key)) ps
     -- the primitive part, if it divides both operands
@@ -211,14 +215,22 @@ pgcd strategy seed a b
                                   let h' = interpolate h q alpha scaled
                                       q' = q S.* (xF S.- Uni.constant alpha)
                                       count' = count + 1
-                                   in if count' > bound && divides (finish h') operands
-                                        then finish h'
+                                   in if count' > bound
+                                        then
+                                          if divides (finish h') operands
+                                            then finish h'
+                                            else -- past the bound a wrong image is in h', and
+                                            -- interpolating more never removes it: start again
+                                              go s' used' Nothing skeleton'
                                         else go s' used' (Just (h', q', k, count')) skeleton'
                             _ ->
                               let h0 = Map.map Uni.constant scaled
                                   q0 = xF S.- Uni.constant alpha
-                               in if 1 > bound && divides (finish h0) operands
-                                    then finish h0
+                               in if 1 > bound
+                                    then
+                                      if divides (finish h0) operands
+                                        then finish h0
+                                        else go s' used' Nothing skeleton'
                                     else go s' used' (Just (h0, q0, key, 1 :: Int)) skeleton'
        in go (mix (seed `xor` fromIntegral y)) Set.empty Nothing Nothing
     -- whether c divides both operands, over 𝔽ₚ

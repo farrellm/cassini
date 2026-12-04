@@ -3296,10 +3296,12 @@ prime's sign; once the combined image stops changing it is checked by trial divi
 next prime is taken if that fails. "Leading" is lexicographic over the variables that occur, in
 layout order, which is what an evaluation preserves; the ladder's own order (§5.2) need not be lex.
 In 𝔽ₚ, Brown's image recurses on the last occurring variable, by evaluation, a degree bound and
-Newton interpolation, then a division test. Zippel's takes its monomial skeleton from the previous
+Newton interpolation, then a division test; one that fails past the degree bound means a wrong
+image was interpolated, which more points never remove, so the interpolation starts again. Zippel's takes its monomial skeleton from the previous
 image and solves for the coefficients from linear systems overdetermined by one point; a skeleton
 that does not fit, or an image with more than one top monomial in the main variable, falls back to
-the dense image, and after two failed certifications over ℤ the driver runs dense for the rest.
+the dense image, and after two failed certifications over ℤ the driver starts its combination
+again, since a wrongly fitted image stays in it modulo its prime, and runs dense for the rest.
 Over ℚ they run as the other rungs do, on the integer associates. A coefficient domain reaches them
 through the class `ModularCoefficient`, which ℤ and ℚ are; `gcdMulti`, behind `Multi`'s
 `GcdDomain`, stays the subresultant rung, so its boot signature is unchanged.
@@ -3788,14 +3790,16 @@ departures.
 - **`Apart[e, x]`** writes the polynomial part one term per power of `x`, and each fraction's
   numerator over ℤ, its content taken out when it is not one, with its leading coefficient's sign:
   `Apart[(x/2 + 1/3)/((x^2 + 1) (x - 1))]` is `5/(12 (-1 + x)) + (1 - 5 x)/(12 (1 + x^2))`. Factors
-  of the denominator free of `x` are factored and multiplied into every term; a denominator in which
+  of the denominator free of `x` are factored and multiplied into every term, a factor's content
+  in `x` among them, so `Apart[1/(x^2 y - y), x]` decomposes as `Apart[1/(y (x^2 - 1)), x]` does
+  (regression case 0150); a denominator in which
   `x` does not occur is returned factored. The default `x` is the last generalized variable in
   canonical order, so `Apart[Sin[x]/(x^2 - 1)]` decomposes in `x` where WL's `Variables` order
-  (D8) makes it leave the input. A denominator factor with `x` and another variable is left
-  unevaluated (D43), as is an option in place of `x`.
+  (D8) makes it leave the input. A denominator factor whose primitive part in `x` has another
+  variable is left unevaluated (D43), as is an option in place of `x`.
 - Like the others, both are `Listable` and thread over equations, inequalities and logic heads.
-  `PolynomialGCD` and `Exponent` with an option stay unevaluated: each had read `Modulus -> p` as an
-  operand (regression case 0145).
+  `PolynomialGCD` and `Exponent` with an option, `->` or `:>`, stay unevaluated: each had read
+  `Modulus -> p` as an operand (regression cases 0145 and 0149).
 
 The forms WL has that 2b does not build are D56.
 

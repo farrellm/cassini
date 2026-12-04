@@ -17,6 +17,16 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   Modulus -> 2]` was 1, and `Exponent[1 - x + 2 x^2, x, Modulus -> 2]` applied the rule to the
   exponents.
 
+* Fixed: `PolynomialGCD` and `Exponent` stay unevaluated with an option written with `:>` too, where
+  `PolynomialGCD[(1 + x)^3, x + x^3, Modulus :> 2]` was 1.
+
+* Fixed: `Apart` takes a denominator factor's content in its variable out with the factors free of
+  it, where `Apart[1/(x^2 y - y), x]` stayed unevaluated.
+
+* Fixed: the modular GCD rungs start an interpolation, or after two failed certifications the
+  combination over ℤ, again, where an image Zippel's skeleton fitted wrongly stayed in it and the
+  GCD never returned.
+
 * Fixed: `Coefficient` with a number as its form stays unevaluated with `Coefficient::ivar`, as in
   WL, where `Coefficient[3 + x + y, 5]` was 0.
 

@@ -249,7 +249,6 @@ test-suite cassini-oracle
 
   default-language: GHC2024
 
--- DESIGN.md §8.1.
 -- Factorization and the modular GCD rungs at size, each under a timeout
 -- (DESIGN.md §7.1, §8.5); nightly, never on every commit (D45).
 test-suite cassini-slow
@@ -271,6 +270,7 @@ test-suite cassini-slow
     base hiding (Prelude),
     cassini-prelude (Cassini.Prelude as Prelude)
 
+-- DESIGN.md §8.1.
 benchmark cassini-bench
   import:           warnings, extensions
   type:             exitcode-stdio-1.0

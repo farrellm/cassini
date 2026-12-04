@@ -1,5 +1,3 @@
-{-# LANGUAGE DataKinds #-}
-
 -- | The polynomial substrate: §7.3's @Algebra@, @Poly@, @Poly.Multi@ and
 -- @Poly.Factor@ rows, resultants, and the worked examples of
 -- @references/papers/textbooks/geddes_czapor_labahn1992_*.pdf@ ch. 7–8 and
