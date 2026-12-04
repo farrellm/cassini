@@ -3784,9 +3784,9 @@ departures.
 - **`Factor[e, Modulus -> p]`** factors numerator and denominator over ℤ modulo `p`, cancels their
   common factors, and puts the quotient of their leading coefficients in front, coefficients in
   `[0, p)`: `Factor[2 x^2 + 2, Modulus -> 3]` is `2 (1 + x^2)`. A modulus of 0 is none, a negative
-  one is its absolute value, a numerator that vanishes modulo `p` gives 0, and a denominator that
-  does, a modulus that is not a prime, or one that is not a number leaves the call unevaluated;
-  WL ignores a symbolic modulus.
+  one is its absolute value, a numerator that vanishes modulo `p` gives 0, a denominator that
+  does leaves the call unevaluated with `Factor::nmod`, as WL's does, and a modulus that is not a
+  prime, or one that is not a number, leaves it unevaluated; WL ignores a symbolic modulus.
 - **`Apart[e, x]`** writes the polynomial part one term per power of `x`, and each fraction's
   numerator over ℤ, its content taken out when it is not one, with its leading coefficient's sign:
   `Apart[(x/2 + 1/3)/((x^2 + 1) (x - 1))]` is `5/(12 (-1 + x)) + (1 - 5 x)/(12 (1 + x^2))`. Factors

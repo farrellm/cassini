@@ -335,6 +335,7 @@ templates =
       ("indet", "Indeterminate expression `1` encountered."),
       ("lrgexp", "Exponent is out of bounds for function `1`."),
       ("ivar", "`1` is not a valid variable."),
+      ("nmod", "`1` is not valid modulo `2`."),
       ("partw", "Part `1` of `2` does not exist."),
       ("Set::partw", "Part assignment `1` is out of range."),
       ("partd", "Part specification `1` is longer than depth of object."),

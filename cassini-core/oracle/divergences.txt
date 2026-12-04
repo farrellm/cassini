@@ -310,3 +310,8 @@ polynomial 24 D8
 # (wolfram/Exponent/Options/Modulus/1, and the Wolfram Cloud MCP), and this
 # evaluator, which does not build Modulus, leaves the call unevaluated.
 0145-an-option-is-not-an-operand-of-polynomial-gcd-or-exponent 2 Mathics3
+# Mathics3: Factor[e, Modulus -> p] with a denominator that vanishes modulo p
+# stays unevaluated with no message; WL 15.0.1 issues Factor::nmod (the
+# Wolfram Cloud MCP, as the case says).
+0151-factor-with-a-vanishing-denominator-is-nmod 1 Mathics3
+0151-factor-with-a-vanishing-denominator-is-nmod 2 Mathics3

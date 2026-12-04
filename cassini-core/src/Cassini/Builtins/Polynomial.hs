@@ -96,6 +96,10 @@ data Refusal
   | -- | A GCD past 'denseDegreeLimit' was needed, where WL 15.0.1 issues
     -- @PolynomialGCD::lrgexp@.
     LargeExponent
+  | -- | @Factor[e, Modulus -> p]@ with a denominator that vanishes modulo
+    -- the prime @p@, where WL 15.0.1 issues @Factor::nmod@: the expression
+    -- and the prime.
+    VanishesModulo Expr Integer
   deriving stock (Eq)
 
 -- | A builtin's answer, or why there is none.
@@ -112,6 +116,7 @@ answer = \case
   Right r -> pure (Just r)
   Left NotApplicable -> pure Nothing
   Left LargeExponent -> Nothing <$ lrgexp
+  Left (VanishesModulo e p) -> Nothing <$ message "Factor" "nmod" [e, Int_ p]
 
 -- | A result, with a @PolynomialGCD::lrgexp@ for each GCD past the dense
 -- limit refused on the way to it: WL 15.0.1 issues one for each term of a
@@ -967,8 +972,9 @@ writeFactored c nums dens = case (nums, dens) of
 -- factored modulo the prime @p@, their common factors cancelled, the
 -- quotient of the leading coefficients in front, coefficients in
 -- @[0, p)@, as WL 15.0.1 writes @Factor[2 x^2 + 2, Modulus -> 3]@ as
--- @2 (1 + x^2)@. Unevaluated where a denominator vanishes modulo @p@, or
--- in several variables past "Cassini.Poly.Factor"'s Kronecker budget.
+-- @2 (1 + x^2)@. Unevaluated where a denominator vanishes modulo @p@,
+-- with @Factor::nmod@ as in WL, or in several variables past
+-- "Cassini.Poly.Factor"'s Kronecker budget.
 factorModulo :: Integer -> Expr -> Outcome Expr
 factorModulo p e = do
   let vs = rationalVariables e
@@ -984,7 +990,7 @@ factorModulo p e = do
       bottom = Multi.scale dn dz
   (un, fn) <- orNot (factorModularMulti p top)
   (ud, fd) <- orNot (factorModularMulti p bottom)
-  when (ud `mod` p == 0) (Left NotApplicable)
+  when (ud `mod` p == 0) (Left (VanishesModulo e p))
   let -- each factor's exponent in the numerator less the denominator's
       exps = Map.fromListWith (+) ([(Multi.toTerms g, toInteger k) | (g, k) <- fn] <> [(Multi.toTerms g, negate (toInteger k)) | (g, k) <- fd])
       polys = Map.fromList [(Multi.toTerms g, g) | (g, _) <- fn <> fd]

@@ -27,6 +27,9 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   combination over ℤ, again, where an image Zippel's skeleton fitted wrongly stayed in it and the
   GCD never returned.
 
+* Fixed: `Factor[e, Modulus -> p]` with a denominator that vanishes modulo `p` issues `Factor::nmod`,
+  as in WL, where `Factor[x/3, Modulus -> 3]` stayed unevaluated with no message.
+
 * Fixed: `Coefficient` with a number as its form stays unevaluated with `Coefficient::ivar`, as in
   WL, where `Coefficient[3 + x + y, 5]` was 0.
 
