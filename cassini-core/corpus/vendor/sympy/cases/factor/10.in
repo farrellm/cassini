@@ -1,0 +1,2 @@
+(* sympy/polys/tests: test_factor *)
+Factor[Plus[1, x, Power[x, 11]], Rule[Modulus, 65537]]

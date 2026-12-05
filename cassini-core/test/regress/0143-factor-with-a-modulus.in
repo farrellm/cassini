@@ -1,0 +1,7 @@
+(* Factor[..., Modulus -> p] stayed unevaluated because Modulus was read as Global`Modulus. A rational coefficient is its residue; a rational function is cancelled modulo p; a negative modulus is its absolute value, and 0 is factoring over the integers. Every output is WL 15.0.1's (checked 2026-12-03). *)
+Factor[Plus[1, Power[x, 2]], Rule[Modulus, 2]]
+Factor[Plus[1, Times[Rational[1, 2], x]], Rule[Modulus, 3]]
+Factor[Times[Plus[-1, Power[x, 2]], Power[Plus[2, x], -1]], Rule[Modulus, 3]]
+Factor[Plus[1, Power[x, 2]], Rule[Modulus, -5]]
+Factor[Plus[2, Power[x, 3]], Rule[Modulus, 0]]
+Factor[Plus[1, Times[Power[x, 2], Power[y, 2]]], Rule[Modulus, 2]]

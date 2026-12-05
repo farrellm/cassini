@@ -1,0 +1,4 @@
+(* Factor read only Modulus -> p, and only alone: Factor[x^2 + 1, Modulus :> 2] and Factor[x^2 - 1, Modulus -> 3, Modulus -> 2] stayed unevaluated, where WL 15.0.1's are (1 + x)^2 and (1 + x) (2 + x), the first of several options taking effect (checked 2026-12-04 through the Wolfram Cloud MCP). Any other option still leaves it unevaluated. *)
+Factor[Plus[1, Power[x, 2]], RuleDelayed[Modulus, 2]]
+Factor[Plus[-1, Power[x, 2]], Rule[Modulus, 3], Rule[Modulus, 2]]
+Factor[Plus[-1, Power[x, 2]], Rule[Modulus, 3], Rule[Extension, 2]]

@@ -7,10 +7,11 @@ relative paths (`test/regress`, `corpus/wolfram-docs`, `oracle/cases`) resolve f
 
 | Path | What it is |
 | :--- | :--- |
-| `cassini-core.cabal` | The library, the `intern` flag, `cassini-test`, `cassini-corpus`, `cassini-oracle` and `cassini-bench`. |
+| `cassini-core.cabal` | The library, the `intern` flag, `cassini-test`, `cassini-slow`, `cassini-corpus`, `cassini-oracle` and `cassini-bench`. |
 | `src/`, `src-intern/` | The library. `src-intern/{hash,weak}` are the two implementations of `Cassini.Core.Intern`, selected by the `intern` flag (§3.4). |
 | `test/` | The fast suite `cassini-test`, with the regression corpus `test/regress/` and golden traces `test/trace/` (§7). |
-| `test-support/` | `Test.Script`, the script-format comparison that `cassini-corpus` and `cassini-oracle` share. |
+| `slow/` | `cassini-slow`: factorization and the modular GCD rungs at size, each case under a timeout; nightly, never per commit (§7.1, D45). |
+| `test-support/` | `Test.Script`, the script-format comparison that `cassini-corpus` and `cassini-oracle` share; and `Test.Inputs`, the pseudo-random polynomials that `cassini-bench` and `cassini-slow` share. |
 | `bench/` | `cassini-bench`, its committed baselines `bench/baseline/` and the allocation gate `bench/check-allocation.py` (§8). |
 | `oracle/` | `cassini-oracle`: differential testing against Mathics3 and SymPy (§7.5), with their cases (`cases/`, `sympy/`), their Python sides and the whitelist. |
 | `corpus/` | Imported test corpora (§7.8–§7.9): the `cassini-corpus` suite, its ratchets `passing/<source>.txt`, its manifest `divergences.txt`, the vendored Expreduce and SymPy corpora `vendor/expreduce/` and `vendor/sympy/`, `fetch.sh` for the fetched ones, the extractors in `tools/`, and `scope-analysis.md`, a dated measurement of what the out-of-scope Wolfram cases are missing, with `tools/scope_report.py`, which produces it. `fetched/` and `wolfram-docs/` are gitignored. |
@@ -76,6 +77,8 @@ relative paths (`test/regress`, `corpus/wolfram-docs`, `oracle/cases`) resolve f
 Run them from the repository root, which is no package's directory: name the target.
 
 - Tests: `cabal test cassini-test`, and again with `-f intern` for the weak intern table.
+- The slow suite: `cabal test cassini-slow --test-show-details=direct`, about a minute. A case
+  there fails past its two-minute timeout, so a hang shows as a failure, not as a stuck job.
 - Doctests: `cabal repl --with-repl=doctest --repl-options=-Wno-missing-export-lists lib:cassini-core`.
   This is not a test suite, because an executable cannot see the `mixins` renaming (§7.6), and
   `--with-compiler=doctest` does not work either.

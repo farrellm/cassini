@@ -1,0 +1,2 @@
+(* sympy/polys/tests: test_factor *)
+Factor[Times[Power[Plus[Power[x, 2], Times[-1, Power[y, 2]]], -1], Plus[1, Power[x, 5], Times[-1, Power[x, 2]], Times[-1, Power[x, 3]]]]]

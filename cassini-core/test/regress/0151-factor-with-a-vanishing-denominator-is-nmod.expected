@@ -1,0 +1,5 @@
+Out[1]: Factor[Times[Rational[1, 3], x], Rule[Modulus, 3]]
+Message[1]: Factor::nmod
+Out[2]: Factor[Times[Rational[1, 6], x], Rule[Modulus, 3]]
+Message[2]: Factor::nmod
+Out[3]: Times[Power[x, -1], Plus[1, x]]

@@ -89,13 +89,27 @@ All.Trig.TrigExpand of a nested product.depth 40,35517522700,1540321686,74627202
 All.Poly.gcd ℤ[x].degree 6.Euclidean,11353946,761844,33368,16,65011712
 All.Poly.gcd ℤ[x].degree 6.Primitive,16598019,654608,46683,23,65011712
 All.Poly.gcd ℤ[x].degree 6.Subresultant,14690150,367354,41955,23,65011712
+All.Poly.gcd ℤ[x].degree 6.Brown,69885255,6358134,178571,239,65011712
+All.Poly.gcd ℤ[x].degree 6.Zippel,71368708,5133160,178571,238,65011712
 All.Poly.gcd ℤ[x].degree 6.poly,7639082,391126,14904,8,65011712
 All.Poly.gcd ℤ[x].degree 12.Primitive,53745667,4945724,132474,80,65011712
 All.Poly.gcd ℤ[x].degree 12.Subresultant,39575133,2441882,106953,76,65011712
+All.Poly.gcd ℤ[x].degree 12.Brown,146036763,4573714,392363,779,65011712
+All.Poly.gcd ℤ[x].degree 12.Zippel,154921410,12730438,392350,778,65011712
 All.Poly.gcd ℤ[x].degree 12.poly,41807294,3462312,59852,54,65011712
 All.Poly.gcd ℤ[x].degree 24.Primitive,209505482,5303288,464569,417,65011712
 All.Poly.gcd ℤ[x].degree 24.Subresultant,131185237,12608822,343873,383,65011712
+All.Poly.gcd ℤ[x].degree 24.Brown,337032123,29682600,960792,2898,65011712
+All.Poly.gcd ℤ[x].degree 24.Zippel,355581615,25372160,960905,2919,65011712
 All.Poly.gcd ℤ[x].degree 24.poly,215179657,17648878,314042,760,65011712
+All.Poly.gcd ℤ[x].degree 48.Subresultant,608697382,35960052,1394208,3105,65011712
+All.Poly.gcd ℤ[x].degree 48.Brown,976361240,57103570,2808447,14327,65011712
+All.Poly.gcd ℤ[x].degree 48.Zippel,991952162,74226044,2808449,14331,65011712
+All.Poly.gcd ℤ[x].degree 48.poly,1873047968,85536448,4442559,49014,65011712
+All.Poly.gcd ℤ[x].degree 96.Subresultant,2984919265,125349498,6385515,32127,65011712
+All.Poly.gcd ℤ[x].degree 96.Brown,3227706279,45406664,9049151,83985,65011712
+All.Poly.gcd ℤ[x].degree 96.Zippel,3075197581,94961920,9049814,83604,65011712
+All.Poly.gcd ℤ[x].degree 96.poly,29559988600,2928121176,72964902,6105394,65011712
 All.Poly.multiply ℤ[x].degree 16.Uni,13508661,1031090,56449,42,65011712
 All.Poly.multiply ℤ[x].degree 16.Multi,40980684,3079960,167140,210,65011712
 All.Poly.multiply ℤ[x].degree 64.Uni,185554871,7857020,796264,1796,65011712
@@ -106,8 +120,18 @@ All.Poly.multiply ℤ[x].degree 64.Multi,690895426,29031172,2586433,9860,6501171
 "All.Poly.gcd ℚ[x, y, z].total degree 3.Subresultant",71931438000,3396113210,144619401,2698440,65011712
 "All.Poly.gcd ℤ[x, y, z].total degree 2.Primitive",2149762968,106893692,6779128,34527,65011712
 "All.Poly.gcd ℤ[x, y, z].total degree 2.Subresultant",2546418056,176875576,8715121,59847,65011712
+"All.Poly.gcd ℤ[x, y, z].total degree 2.Brown",3050375587,289939278,7304979,59099,65011712
+"All.Poly.gcd ℤ[x, y, z].total degree 2.Zippel",2390526803,62493152,5538559,38594,65011712
 "All.Poly.gcd ℤ[x, y, z].total degree 3.Primitive",32113870100,2168034266,114234323,1692167,65011712
 "All.Poly.gcd ℤ[x, y, z].total degree 3.Subresultant",34247084200,3143604786,115868844,2180948,65011712
+"All.Poly.gcd ℤ[x, y, z].total degree 3.Brown",7603782537,597596378,18348622,239727,65011712
+"All.Poly.gcd ℤ[x, y, z].total degree 3.Zippel",5718733260,266535676,14418706,171315,65011712
+"All.Poly.gcd ℤ[x, y, z] large.total degree 4.Subresultant",369744340200,15399064940,1146734281,30000464,65011712
+"All.Poly.gcd ℤ[x, y, z] large.total degree 4.Brown",18473281950,1317533290,48192661,650313,65011712
+"All.Poly.gcd ℤ[x, y, z] large.total degree 4.Zippel",14716489675,407089424,38293295,487914,65011712
+"All.Poly.gcd ℤ[x, y, z] large.total degree 5.Subresultant",2725620896200,218462662546,8001431656,386976046,65011712
+"All.Poly.gcd ℤ[x, y, z] large.total degree 5.Brown",36443130150,1798755466,98183640,1445523,65011712
+"All.Poly.gcd ℤ[x, y, z] large.total degree 5.Zippel",36266743500,1791378902,80881844,1059839,65011712
 All.Poly.toPolynomial.expanded (a + b + c + d + 1)^6,887732790,82118324,2874794,28783,65011712
 All.Poly.toPolynomial.expanded (a + b + c + d + 1)^10,6636348406,270723404,17962035,1649638,65011712
 All.Poly.toPolynomial.(a + b)^4 (b + c)^4 (c + d + 1)^4,208717481,18610800,741897,6158,65011712

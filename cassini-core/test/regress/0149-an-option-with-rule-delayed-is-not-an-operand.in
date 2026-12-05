@@ -1,0 +1,3 @@
+(* PolynomialGCD and Exponent left an option written with RuleDelayed as an operand after 0145 took Rule out: PolynomialGCD[(1 + x)^3, x + x^3, Modulus :> 2] was 1, where WL 15.0.1's is (1 + x)^2, and Exponent[1 + x, x, Modulus :> 2] applied the option to the exponents, where WL's is 1 (both checked 2026-12-04 through the Wolfram Cloud MCP). Neither builds Modulus, so both stay unevaluated, as with Rule. *)
+PolynomialGCD[Power[Plus[1, x], 3], Plus[x, Power[x, 3]], RuleDelayed[Modulus, 2]]
+Exponent[Plus[1, x], x, RuleDelayed[Modulus, 2]]
