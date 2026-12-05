@@ -8,7 +8,10 @@
 -- @FactorSquareFree@, and from milestone 2b @Factor@ and @Apart@, over
 -- "Cassini.Poly.*" through "Cassini.Poly.Convert".
 --
--- The algorithms are the polynomial modules', which cite their sources;
+-- Source: @references/papers/textbooks/cohen2003_*.pdf@ §4.4 (the
+-- @Partial_fraction@ procedures, which 'apartIn' follows).
+--
+-- The other algorithms are the polynomial modules', which cite their sources;
 -- what is here is WL's surface: which variables an input is read in, and the
 -- result forms, each checked against WL 15.0.1 on 2026-11-29 (2a's) and
 -- 2026-12-03 (2b's).
@@ -42,6 +45,7 @@ import Cassini.Core.Expr (Expr, apply, mkRational, mkTimes, pattern App, pattern
 import Cassini.Core.Symbol (sList, sPlus, sPower, sRule, sRuleDelayed, sTimes, systemSymbol)
 import Cassini.Eval.Kernel (Kernel, lookupAttributes)
 import Cassini.Number (toRational')
+import Cassini.Number.Integer (isProbablePrime)
 import Cassini.Poly.Convert (fromPolynomial, rationalVariables, symbolicPower, toPolynomial, variables)
 import Cassini.Poly.Factor (factorModularMulti, factorRational, squarefreeRational)
 import Cassini.Poly.GCD (clearDenominators, contentAndPrimitivePartIn, denseDegreeLimit, dispatch, gcdFits, gcdRational, rationalContent, rationalGcd, withinDenseLimit)
@@ -917,16 +921,28 @@ factorSquareFree e =
 
 -- * Factor
 
--- | @Factor[e]@ and @Factor[e, Modulus -> p]@. A modulus of 0 is no
--- modulus; a negative one is its absolute value; a modulus that is not a
--- prime, or any other option, leaves the call unevaluated.
+-- | @Factor[e]@ and @Factor[e, Modulus -> p]@, the option written with
+-- @->@ or @:>@, the first of several taking effect, as in WL 15.0.1. A
+-- modulus of 0 is no modulus; a negative one is its absolute value; one
+-- that is not a prime leaves the call unevaluated with @Factor::modp@, as
+-- in WL; any other option leaves it unevaluated.
 factorRule :: [Expr] -> Outcome Expr
 factorRule = \case
   [e] -> factorExpr e
-  [e, Call r [Sym m, Int_ p]]
-    | r == sRule && m == systemSymbol "Modulus" ->
-        if p == 0 then factorExpr e else factorModulo (abs p) e
+  e : opts@(_ : _) | Just moduli <- traverse modulus opts -> case moduli of
+    p : _
+      | p == 0 -> factorExpr e
+      | abs p < 2 || not (isProbablePrime (abs p)) ->
+          -- WL's message names the modulus's absolute value
+          Left (Refuse "Factor" "modp" [apply sRule [Sym (systemSymbol "Modulus"), Int_ (abs p)]])
+      | otherwise -> factorModulo (abs p) e
+    [] -> Left NotApplicable
   _ -> Left NotApplicable
+  where
+    modulus = \case
+      Call r [Sym m, Int_ p]
+        | (r == sRule || r == sRuleDelayed) && m == systemSymbol "Modulus" -> Just p
+      _ -> Nothing
 
 -- | @Factor@ over ℤ: the expression over one denominator, cancelled, and
 -- each polynomial factor of numerator and denominator factored completely
@@ -983,8 +999,8 @@ factorPower f k = if k == 1 then fromPolynomial f else apply sPower [fromPolynom
 -- quotient of the leading coefficients in front, coefficients in
 -- @[0, p)@, as WL 15.0.1 writes @Factor[2 x^2 + 2, Modulus -> 3]@ as
 -- @2 (1 + x^2)@. Unevaluated where a denominator vanishes modulo @p@,
--- with @Factor::nmod@ as in WL, or in several variables past
--- "Cassini.Poly.Factor"'s Kronecker budget.
+-- with @Factor::nmod@ as in WL, past 'denseDegreeLimit', or in several
+-- variables past "Cassini.Poly.Factor"'s Kronecker budget.
 factorModulo :: Integer -> Expr -> Outcome Expr
 factorModulo p e = do
   let vs = rationalVariables e
@@ -998,6 +1014,8 @@ factorModulo p e = do
       -- N/D = (nz dd) / (dz dn)
       top = Multi.scale dd nz
       bottom = Multi.scale dn dz
+  -- the dense limit, as over ℤ: the Frobenius matrix is square in the degree
+  unless (withinDenseLimit top && withinDenseLimit bottom) (Left NotApplicable)
   (un, fn) <- orNot (factorModularMulti p top)
   (ud, fd) <- orNot (factorModularMulti p bottom)
   when (ud `mod` p == 0) (Left (Refuse "Factor" "nmod" [e, Int_ p]))

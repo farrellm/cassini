@@ -315,3 +315,9 @@ polynomial 24 D8
 # Wolfram Cloud MCP, as the case says).
 0151-factor-with-a-vanishing-denominator-is-nmod 1 Mathics3
 0151-factor-with-a-vanishing-denominator-is-nmod 2 Mathics3
+# Mathics3: Factor[e, Modulus -> n] with n not a prime stays unevaluated with
+# no message; WL 15.0.1 issues Factor::modp (the Wolfram Cloud MCP, as the case
+# says).
+0153-factor-with-a-modulus-that-is-not-prime-is-modp 1 Mathics3
+0153-factor-with-a-modulus-that-is-not-prime-is-modp 2 Mathics3
+0153-factor-with-a-modulus-that-is-not-prime-is-modp 3 Mathics3

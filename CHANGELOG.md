@@ -35,6 +35,13 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 * Fixed: `Factor[e, Modulus -> p]` with a denominator that vanishes modulo `p` issues `Factor::nmod`,
   as in WL, where `Factor[x/3, Modulus -> 3]` stayed unevaluated with no message.
 
+* Fixed: `Factor` takes `Modulus :> p` and the first of several `Modulus` options, as WL 15.0.1
+  does, where `Factor[x^2 + 1, Modulus :> 2]` stayed unevaluated; and a modulus that is not a prime
+  issues `Factor::modp`, as in WL, where `Factor[x^2 - 1, Modulus -> 4]` had no message.
+
+* Fixed: `Factor[e, Modulus -> p]` stays unevaluated past the dense degree limit, as `Factor` over
+  ℤ does, where its Frobenius matrix, square in the degree, ran without bound.
+
 * Fixed: `Coefficient` with a number as its form stays unevaluated with `Coefficient::ivar`, as in
   WL, where `Coefficient[3 + x + y, 5]` was 0.
 
