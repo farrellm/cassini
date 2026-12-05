@@ -41,14 +41,12 @@
 -- multiplicative.
 module Cassini.Poly.GCD.Modular (Strategy (..), gcdModular) where
 
-import Cassini.Algebra.Class (UnitNormal (..))
-import Cassini.Algebra.Modular (Fp, largePrimes, modulusOf, residue, toFp, withPrime)
+import Cassini.Algebra.Modular (Fp, inverseMod, largePrimes, modulusOf, residue, symmetricMod, toFp, withPrime)
+import Cassini.Poly.Fp (UF, deg, gcdF, mix, next, xF)
 import Cassini.Poly.Multi (MonomialOrder, Multi)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Multi.Internal (Monomial (..), Terms)
-import Cassini.Poly.Uni (Uni)
 import Cassini.Poly.Uni qualified as Uni
-import Data.Bits (shiftR)
 import Data.Euclidean qualified as E
 import Data.Map.Strict qualified as Map
 import Data.Semiring qualified as S
@@ -138,20 +136,7 @@ crt h m image p =
     mInverse = inverseMod m p
     combine x y = symmetricMod (m * p) (x + m * (((y - x) * mInverse) `mod` p))
 
-symmetricMod :: Integer -> Integer -> Integer
-symmetricMod m c = let r = c `mod` m in if 2 * r > m then r - m else r
-
-inverseMod :: Integer -> Integer -> Integer
-inverseMod a m = go (a `mod` m) m 1 0 `mod` m
-  where
-    go r0 r1 s t
-      | r1 == 0 = s
-      | otherwise = let (q, r2) = r0 `quotRem` r1 in go r1 r2 t (s - q * t)
-
 -- * Over 𝔽ₚ
-
--- | A univariate polynomial over 𝔽ₚ, in the evaluation variable.
-type UF p = Uni (Fp p)
 
 -- | Algorithm 7.2: the GCD modulo @p@, monic in the lexicographic order
 -- over the occurring variables. The seed picks the evaluation points.
@@ -161,7 +146,7 @@ pgcd strategy seed a b
   | Map.null b = monicLex a
   | otherwise = case occurringIndices [a, b] of
       [] -> Map.singleton (zeroMonomial n) S.one
-      [x] -> fromUniIn x n (gcdF (toUniIn x a) (toUniIn x b))
+      [x] -> fromUniIn x n (gcdF (evaluateExcept x [] [] a) (evaluateExcept x [] [] b))
       occ -> multivariate occ
   where
     n = width [a, b]
@@ -175,13 +160,12 @@ pgcd strategy seed a b
           cg = gcdF ca cb
           a1 = Map.map (`E.quot` ca) sa
           b1 = Map.map (`E.quot` cb) sb
-          g = gcdF (snd (lexLeadingSplit rest a1)) (snd (lexLeadingSplit rest b1))
+          g = gcdF (lexLeadingSplit rest a1) (lexLeadingSplit rest b1)
           bound = deg g + min (degreeOf a1) (degreeOf b1)
           -- the division test is against the operands, not their primitive
           -- parts: a candidate carries the contents' GCD, which divides no
           -- primitive part, and testing it against them looped forever
           -- whenever that GCD had positive degree in y
-          operands = (a, b)
           finish h =
             let ph = Map.map (`E.quot` contentOf h) h
              in monicLex (joinIn y (Map.map (cg S.*) ph))
@@ -193,8 +177,8 @@ pgcd strategy seed a b
              in if ga == S.zero || Set.member (residue alpha) used
                   then go s' (Set.insert (residue alpha) used) state skeleton
                   else
-                    let aa = evaluateIn y alpha a1
-                        ba = evaluateIn y alpha b1
+                    let aa = evaluateIn alpha a1
+                        ba = evaluateIn alpha b1
                         sparse = case (strategy, skeleton) of
                           (Sparse, Just sk) | length rest >= 2 -> sparseImage s' rest sk aa ba
                           _ -> Nothing
@@ -209,35 +193,31 @@ pgcd strategy seed a b
                           then -- a constant image: the primitive parts are coprime
                             monicLex (joinIn y (Map.singleton (zeroMonomial n) cg))
                           else case state of
-                            Just (h, q, k, count)
-                              | key > k -> go s' used' state skeleton
-                              | key == k ->
-                                  let h' = interpolate h q alpha scaled
-                                      q' = q S.* (xF S.- Uni.constant alpha)
-                                      count' = count + 1
-                                   in if count' > bound
-                                        then
-                                          if divides (finish h') operands
-                                            then finish h'
-                                            else -- past the bound a wrong image is in h', and
-                                            -- interpolating more never removes it: start again
-                                              go s' used' Nothing skeleton'
-                                        else go s' used' (Just (h', q', k, count')) skeleton'
+                            Just (_, _, k, _) | key > k -> go s' used' state skeleton
                             _ ->
-                              let h0 = Map.map Uni.constant scaled
-                                  q0 = xF S.- Uni.constant alpha
-                               in if 1 > bound
+                              -- with a first image, or a smaller key, which
+                              -- means every image before it was unlucky, the
+                              -- interpolation starts from nothing
+                              let (h, q, count) = case state of
+                                    Just (h0, q0, k, c) | k == key -> (h0, q0, c)
+                                    _ -> (Map.empty, S.one, 0 :: Int)
+                                  h' = interpolate h q alpha scaled
+                                  q' = q S.* (xF S.- Uni.constant alpha)
+                                  count' = count + 1
+                               in if count' > bound
                                     then
-                                      if divides (finish h0) operands
-                                        then finish h0
-                                        else go s' used' Nothing skeleton'
-                                    else go s' used' (Just (h0, q0, key, 1 :: Int)) skeleton'
+                                      if divides (finish h')
+                                        then finish h'
+                                        else -- past the bound a wrong image is in h', and
+                                        -- interpolating more never removes it: start again
+                                          go s' used' Nothing skeleton'
+                                    else go s' used' (Just (h', q', key, count')) skeleton'
        in go (mix (seed `xor` fromIntegral y)) Set.empty Nothing Nothing
     -- whether c divides both operands, over 𝔽ₚ
-    divides c (x, z) =
+    divides c =
       let layout = Multi.vars [0 .. n - 1]
           cm = Multi.fromAligned layout c
-       in isJust (E.divide (Multi.fromAligned layout x) cm) && isJust (E.divide (Multi.fromAligned layout z) cm)
+       in isJust (E.divide (Multi.fromAligned layout a) cm) && isJust (E.divide (Multi.fromAligned layout b) cm)
     -- the next pseudo-random point; one already used is skipped by the
     -- caller, and the field has 2³⁰ and more of them
     point s =
@@ -373,14 +353,14 @@ degreeOf = foldl' max 0 . map deg . Map.elems
 
 -- | The leading coefficient in the lexicographic order over the given
 -- positions, a polynomial in @y@.
-lexLeadingSplit :: (KnownNat p) => [Int] -> Map (Monomial ord) (UF p) -> ([Word], UF p)
+lexLeadingSplit :: (KnownNat p) => [Int] -> Map (Monomial ord) (UF p) -> UF p
 lexLeadingSplit vars split = case sortOn (Down . fst) [(keyOf vars m, u) | (m, u) <- Map.toList split] of
-  t : _ -> t
-  [] -> ([], Uni.fromCoefficients [])
+  (_, u) : _ -> u
+  [] -> S.zero
 
 -- | Each coefficient in @y@ evaluated at @α@: the image, @y@'s exponent zero.
-evaluateIn :: (KnownNat p) => Int -> Fp p -> Map (Monomial ord) (UF p) -> Terms ord (Fp p)
-evaluateIn _ alpha = Map.filter (/= S.zero) . Map.map (Uni.evaluate alpha)
+evaluateIn :: (KnownNat p) => Fp p -> Map (Monomial ord) (UF p) -> Terms ord (Fp p)
+evaluateIn alpha = Map.filter (/= S.zero) . Map.map (Uni.evaluate alpha)
 
 -- | Newton interpolation: from @h@, which agrees with the images at the
 -- roots of @q@, the polynomial that also agrees with the image @c@ at @α@.
@@ -401,39 +381,15 @@ interpolate h q alpha c =
 -- univariate in @x@.
 evaluateExcept :: (KnownNat p) => Int -> [Int] -> [Fp p] -> Terms ord (Fp p) -> UF p
 evaluateExcept x zs beta ts =
-  foldl' (S.+) S.zero [Uni.monomial (exponentAt x m) (c S.* monomialAt zs beta m) | (m, c) <- Map.toList ts]
+  Uni.fromTerms [(exponentAt x m, c S.* monomialAt zs beta m) | (m, c) <- Map.toList ts]
 
 -- | A monomial's value with the positions @zs@ given values, the other
 -- positions ignored.
 monomialAt :: (KnownNat p) => [Int] -> [Fp p] -> Monomial ord -> Fp p
 monomialAt zs beta m = foldl' (S.*) S.one [b S.^ exponentAt z m | (z, b) <- zip zs beta]
 
--- | The terms as univariate in position @x@, which alone occurs.
-toUniIn :: (KnownNat p) => Int -> Terms ord (Fp p) -> UF p
-toUniIn x ts = foldl' (S.+) S.zero [Uni.monomial (exponentAt x m) c | (m, c) <- Map.toList ts]
-
--- | 'toUniIn''s inverse, on a layout of @n@ variables.
+-- | The terms in position @x@ alone ('evaluateExcept' with no other
+-- positions) as terms, on a layout of @n@ variables.
 fromUniIn :: (KnownNat p, MonomialOrder ord) => Int -> Int -> UF p -> Terms ord (Fp p)
 fromUniIn x n u =
   Map.fromList [(Monomial (U.generate n (\i -> if i == x then e else 0)), c) | (e, c) <- zip [0 ..] (Uni.coefficients u), c /= S.zero]
-
-deg :: Uni a -> Int
-deg = maybe 0 fromIntegral . Uni.degree
-
-xF :: (KnownNat p) => UF p
-xF = Uni.monomial 1 S.one
-
--- | The monic GCD over the field.
-gcdF :: (KnownNat p) => UF p -> UF p -> UF p
-gcdF a b
-  | Uni.isZero b = normal a
-  | otherwise = gcdF b (E.rem a b)
-
-next :: Word64 -> Word64
-next s = s * 6364136223846793005 + 1442695040888963407
-
-mix :: Word64 -> Word64
-mix z0 =
-  let z1 = (z0 `xor` (z0 `shiftR` 30)) * 0xbf58476d1ce4e5b9
-      z2 = (z1 `xor` (z1 `shiftR` 27)) * 0x94d049bb133111eb
-   in z2 `xor` (z2 `shiftR` 31)

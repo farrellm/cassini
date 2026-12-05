@@ -33,6 +33,7 @@
 module Cassini.Builtins.Polynomial (definitions) where
 
 import Cassini.Algebra.Class (UnitNormal (..), divideExactly)
+import Cassini.Algebra.Modular (inverseMod)
 import Cassini.Algebra.Rational (Q (..))
 import Cassini.Attributes (Attribute (..), isNumericFunction, member)
 import Cassini.Builtins.Define (Definition, args, define, down, infinity, message)
@@ -947,16 +948,20 @@ factorExpr e =
             nums <- polyFactors n
             dens <- polyFactors d
             guard (all (withinDenseLimit . fst) (nums <> dens))
-            let factorEach fs =
-                  let parts = [(factorRational f, k) | (f, k) <- fs]
-                   in (product [u ^ k | ((u, _), k) <- parts], [(g, toInteger m * k) | ((_, gs), k) <- parts, (g, m) <- gs])
-                (un, fn) = factorEach nums
-                (ud, fd) = factorEach dens
+            let (un, fn) = factorAll nums
+                (ud, fd) = factorAll dens
                 coefficient = c * un / ud
-            Just (writeFactored coefficient (gather fn) (gather fd))
-  where
-    -- equal factors as one
-    gather fs = Map.elems (Map.fromListWith (\(g, a) (_, b) -> (g, a + b)) [(Multi.toTerms g, (g, k)) | (g, k) <- fs])
+            Just (writeFactored coefficient fn fd)
+
+-- | Each factor factored over ℚ: the product of the constants, each to its
+-- factor's power, and the irreducible factors with their multiplicities,
+-- equal ones as one.
+factorAll :: [(P, Integer)] -> (Q, [(P, Integer)])
+factorAll fs =
+  let parts = [(factorRational f, k) | (f, k) <- fs]
+   in ( product [u ^ k | ((u, _), k) <- parts],
+        Map.elems (Map.fromListWith (\(g, a) (_, b) -> (g, a + b)) [(Multi.toTerms g, (g, toInteger m * k)) | ((_, gs), k) <- parts, (g, m) <- gs])
+      )
 
 -- | A factored rational function as WL writes it: the coefficient, then
 -- each factor to its power. @-1/d@ times a single sum to the first power
@@ -964,9 +969,11 @@ factorExpr e =
 writeFactored :: Q -> [(P, Integer)] -> [(P, Integer)] -> Expr
 writeFactored c nums dens = case (nums, dens) of
   ([(f, 1)], []) | numerator c.unQ == -1, Multi.termCount f >= 2 -> mkTimes [mkRational (1 / fromInteger (denominator c.unQ)), fromPolynomial (S.negate f)]
-  _ -> mkTimes ([mkRational c.unQ | c /= 1] <> [pow f k | (f, k) <- nums] <> [pow f (negate k) | (f, k) <- dens])
-  where
-    pow f k = if k == 1 then fromPolynomial f else apply sPower [fromPolynomial f, Int_ k]
+  _ -> mkTimes ([mkRational c.unQ | c /= 1] <> [factorPower f k | (f, k) <- nums] <> [factorPower f (negate k) | (f, k) <- dens])
+
+-- | A factor to a power, the power written only when it is not one.
+factorPower :: P -> Integer -> Expr
+factorPower f k = if k == 1 then fromPolynomial f else apply sPower [fromPolynomial f, Int_ k]
 
 -- | @Factor[e, Modulus -> p]@: numerator and denominator over ℤ, each
 -- factored modulo the prime @p@, their common factors cancelled, the
@@ -994,28 +1001,18 @@ factorModulo p e = do
   let -- each factor's exponent in the numerator less the denominator's
       exps = Map.fromListWith (+) ([(Multi.toTerms g, toInteger k) | (g, k) <- fn] <> [(Multi.toTerms g, negate (toInteger k)) | (g, k) <- fd])
       polys = Map.fromList [(Multi.toTerms g, g) | (g, _) <- fn <> fd]
-      lead = (un * inverseModulo ud p) `mod` p
+      lead = (un * inverseMod ud p) `mod` p
       factors = [(Multi.mapCoefficients fromInteger g, k) | (key, k) <- Map.toList exps, k /= 0, Just g <- [Map.lookup key polys]]
   Right $
     if un `mod` p == 0
       then Int_ 0
-      else mkTimes ([Int_ lead | lead /= 1 || null factors] <> [pow f k | (f, k) <- factors])
-  where
-    pow f k = if k == 1 then fromPolynomial f else apply sPower [fromPolynomial f, Int_ k]
+      else mkTimes ([Int_ lead | lead /= 1 || null factors] <> [factorPower f k | (f, k) <- factors])
 
 -- | Whether an argument is an option, @lhs -> rhs@ or @lhs :> rhs@.
 isRule :: Expr -> Bool
 isRule = \case
   Call h [_, _] -> h == sRule || h == sRuleDelayed
   _ -> False
-
--- | The inverse of @a@ modulo the prime @p@, for @a@ it does not divide.
-inverseModulo :: Integer -> Integer -> Integer
-inverseModulo a p = go (a `mod` p) p 1 0 `mod` p
-  where
-    go r0 r1 x y
-      | r1 == 0 = x
-      | otherwise = let (q, r2) = r0 `quotRem` r1 in go r1 r2 y (x - q * y)
 
 -- * Apart
 
@@ -1077,13 +1074,9 @@ apartIn chosen e = case chosen <|> viaNonEmpty last (varList vs) of
     unless (all (\(f, _) -> Multi.occurring f == [x]) inner) (Left NotApplicable)
     unless (all (withinDenseLimit . fst) ((num, 1) : inner)) (Left NotApplicable)
     let -- the outer factors, factored, their constants to the coefficient
-        outerParts = [(factorRational f, k) | (f, k) <- outer]
-        outerContent = product [oc ^ k | ((oc, _), k) <- outerParts]
-        outerFactors = Map.elems (Map.fromListWith (\(g, a) (_, b) -> (g, a + b)) [(Multi.toTerms g, (g, toInteger m * k)) | ((_, gs), k) <- outerParts, (g, m) <- gs])
-        factored = [(factorRational f, k) | (f, k) <- inner]
-        u = product [fu ^ k | ((fu, _), k) <- factored]
-        irreducibles = Map.toList (Map.fromListWith (\(g, a) (_, b) -> (g, a + b)) [(Multi.toTerms g, (toUniQ x g, toInteger m * k)) | ((_, gs), k) <- factored, (g, m) <- gs])
-        primes = [(g, k) | (_, (g, k)) <- irreducibles]
+        (outerContent, outerFactors) = factorAll outer
+        (u, irreducibles) = factorAll inner
+        primes = [(toUniQ x g, k) | (g, k) <- irreducibles]
         numerator' = Multi.asRecursive x (Multi.scale (c / (u * outerContent)) num)
         denominator' = foldl' (S.*) S.one [g S.^ k | (g, k) <- primes]
         (polynomialPart, remainder) = divideByQ numerator' denominator'

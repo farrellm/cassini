@@ -24,7 +24,6 @@
 module Cassini.Poly.GCD
   ( Rung (..),
     rungs,
-    prsRungs,
     ModularCoefficient (..),
     prsEuclidean,
     prsPrimitive,
@@ -81,10 +80,6 @@ data Rung
 -- | Every rung, cheapest first.
 rungs :: [Rung]
 rungs = [minBound .. maxBound]
-
--- | The PRS rungs, which run over any 'UnitNormal' coefficient domain.
-prsRungs :: [Rung]
-prsRungs = [Euclidean, Primitive, Subresultant]
 
 -- | A coefficient domain the modular rungs reach through ℤ: a polynomial
 -- has an integer associate over the domain's field of fractions, and the
@@ -146,9 +141,7 @@ prsBy f a0 b0
 gcdUni :: forall r. (ModularCoefficient r) => Rung -> Uni r -> Uni r -> Uni r
 gcdUni rung a b
   | rung `elem` [Brown, Zippel] =
-      let asMulti :: Uni r -> Multi () Multi.Lex r
-          asMulti u = Multi.fromTerms [([((), i)], c) | (i, c) <- zip [0 ..] (Uni.coefficients u)]
-       in normal (toUni (gcdWith rung (asMulti a) (asMulti b)))
+      normal (toUni (gcdWith rung (fromUni () a) (fromUni () b) :: Multi () Multi.Lex r))
   | otherwise = gcdUniPrs rung a b
 
 -- | 'gcdUni' by a PRS rung, over any coefficient domain: the recursive

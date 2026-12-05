@@ -42,7 +42,6 @@ module Cassini.Poly.Factor
     distinctDegree,
     equalDegree,
     factorFp,
-    factorModular,
     factorModularMulti,
 
     -- * Over ℤ and ℚ
@@ -57,15 +56,16 @@ module Cassini.Poly.Factor
 where
 
 import Cassini.Algebra.Class (UnitNormal (..), divideExactly)
-import Cassini.Algebra.Modular (Fp, modulusOf, residue, smallPrimes, symmetric, toFp, withPrime)
+import Cassini.Algebra.Modular (Fp, inverseMod, modulusOf, residue, smallPrimes, symmetric, symmetricMod, toFp, withPrime)
 import Cassini.Algebra.Rational (Q)
+import Cassini.Number.Integer (isProbablePrime)
+import Cassini.Poly.Fp (UF, deg, extendedGcdF, gcdF, mix, monic, mulF, next, remF, xF)
 import Cassini.Poly.GCD (clearDenominators, contentAndPrimitivePartIn, gcdMulti)
 import Cassini.Poly.Multi (Lex, MonomialOrder, Multi)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Uni (Uni)
 import Cassini.Poly.Uni qualified as Uni
 import Control.Monad.ST (runST)
-import Data.Bits (shiftR)
 import Data.Euclidean qualified as E
 import Data.List (partition)
 import Data.Semiring qualified as S
@@ -141,84 +141,6 @@ squarefreeIn v f
            in if isJust (Multi.constantValue a) then rest else (normal a, i) : rest
 
 -- * Over 𝔽ₚ
-
--- | A univariate polynomial over 𝔽ₚ.
-type UF p = Uni (Fp p)
-
--- | The degree, with zero's taken as zero: the univariate algorithms below
--- compare degrees of non-zero polynomials, and a constant's is zero.
-deg :: Uni a -> Int
-deg = maybe 0 fromIntegral . Uni.degree
-
--- | The variable.
-xF :: (KnownNat p) => UF p
-xF = Uni.monomial 1 S.one
-
--- | Made monic; zero stays zero.
-monic :: (KnownNat p) => UF p -> UF p
-monic = normal
-
--- | The monic GCD, by Euclid's algorithm over the field.
-gcdF :: (KnownNat p) => UF p -> UF p -> UF p
-gcdF a b
-  | Uni.isZero b = monic a
-  | otherwise = gcdF b (remF a b)
-
--- | The remainder of @a@ by non-zero @b@, in place over the residues with
--- one reduction a coefficient. @poly@'s, through 'E.rem', builds a new
--- polynomial for each term of the quotient, and Euclid's algorithm on two
--- polynomials of degree 300 took a twentieth of a second by it.
-remF :: forall p. (KnownNat p) => UF p -> UF p -> UF p
-remF a b
-  | da < db = a
-  | otherwise = runST $ do
-      r <- V.thaw (V.fromList (map residue (Uni.coefficients a)))
-      forM_ [da, da - 1 .. db] $ \i -> do
-        c <- (\x -> x * inv `mod` q) <$> MV.read r i
-        when (c /= 0) $ forM_ (zip [i - db ..] bs) $ \(j, bj) ->
-          MV.modify r (\x -> (x - c * bj) `mod` q) j
-      rs <- forM [0 .. db - 1] (MV.read r)
-      pure (Uni.fromCoefficients (map toFp rs))
-  where
-    q = modulusOf (Proxy @p)
-    da = deg a
-    db = deg b
-    bs = map residue (Uni.coefficients b)
-    inv = residue (E.quot S.one (Uni.leadingCoefficient b))
-
--- | @s@ and @t@ with @s a + t b = gcd(a, b)@, the GCD monic, by the
--- extended Euclidean algorithm over the field.
-extendedGcdF :: (KnownNat p) => UF p -> UF p -> (UF p, UF p)
-extendedGcdF a0 b0 = go a0 b0 S.one S.zero S.zero S.one
-  where
-    go r0 r1 s0 s1 t0 t1
-      | Uni.isZero r1 =
-          let c = E.quot S.one (Uni.leadingCoefficient r0)
-           in (Uni.scale c s0, Uni.scale c t0)
-      | otherwise =
-          let (q, r2) = E.quotRem r0 r1
-           in go r1 r2 s1 (s0 S.- q S.* s1) t1 (t0 S.- q S.* t1)
-
--- | The product, each coefficient one dot product of residues reduced
--- once. @poly@'s, over 'Fp''s reducing multiplication, took a hundredth
--- of a second at degree 300, and the Frobenius matrix below needs one
--- such product for each row.
-mulF :: forall p. (KnownNat p) => UF p -> UF p -> UF p
-mulF a b
-  | Uni.isZero a || Uni.isZero b = S.zero
-  | otherwise =
-      Uni.fromCoefficients
-        [ toFp (V.sum (V.zipWith (*) (V.take len (V.drop lo av)) (V.reverse (V.take len (V.drop (k - hi) bv)))))
-        | k <- [0 .. da + db],
-          let lo = max 0 (k - db)
-              hi = min k da
-              len = hi - lo + 1
-        ]
-  where
-    av = V.fromList (map residue (Uni.coefficients a))
-    bv = V.fromList (map residue (Uni.coefficients b))
-    da = deg a
-    db = deg b
 
 -- | @b^e mod f@, by repeated squaring.
 powMod :: (KnownNat p) => UF p -> Integer -> UF p -> UF p
@@ -331,17 +253,6 @@ equalDegree seed0 d f0 = go seed0 f0 []
       let (cs, seed') = foldl' (\(acc, s) _ -> let s' = next s in (toFp (toInteger (mix s') `mod` q) : acc, s')) ([], seed) [1 .. n]
        in (Uni.fromCoefficients cs, seed')
 
--- | The generator's step: a 64-bit linear congruential generator.
-next :: Word64 -> Word64
-next s = s * 6364136223846793005 + 1442695040888963407
-
--- | A mixing of the generator's state into its output (splitmix64's).
-mix :: Word64 -> Word64
-mix z0 =
-  let z1 = (z0 `xor` (z0 `shiftR` 30)) * 0xbf58476d1ce4e5b9
-      z2 = (z1 `xor` (z1 `shiftR` 27)) * 0x94d049bb133111eb
-   in z2 `xor` (z2 `shiftR` 31)
-
 -- | The complete factorization over 𝔽ₚ: the leading coefficient, and monic
 -- irreducible factors with their multiplicities, by degree and then by
 -- coefficients from the top. @(0, [])@ for zero.
@@ -360,17 +271,6 @@ factorFp f
           [(h, k) | (g, k) <- squarefreeFp f, (s, d) <- distinctDegree g, h <- equalDegree (fromIntegral (deg s)) d s]
       )
 
--- | The factorization of an integer polynomial modulo a prime @p@: the
--- leading coefficient, and the monic irreducible factors with their
--- multiplicities, coefficients in @[0, p)@, lowest degree first. 'Nothing'
--- unless @p@ is prime.
-factorModular :: Integer -> Uni Integer -> Maybe (Integer, [([Integer], Word)])
-factorModular m f
-  | m < 2 || not (isPrimeInteger m) = Nothing
-  | otherwise = Just $ withPrime m $ \(_ :: Proxy p) ->
-      let (u, fs) = factorFp (Uni.mapCoefficients toFp f :: UF p)
-       in (residue u, [(map residue (Uni.coefficients g), k) | (g, k) <- fs])
-
 -- | The factorization of an integer polynomial modulo a prime @p@, in any
 -- number of variables: the leading coefficient in the monomial order, and
 -- the irreducible factors, each with leading coefficient one, with their
@@ -383,7 +283,7 @@ factorModular m f
 -- once for each time.
 factorModularMulti :: forall v ord. (Ord v, MonomialOrder ord) => Integer -> Multi v ord Integer -> Maybe (Integer, [(Multi v ord Integer, Word)])
 factorModularMulti m f
-  | m < 2 || not (isPrimeInteger m) = Nothing
+  | m < 2 || not (isProbablePrime m) = Nothing
   | otherwise = withPrime m $ \(_ :: Proxy p) ->
       let fp = Multi.mapCoefficients toFp f :: Multi v ord (Fp p)
           back = Multi.mapCoefficients residue
@@ -392,23 +292,38 @@ factorModularMulti m f
             [v] ->
               let (u, gs) = factorFp (toUniWith v fp)
                in Just (residue u, [(back (fromUniWith fp v g), k) | (g, k) <- gs])
-            vs -> do
-              let sizes = [fromMaybe 0 (Multi.degreeIn w fp) + 1 | w <- vs]
-                  weights = scanl (*) 1 sizes
-              guard (product (map toInteger sizes) <= kroneckerLimit)
-              let image = foldl' (S.+) S.zero [Uni.monomial (sum [e * w | (u, e) <- es, (w', w) <- zip vs weights, u == w']) c | (es, c) <- Multi.toTerms fp]
-                  images = [(g, fromIntegral k) | (g, k) <- snd (factorFp image)]
+            _ -> do
+              (image, preimage) <- kroneckerImage fp
+              let images = [(g, fromIntegral k) | (g, k) <- snd (factorFp image)]
               guard (withinRecombination images)
-              let preimage u =
-                    Multi.withVars (Multi.multiVars fp) . Multi.fromTerms $
-                      [([(w, (e `div` wt) `mod` d) | (w, wt, d) <- zip3 vs weights sizes], c) | (e, c) <- zip [0 :: Word ..] (Uni.coefficients u), c /= S.zero]
-                  factors = kronecker preimage fp images
-              Just (residue (Multi.leadingCoefficient fp), runs (map back factors))
+              Just (residue (Multi.leadingCoefficient fp), merge [(back g, 1) | g <- kronecker preimage fp images])
+
+-- | The Kronecker substitution of a polynomial in several variables
+-- (von zur Gathen & Gerhard Exercise 16.16): @vᵢ ↦ t^(∏_{j<i} Dⱼ)@ with
+-- @Dⱼ = deg_vⱼ f + 1@, a ring homomorphism injective on polynomials of
+-- degree below @Dⱼ@ in each @vⱼ@. The image, and the map back, digit by
+-- digit; 'Nothing' past 'kroneckerLimit'.
+kroneckerImage :: (Ord v, MonomialOrder ord, Eq a, S.Semiring a) => Multi v ord a -> Maybe (Uni a, Uni a -> Multi v ord a)
+kroneckerImage f = do
+  guard (product (map toInteger sizes) <= kroneckerLimit)
+  Just (image, preimage)
   where
-    runs :: [Multi v ord Integer] -> [(Multi v ord Integer, Word)]
-    runs = \case
-      [] -> []
-      g : rest -> let (same, other) = partition (== g) rest in (g, 1 + fromIntegral (length same)) : runs other
+    vs = Multi.occurring f
+    sizes = [fromMaybe 0 (Multi.degreeIn v f) + 1 | v <- vs]
+    weights = scanl (*) 1 sizes
+    image = Uni.fromTerms [(sum [e * w | (u, e) <- es, (v, w) <- zip vs weights, u == v], c) | (es, c) <- Multi.toTerms f]
+    preimage u =
+      Multi.withVars (Multi.multiVars f) . Multi.fromTerms $
+        [ ([(v, (e `div` w) `mod` d) | (v, w, d) <- zip3 vs weights sizes], c)
+        | (e, c) <- zip [0 :: Word ..] (Uni.coefficients u),
+          c /= S.zero
+        ]
+
+-- | Equal factors as one, their multiplicities added.
+merge :: (Eq f, Num k) => [(f, k)] -> [(f, k)]
+merge = \case
+  [] -> []
+  (g, k) : rest -> let (same, other) = partition ((== g) . fst) rest in (g, k + sum (map snd same)) : merge other
 
 -- | The recombination of a Kronecker image's factors, each with its
 -- multiplicity in the image: each product of a sub-multiset, fewest
@@ -454,38 +369,12 @@ withinRecombination hs = product [toInteger m + 1 | (_, m) <- hs] <= 2 ^ (14 :: 
 -- | A polynomial in one variable as its dense coefficients, over any
 -- coefficients.
 toUniWith :: (Eq v, Eq a, S.Semiring a) => v -> Multi v ord a -> Uni a
-toUniWith v p = foldl' (S.+) S.zero [Uni.monomial (sum [e | (w, e) <- es, w == v]) c | (es, c) <- Multi.toTerms p]
+toUniWith v p = Uni.fromTerms [(sum [e | (w, e) <- es, w == v], c) | (es, c) <- Multi.toTerms p]
 
 -- | 'toUniWith''s inverse, laid out as the given polynomial.
 fromUniWith :: (Ord v, MonomialOrder ord, Eq a, S.Semiring a) => Multi v ord a -> v -> Uni a -> Multi v ord a
 fromUniWith layout v u =
   Multi.withVars (Multi.multiVars layout) (Multi.fromTerms [([(v, i)], c) | (i, c) <- zip [0 ..] (Uni.coefficients u)])
-
--- | Primality by Miller–Rabin with the primes to 71 as witnesses:
--- deterministic below 3.3·10²⁴, where the first thirteen are enough, and a
--- probable prime beyond, as a modulus past that is. Trial division there
--- would not finish for @Modulus -> 2^89 - 1@.
-isPrimeInteger :: Integer -> Bool
-isPrimeInteger n
-  | n < 2 = False
-  | n < 4 = True
-  | even n = False
-  | otherwise = all witness (filter (< n) [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71])
-  where
-    (s, d) = oddPart (n - 1) 0
-    oddPart k e = if even k then oddPart (k `div` 2) (e + 1) else (e :: Int, k)
-    witness a =
-      let r = powModInteger a d n
-       in r == 1 || r == n - 1 || elem (n - 1) (take (s - 1) (drop 1 (iterate (\y -> y * y `mod` n) r)))
-
--- | @b^e mod m@, by repeated squaring.
-powModInteger :: Integer -> Integer -> Integer -> Integer
-powModInteger b0 e0 m = go 1 (b0 `mod` m) e0
-  where
-    go acc b e
-      | e <= 0 = acc
-      | odd e = go (acc * b `mod` m) (b * b `mod` m) (e `div` 2)
-      | otherwise = go acc (b * b `mod` m) (e `div` 2)
 
 -- * Over ℤ
 
@@ -511,9 +400,6 @@ fromUF = Uni.mapCoefficients symmetric
 -- | Reduced modulo @m@ to the symmetric range.
 modSym :: Integer -> Uni Integer -> Uni Integer
 modSym m = Uni.mapCoefficients (symmetricMod m)
-
-symmetricMod :: Integer -> Integer -> Integer
-symmetricMod m c = let r = c `mod` m in if 2 * r > m then r - m else r
 
 -- | Multifactor Hensel lifting (von zur Gathen & Gerhard §15.4–§15.5): for
 -- @f@ whose leading coefficient @p@ does not divide, and monic @gᵢ@ pairwise
@@ -577,7 +463,7 @@ divModMonic k a b
       qs <- forM [da, da - 1 .. n] $ \i -> do
         c <- symmetricMod k <$> MV.read r i
         when (c /= 0) $ forM_ [0 .. n - 1] $ \j ->
-          for_ (bs V.!? j) $ \bj -> MV.modify r (\x -> (x - c * bj) `mod` k) (i - n + j)
+          for_ (bs V.!? j) $ \bj -> MV.modifyM r (\x -> pure $! (x - c * bj) `mod` k) (i - n + j)
         pure c
       rs <- forM [0 .. n - 1] (fmap (symmetricMod k) . MV.read r)
       pure (Uni.fromCoefficients (reverse qs), Uni.fromCoefficients rs)
@@ -585,14 +471,6 @@ divModMonic k a b
     n = deg b
     da = deg a
     bs = V.fromList (Uni.coefficients b)
-
--- | The inverse of @a@ modulo @m@, for @a@ coprime to it.
-inverseMod :: Integer -> Integer -> Integer
-inverseMod a m = go (a `mod` m) m 1 0 `mod` m
-  where
-    go r0 r1 s t
-      | r1 == 0 = s
-      | otherwise = let (q, r2) = r0 `quotRem` r1 in go r1 r2 t (s - q * t)
 
 -- | Zassenhaus' recombination (von zur Gathen & Gerhard Algorithm 15.19,
 -- step 8): from monic @hᵢ@ with @f ≡ lc(f) ∏ hᵢ (mod m)@, @m@ past twice
@@ -697,23 +575,7 @@ factorSquarefreeUni f
 factorUni :: Uni Integer -> (Integer, [(Uni Integer, Word)])
 factorUni f =
   let (u, fs) = factorInteger (Multi.fromTerms [([((), fromIntegral i)], c) | (i, c) <- zip [0 :: Int ..] (Uni.coefficients f)] :: Multi () Lex Integer)
-   in (u, sortOn (\(g, _) -> (deg g, Uni.coefficients g)) [(toUni () g, k) | (g, k) <- fs])
-
--- | A polynomial in one variable as its dense coefficients.
-toUni :: (Eq v) => v -> Multi v ord Integer -> Uni Integer
-toUni v p = Uni.fromCoefficients (go 0 [(sum [e | (w, e) <- es, w == v], c) | (es, c) <- Multi.toTerms p])
-  where
-    go :: Word -> [(Word, Integer)] -> [Integer]
-    go _ [] = []
-    go i ts@((e, c) : rest)
-      | i == e = c : go (i + 1) rest
-      | e < i = go i rest
-      | otherwise = 0 : go (i + 1) ts
-
--- | 'toUni''s inverse, laid out as the given polynomial.
-fromUni :: (Ord v, MonomialOrder ord) => Multi v ord Integer -> v -> Uni Integer -> Multi v ord Integer
-fromUni layout v u =
-  Multi.withVars (Multi.multiVars layout) (Multi.fromTerms [([(v, i)], c) | (i, c) <- zip [0 ..] (Uni.coefficients u)])
+   in (u, sortOn (\(g, _) -> (deg g, Uni.coefficients g)) [(toUniWith () g, k) | (g, k) <- fs])
 
 -- | The complete factorization over ℤ: a constant @u@ and the irreducible
 -- factors, each normal ('UnitNormal'), with their multiplicities, such that
@@ -728,12 +590,8 @@ factorInteger p
   where
     irreducibles f = case Multi.occurring f of
       [] -> []
-      [v] -> map (fromUni f v) (factorSquarefreeUni (positive (toUni v f)))
+      [v] -> map (fromUniWith f v) (factorSquarefreeUni (positive (toUniWith v f)))
       _ -> factorMultivariate f
-    -- equal factors from different squarefree factors, as one
-    merge = \case
-      [] -> []
-      (g, k) : rest -> let (same, other) = partition ((== g) . fst) rest in (g, k + sum (map snd same)) : merge other
 
 -- | The primitive part over ℤ of a multivariate polynomial.
 primitiveMulti :: Multi v ord Integer -> Multi v ord Integer
@@ -763,26 +621,16 @@ kroneckerLimit = 2 ^ (8 :: Int)
 -- Homogeneous, it is factored by dehomogenizing, which needs no budget.
 factorMultivariate :: (Ord v, MonomialOrder ord) => Multi v ord Integer -> [Multi v ord Integer]
 factorMultivariate f
-  | any linearPrimitive vs = [f]
+  | any linearPrimitive (Multi.occurring f) = [f]
   | Just factors <- homogeneous f = factors
-  | product (map toInteger sizes) > kroneckerLimit = [f]
-  | not (withinRecombination images) = [f]
-  | otherwise = kronecker preimage f images
+  | otherwise = fromMaybe [f] $ do
+      (image, preimage) <- kroneckerImage f
+      let images = [(g, fromIntegral k) | (g, k) <- snd (factorUni image)]
+      guard (withinRecombination images)
+      Just (kronecker preimage f images)
   where
-    vs = Multi.occurring f
-    sizes = [fromMaybe 0 (Multi.degreeIn v f) + 1 | v <- vs]
-    weights = scanl (*) 1 sizes
     linearPrimitive v =
       Multi.degreeIn v f == Just 1 && isJust (Multi.constantValue (fst (contentAndPrimitivePartIn v f)))
-    image = foldl' (S.+) S.zero [Uni.monomial (sum [e * w | (u, e) <- es, (v, w) <- zip vs weights, u == v]) c | (es, c) <- Multi.toTerms f]
-    images = [(g, fromIntegral k) | (g, k) <- snd (factorUni image)]
-    -- the polynomial whose image this is, digit by digit
-    preimage u =
-      Multi.withVars (Multi.multiVars f) . Multi.fromTerms $
-        [ ([(v, (e `div` w) `mod` d) | (v, w, d) <- zip3 vs weights sizes], c)
-        | (e, c) <- zip [0 :: Word ..] (Uni.coefficients u),
-          c /= 0
-        ]
 
 -- | The irreducible factors of a homogeneous primitive squarefree
 -- polynomial in several variables; 'Nothing' unless it is homogeneous.

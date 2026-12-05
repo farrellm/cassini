@@ -11,6 +11,7 @@
 module Cassini.Poly.Uni
   ( Uni,
     fromCoefficients,
+    fromTerms,
     coefficients,
     constant,
     monomial,
@@ -72,6 +73,17 @@ instance (Eq a, UnitNormal a) => UnitNormal (Uni a) where
 -- [1,2]
 fromCoefficients :: (Eq a, Semiring a) => [a] -> Uni a
 fromCoefficients = Uni . P.toPoly . V.fromList
+
+-- | From terms, each an exponent with its coefficient, in any order; the
+-- coefficients of equal exponents are added. One dense vector is built,
+-- where a sum of 'monomial's allocates one per term.
+--
+-- >>> coefficients (fromTerms [(2, 1), (0, 3), (2, 1 :: Integer)])
+-- [3,0,2]
+fromTerms :: (Eq a, Semiring a) => [(Word, a)] -> Uni a
+fromTerms ts =
+  let n = foldl' (\acc (e, _) -> max acc (fromIntegral e + 1)) 0 ts
+   in Uni (P.toPoly (V.accum (S.+) (V.replicate n S.zero) [(fromIntegral e, c) | (e, c) <- ts]))
 
 -- | The coefficients, lowest degree first, with no trailing zeros.
 coefficients :: Uni a -> [a]

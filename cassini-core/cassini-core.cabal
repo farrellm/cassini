@@ -76,6 +76,7 @@ library
     Cassini.Pattern.Syntactic
     Cassini.Poly.Convert
     Cassini.Poly.Factor
+    Cassini.Poly.Fp
     Cassini.Poly.GCD
     Cassini.Poly.GCD.Modular
     Cassini.Poly.Multi

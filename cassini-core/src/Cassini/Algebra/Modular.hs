@@ -10,7 +10,7 @@
 -- picks, is brought to the type by 'withPrime'. The modulus must be prime:
 -- 'Fp' is a field only then, and nothing here checks it, since every caller
 -- picks its primes from a list of primes or has tested one.
-module Cassini.Algebra.Modular (Fp, residue, symmetric, toFp, modulusOf, withPrime, smallPrimes, largePrimes) where
+module Cassini.Algebra.Modular (Fp, residue, symmetric, toFp, modulusOf, withPrime, smallPrimes, largePrimes, inverseMod, symmetricMod) where
 
 import Cassini.Algebra.Class (UnitNormal (..))
 import Data.Euclidean (Euclidean (..), Field, GcdDomain (..))
@@ -50,7 +50,27 @@ residue (Fp a) = a
 -- >>> symmetric (toFp (-1) :: Fp 7)
 -- -1
 symmetric :: forall p. (KnownNat p) => Fp p -> Integer
-symmetric (Fp a) = let m = modulusOf (Proxy @p) in if 2 * a > m then a - m else a
+symmetric (Fp a) = symmetricMod (modulusOf (Proxy @p)) a
+
+-- | An integer reduced modulo @m@ to the representative in @(−m/2, m/2]@.
+--
+-- >>> symmetricMod 7 13
+-- -1
+symmetricMod :: Integer -> Integer -> Integer
+symmetricMod m c = let r = c `mod` m in if 2 * r > m then r - m else r
+
+-- | The inverse of @a@ modulo @m@, in @[0, m)@, for @a@ coprime to @m@, by
+-- the extended Euclidean algorithm on @a@ and the modulus.
+--
+-- >>> inverseMod 3 7
+-- 5
+inverseMod :: Integer -> Integer -> Integer
+inverseMod a m = go (a `mod` m) m 1 0 `mod` m
+  where
+    -- invariant: s a ≡ r₀ and t a ≡ r₁ (mod m)
+    go r0 r1 s t
+      | r1 == 0 = s
+      | otherwise = let (q, r2) = r0 `Prelude.quotRem` r1 in go r1 r2 t (s - q * t)
 
 -- | A computation at a prime modulus chosen at run time. The argument must
 -- be a prime greater than one.
@@ -116,15 +136,9 @@ instance (KnownNat p) => UnitNormal (Fp p) where
   unit x = if x == Fp 0 then one else x
   normal x = if x == Fp 0 then Fp 0 else one
 
--- | The inverse of a non-zero residue, by the extended Euclidean algorithm
--- on the representative and the modulus.
+-- | The inverse of a non-zero residue.
 --
 -- >>> (toFp 3 :: Fp 7) `times` inverse (toFp 3)
 -- 1
 inverse :: forall p. (KnownNat p) => Fp p -> Fp p
-inverse (Fp a) = toFp (go a (modulusOf (Proxy @p)) 1 0)
-  where
-    -- invariant: s a ≡ r₀ and t a ≡ r₁ (mod m)
-    go r0 r1 s t
-      | r1 == 0 = s
-      | otherwise = let (q, r2) = r0 `Prelude.quotRem` r1 in go r1 r2 t (s - q * t)
+inverse (Fp a) = Fp (inverseMod a (modulusOf (Proxy @p)))
