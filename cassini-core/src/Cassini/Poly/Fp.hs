@@ -2,9 +2,6 @@
 -- operations that "Cassini.Poly.Factor" and the modular GCD rungs of
 -- "Cassini.Poly.GCD.Modular" share, written over the residues for speed,
 -- and the seeded generator both pick their pseudo-random points from.
---
--- Source: @references/papers/textbooks/vonzurgathen_gerhard2013_*.pdf@
--- §3.2 (Algorithm 3.6, the extended Euclidean algorithm).
 module Cassini.Poly.Fp
   ( UF,
     deg,
@@ -13,7 +10,6 @@ module Cassini.Poly.Fp
     gcdF,
     remF,
     mulF,
-    extendedGcdF,
     next,
     mix,
   )
@@ -95,19 +91,6 @@ mulF a b
     bv = V.fromList (map residue (Uni.coefficients b))
     da = deg a
     db = deg b
-
--- | @s@ and @t@ with @s a + t b = gcd(a, b)@, the GCD monic, by the
--- extended Euclidean algorithm over the field.
-extendedGcdF :: (KnownNat p) => UF p -> UF p -> (UF p, UF p)
-extendedGcdF a0 b0 = go a0 b0 S.one S.zero S.zero S.one
-  where
-    go r0 r1 s0 s1 t0 t1
-      | Uni.isZero r1 =
-          let c = E.quot S.one (Uni.leadingCoefficient r0)
-           in (Uni.scale c s0, Uni.scale c t0)
-      | otherwise =
-          let (q, r2) = E.quotRem r0 r1
-           in go r1 r2 s1 (s0 S.- q S.* s1) t1 (t0 S.- q S.* t1)
 
 -- | The generator's step: a 64-bit linear congruential generator.
 next :: Word64 -> Word64

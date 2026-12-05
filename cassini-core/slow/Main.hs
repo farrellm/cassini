@@ -14,6 +14,7 @@ import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Uni (Uni)
 import Cassini.Poly.Uni qualified as Uni
 import Data.Semiring qualified as S
+import Test.Inputs (coefficients, dense, multiPair)
 import Test.Tasty (defaultMain, localOption, mkTimeout, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
 
@@ -62,9 +63,9 @@ main =
           testGroup
             "the modular GCD rungs (§5.4)"
             [ testCase "Brown's and Zippel's agree at total degree 7 in x, y, z" $
-                let (p, q) = multiPair 7 in gcdWith Brown p q @?= gcdWith Zippel p q,
+                let (p, q) = multiPair @Integer 7 in gcdWith Brown p q @?= gcdWith Zippel p q,
               testCase "Brown's, Zippel's and the subresultant rung's agree at total degree 4" $
-                let (p, q) = multiPair 4
+                let (p, q) = multiPair @Integer 4
                     g = gcdWith Subresultant p q
                  in (gcdWith Brown p q, gcdWith Zippel p q) @?= (g, g)
             ]
@@ -77,25 +78,3 @@ expandPowers gs = foldl' (S.*) S.one [g S.^ k | (g, k) <- gs]
 -- | @x^n − 1@.
 binomial :: Int -> Uni Integer
 binomial n = Uni.fromCoefficients ([-1] <> replicate (n - 1) 0 <> [1])
-
--- | A monic polynomial of degree @n@ with small pseudo-random coefficients
--- from a seed, as @cassini-bench@'s.
-dense :: Int -> Integer -> Uni Integer
-dense n seed = Uni.fromCoefficients (take n (coefficients seed) <> [1])
-
-coefficients :: Integer -> [Integer]
-coefficients seed = map (\v -> v `mod` 19 - 9) (drop 1 (iterate (\v -> (v * 1103515245 + 12345) `mod` 2147483648) seed))
-
--- | Two polynomials in x, y, z with a common factor, each factor dense of
--- total degree @n@, as @cassini-bench@'s.
-multiPair :: Int -> (Multi Char Lex Integer, Multi Char Lex Integer)
-multiPair n = (c S.* a, c S.* b)
-  where
-    c = trivariate 11
-    a = trivariate 13
-    b = trivariate 17
-    trivariate seed =
-      Multi.fromTerms
-        [ (filter ((> 0) . snd) [('x', fromIntegral i), ('y', fromIntegral j), ('z', fromIntegral k)], v)
-        | ((i, j, k), v) <- zip [(i, j, k) | i <- [0 .. n], j <- [0 .. n - i], k <- [0 .. n - i - j]] (coefficients seed)
-        ]

@@ -255,8 +255,9 @@ test-suite cassini-oracle
 test-suite cassini-slow
   import:           warnings, extensions
   type:             exitcode-stdio-1.0
-  hs-source-dirs:   slow
+  hs-source-dirs:   slow test-support
   main-is:          Main.hs
+  other-modules:    Test.Inputs
   default-language: GHC2024
   ghc-options:      -threaded -rtsopts
   build-depends:
@@ -275,7 +276,7 @@ test-suite cassini-slow
 benchmark cassini-bench
   import:           warnings, extensions
   type:             exitcode-stdio-1.0
-  hs-source-dirs:   bench
+  hs-source-dirs:   bench test-support
   main-is:          Main.hs
   other-modules:
     Bench.Core
@@ -285,6 +286,7 @@ benchmark cassini-bench
     Bench.Poly
     Bench.Simplify
     Bench.Trig
+    Test.Inputs
 
   ghc-options:      -O2 -with-rtsopts=-T
   build-depends:

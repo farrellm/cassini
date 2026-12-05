@@ -59,8 +59,8 @@ import Cassini.Algebra.Class (UnitNormal (..), divideExactly)
 import Cassini.Algebra.Modular (Fp, inverseMod, modulusOf, residue, smallPrimes, symmetric, symmetricMod, toFp, withPrime)
 import Cassini.Algebra.Rational (Q)
 import Cassini.Number.Integer (isProbablePrime)
-import Cassini.Poly.Fp (UF, deg, extendedGcdF, gcdF, mix, monic, mulF, next, remF, xF)
-import Cassini.Poly.GCD (clearDenominators, contentAndPrimitivePartIn, gcdMulti)
+import Cassini.Poly.Fp (UF, deg, gcdF, mix, monic, mulF, next, remF, xF)
+import Cassini.Poly.GCD (clearDenominators, contentAndPrimitivePartIn, gcdMulti, integerContent, primitivePart)
 import Cassini.Poly.Multi (Lex, MonomialOrder, Multi)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Uni (Uni)
@@ -151,10 +151,6 @@ powMod b0 e0 f = go S.one (remF b0 f) e0
       | odd e = go (remF (mulF acc b) f) (remF (mulF b b) f) (e `div` 2)
       | otherwise = go acc (remF (mulF b b) f) (e `div` 2)
 
--- | The formal derivative.
-derivativeU :: (Eq a, S.Semiring a) => Uni a -> Uni a
-derivativeU p = Uni.fromCoefficients (zipWith (\i c -> S.fromNatural i S.* c) [1 ..] (drop 1 (Uni.coefficients p)))
-
 -- | The squarefree decomposition over 𝔽ₚ (Geddes et al. Algorithm 8.3):
 -- monic, pairwise coprime squarefree factors of positive degree with their
 -- multiplicities, whose product is the input made monic. Where the
@@ -175,7 +171,7 @@ squarefreeFp f0
        in out <> if deg rest > 0 then [(g, k * p) | (g, k) <- squarefreeFp (pthRoot rest)] else []
   where
     f = monic f0
-    f' = derivativeU f
+    f' = Uni.derivative f
     p = fromInteger (modulusOf (Proxy @p)) :: Word
     -- w: the product of the factors of multiplicity at least i; c: what is
     -- left of f once each of them is divided out i − 1 times
@@ -431,7 +427,7 @@ henselLift proxy target f0 gs0 = (m, go f0 gs0)
         let (left, right) = splitAt (length gs `div` 2) gs
             w0 = monic (foldl' (S.*) S.one right)
             u0 = Uni.scale (toFp (Uni.leadingCoefficient f)) (foldl' (S.*) S.one left)
-            (s0, t0) = extendedGcdF u0 w0
+            (s0, t0) = Uni.extendedGcd u0 w0
             (u, w) = liftPair f (fromUF u0) (fromUF w0) (fromUF s0) (fromUF t0) p
          in go u left <> go w right
     -- u times the inverse of its leading coefficient modulo m
@@ -483,7 +479,7 @@ recombine m = go 1
   where
     go s f hs
       | deg f == 0 = []
-      | 2 * s > length hs = [positive f]
+      | 2 * s > length hs = [normal f]
       | otherwise = case firstJust (candidate f) (choose s hs) of
           Just (g, quotient, rest) -> g : go s quotient rest
           Nothing -> go (s + 1) f hs
@@ -499,7 +495,7 @@ recombine m = go 1
           c0 = symmetricMod m (foldl' (\acc h -> acc * constantTerm h `mod` m) l chosen)
       guard (f0 == 0 || (c0 /= 0 && (l * f0) `mod` c0 == 0))
       let g = modSym m (foldl' (\acc h -> modSym m (acc S.* h)) (Uni.constant l) chosen)
-          g' = positive (primitiveZ g)
+          g' = primitivePart g
       quotient <- divideZ f g'
       Just (g', quotient, rest)
     constantTerm h = fromMaybe 0 (viaNonEmpty head (Uni.coefficients h))
@@ -512,16 +508,6 @@ choose k xs
   | otherwise = case xs of
       [] -> []
       y : ys -> [(y : c, r) | (c, r) <- choose (k - 1) ys] <> [(c, y : r) | (c, r) <- choose k ys]
-
--- | The primitive part over ℤ.
-primitiveZ :: Uni Integer -> Uni Integer
-primitiveZ f = case foldl' gcd 0 (Uni.coefficients f) of
-  0 -> f
-  c -> Uni.divideBy c f
-
--- | With a positive leading coefficient.
-positive :: Uni Integer -> Uni Integer
-positive f = if Uni.leadingCoefficient f < 0 then Uni.scale (-1) f else f
 
 -- | Exact division over ℤ; 'Nothing' unless the divisor divides.
 divideZ :: Uni Integer -> Uni Integer -> Maybe (Uni Integer)
@@ -561,7 +547,7 @@ factorSquarefreeUni f
       | Uni.leadingCoefficient f `mod` p == 0 = Nothing
       | otherwise = withPrime p $ \(_ :: Proxy p) ->
           let fp = toUF f :: UF p
-           in if deg (gcdF fp (derivativeU fp)) /= 0
+           in if deg (gcdF fp (Uni.derivative fp)) /= 0
                 then Nothing
                 else -- distinct-degree factorization alone counts them
                   Just (sum [deg g `div` d | (g, d) <- distinctDegree (monic fp)])
@@ -585,19 +571,13 @@ factorInteger :: (Ord v, MonomialOrder ord) => Multi v ord Integer -> (Integer, 
 factorInteger p
   | Multi.isZero p = (0, [])
   | otherwise =
-      let fs = merge [(normal g, k) | (f, k) <- snd (squarefree p), g <- irreducibles (primitiveMulti f)]
+      let fs = merge [(normal g, k) | (f, k) <- snd (squarefree p), g <- irreducibles (snd (integerContent f))]
        in (unitOf p fs, fs)
   where
     irreducibles f = case Multi.occurring f of
       [] -> []
-      [v] -> map (fromUniWith f v) (factorSquarefreeUni (positive (toUniWith v f)))
+      [v] -> map (fromUniWith f v) (factorSquarefreeUni (normal (toUniWith v f)))
       _ -> factorMultivariate f
-
--- | The primitive part over ℤ of a multivariate polynomial.
-primitiveMulti :: Multi v ord Integer -> Multi v ord Integer
-primitiveMulti f = case foldl' gcd 0 (Multi.coefficients f) of
-  0 -> f
-  c -> Multi.mapCoefficients (`div` c) f
 
 -- | The bound on the univariate degree, plus one, of a Kronecker image:
 -- @∏ (deg_vᵢ f + 1)@ at most 2^8. The image is factored before the

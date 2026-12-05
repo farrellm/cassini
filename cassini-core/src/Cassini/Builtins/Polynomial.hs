@@ -97,10 +97,10 @@ data Refusal
   | -- | A GCD past 'denseDegreeLimit' was needed, where WL 15.0.1 issues
     -- @PolynomialGCD::lrgexp@.
     LargeExponent
-  | -- | @Factor[e, Modulus -> p]@ with a denominator that vanishes modulo
-    -- the prime @p@, where WL 15.0.1 issues @Factor::nmod@: the expression
-    -- and the prime.
-    VanishesModulo Expr Integer
+  | -- | A refusal WL 15.0.1 explains with a message: the symbol, the tag
+    -- and the message's arguments, as @Factor::nmod@ for a denominator
+    -- that vanishes modulo the prime.
+    Refuse Text Text [Expr]
   deriving stock (Eq)
 
 -- | A builtin's answer, or why there is none.
@@ -111,13 +111,13 @@ orNot :: Maybe a -> Outcome a
 orNot = maybe (Left NotApplicable) Right
 
 -- | An answer, or the input unevaluated, with @PolynomialGCD::lrgexp@ when
--- a GCD was past the dense limit.
+-- a GCD was past the dense limit, or the refusal's own message.
 answer :: (Kernel :> es) => Outcome Expr -> Eff es (Maybe Expr)
 answer = \case
   Right r -> pure (Just r)
   Left NotApplicable -> pure Nothing
   Left LargeExponent -> Nothing <$ lrgexp
-  Left (VanishesModulo e p) -> Nothing <$ message "Factor" "nmod" [e, Int_ p]
+  Left (Refuse s tag xs) -> Nothing <$ message s tag xs
 
 -- | A result, with a @PolynomialGCD::lrgexp@ for each GCD past the dense
 -- limit refused on the way to it: WL 15.0.1 issues one for each term of a
@@ -997,7 +997,7 @@ factorModulo p e = do
       bottom = Multi.scale dn dz
   (un, fn) <- orNot (factorModularMulti p top)
   (ud, fd) <- orNot (factorModularMulti p bottom)
-  when (ud `mod` p == 0) (Left (VanishesModulo e p))
+  when (ud `mod` p == 0) (Left (Refuse "Factor" "nmod" [e, Int_ p]))
   let -- each factor's exponent in the numerator less the denominator's
       exps = Map.fromListWith (+) ([(Multi.toTerms g, toInteger k) | (g, k) <- fn] <> [(Multi.toTerms g, negate (toInteger k)) | (g, k) <- fd])
       polys = Map.fromList [(Multi.toTerms g, g) | (g, _) <- fn <> fd]
@@ -1145,13 +1145,7 @@ divideByQ a b = go S.zero a
 -- | The inverse of @a@ modulo @m@ in ℚ[x], for @a@ coprime to @m@, by the
 -- extended Euclidean algorithm.
 inverseIn :: Uni Q -> Uni Q -> Uni Q
-inverseIn a m = go (snd (E.quotRem a m)) m S.one S.zero
-  where
-    go r0 r1 s0 s1
-      | Uni.isZero r1 = Uni.scale (recip (Uni.leadingCoefficient r0)) s0
-      | otherwise =
-          let (q, r2) = E.quotRem r0 r1
-           in go r1 r2 s1 (s0 S.- q S.* s1)
+inverseIn a m = fst (Uni.extendedGcd (E.rem a m) m)
 
 -- | @a / g^k@, for @deg a < k deg g@, as @Σ rⱼ / g^j@ with @deg rⱼ < deg g@:
 -- each @rⱼ@ with its @j@.

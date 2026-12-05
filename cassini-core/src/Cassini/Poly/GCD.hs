@@ -38,6 +38,7 @@ module Cassini.Poly.GCD
     gcdFits,
     overIntegers,
     clearDenominators,
+    integerContent,
     content,
     primitivePart,
     contentIn,
@@ -200,10 +201,7 @@ gcdIntegers strategy p q
           mp = leastExponents vs p'
           mq = leastExponents vs q'
           shared = monomial (zip vs (zipWith min mp mq))
-          primitive r m =
-            let r' = divideExactly r (monomial (zip vs m))
-                c = foldl' gcd 0 (Multi.coefficients r')
-             in (c, Multi.mapCoefficients (`div` c) r')
+          primitive r m = integerContent (divideExactly r (monomial (zip vs m)))
           (cp, pp) = primitive p' mp
           (cq, qq) = primitive q' mq
        in normal . Multi.withVars layout $
@@ -338,6 +336,13 @@ clearDenominators :: Multi v ord Q -> (Integer, Multi v ord Integer)
 clearDenominators p =
   let d = foldl' lcm 1 [denominator c | Q c <- Multi.coefficients p]
    in (d, Multi.mapCoefficients (\(Q c) -> numerator (c * fromInteger d)) p)
+
+-- | The integer content, the positive GCD of the coefficients, and the
+-- primitive part over ℤ, the polynomial divided by it; @(0, 0)@ for zero.
+integerContent :: Multi v ord Integer -> (Integer, Multi v ord Integer)
+integerContent p = case foldl' gcd 0 (Multi.coefficients p) of
+  0 -> (0, p)
+  c -> (c, Multi.mapCoefficients (`div` c) p)
 
 -- | The content with respect to a variable: the GCD of the coefficients of
 -- its powers, a polynomial in the others.
