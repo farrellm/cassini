@@ -1,0 +1,5 @@
+Out[1]: Coefficient[Plus[3, x, y], 5]
+Message[1]: Coefficient::ivar
+Out[2]: Coefficient[Plus[3, x, y], 5, 2]
+Message[2]: Coefficient::ivar
+Out[3]: 1

@@ -1,0 +1,4 @@
+(* Factor[e, Modulus -> p] with a denominator that vanishes modulo p stayed unevaluated with no message: Factor[x/3, Modulus -> 3] and Factor[x/6, Modulus -> 3]. WL 15.0.1 leaves both unevaluated with Factor::nmod, "x/3 is not valid modulo 3." (checked 2026-12-04 through the Wolfram Cloud MCP). A denominator that does not vanish, Out[3], is unchanged: WL's is (1 + x)/x. *)
+Factor[Times[Rational[1, 3], x], Rule[Modulus, 3]]
+Factor[Times[Rational[1, 6], x], Rule[Modulus, 3]]
+Factor[Times[Plus[1, x], Power[Plus[3, x], -1]], Rule[Modulus, 3]]

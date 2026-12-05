@@ -4,6 +4,47 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* Modular methods and factorization (DESIGN.md §5.4–§5.5, milestone 2b): the integers modulo a
+  prime as a coefficient; Brown's and Zippel's modular GCDs as the ladder's rungs 4 and 5, which the
+  builtins now take for polynomials in several variables, where they run 4–75× faster than the
+  subresultant rung; factorization over 𝔽ₚ (Cantor–Zassenhaus) and over ℤ (quadratic Hensel lifting
+  and Zassenhaus recombination), and in several variables by Kronecker substitution; and the
+  builtins `Factor`, `Factor[…, Modulus -> p]` and `Apart`, in WL 15.0.1's result forms. A new
+  nightly suite, `cassini-slow`, runs factorization and the modular GCDs at size.
+
+* Faster recombination and `Apart`: recombination tests a candidate's value at 2 before dividing,
+  and divides in place, so `Factor[x^200 - 1]` takes 0.4 s, from 3.2 s, and `Factor[x^15 y^15 - 1]`
+  1.2 s, from 15.7 s; `Apart`'s divisions scale by rationals in place, so `Apart[1/((x - 1)^200
+  (x + 2)^200), x]` takes 1.2 s, from 8.3 s.
+
+* Fixed: `PolynomialGCD` and `Exponent` stay unevaluated with an option, as the other polynomial
+  builtins do, where they read `Modulus -> p` as an operand: `PolynomialGCD[(1 + x)^3, x + x^3,
+  Modulus -> 2]` was 1, and `Exponent[1 - x + 2 x^2, x, Modulus -> 2]` applied the rule to the
+  exponents.
+
+* Fixed: `PolynomialGCD` and `Exponent` stay unevaluated with an option written with `:>` too, where
+  `PolynomialGCD[(1 + x)^3, x + x^3, Modulus :> 2]` was 1.
+
+* Fixed: `Apart` takes a denominator factor's content in its variable out with the factors free of
+  it, where `Apart[1/(x^2 y - y), x]` stayed unevaluated.
+
+* Fixed: the modular GCD rungs start an interpolation, or after two failed certifications the
+  combination over ℤ, again, where an image Zippel's skeleton fitted wrongly stayed in it and the
+  GCD never returned.
+
+* Fixed: `Factor[e, Modulus -> p]` with a denominator that vanishes modulo `p` issues `Factor::nmod`,
+  as in WL, where `Factor[x/3, Modulus -> 3]` stayed unevaluated with no message.
+
+* Fixed: `Factor` takes `Modulus :> p` and the first of several `Modulus` options, as WL 15.0.1
+  does, where `Factor[x^2 + 1, Modulus :> 2]` stayed unevaluated; and a modulus that is not a prime
+  issues `Factor::modp`, as in WL, where `Factor[x^2 - 1, Modulus -> 4]` had no message.
+
+* Fixed: `Factor[e, Modulus -> p]` stays unevaluated past the dense degree limit, as `Factor` over
+  ℤ does, where its Frobenius matrix, square in the degree, ran without bound.
+
+* Fixed: `Coefficient` with a number as its form stays unevaluated with `Coefficient::ivar`, as in
+  WL, where `Coefficient[3 + x + y, 5]` was 0.
+
 * The polynomial substrate (DESIGN.md §5, milestone 2a): dense univariate and sparse distributed
   multivariate polynomials that carry their variables, the GCD ladder's Euclidean, primitive and
   subresultant rungs with content and primitive part, resultants, discriminants and Yun's

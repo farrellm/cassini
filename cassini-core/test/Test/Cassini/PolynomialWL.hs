@@ -1,7 +1,7 @@
--- | WL 15.0.1's answers for milestone 2a's builtins, through the Wolfram
--- Cloud MCP (@$Version@ "15.0.1 for Linux x86 (64-bit) (July 2, 2026)"),
--- 2026-11-29, each input sent as an element of one unheld @List@ inside
--- @InputForm@. Each pair is an infix input and WL's answer as @InputForm@
+-- | WL 15.0.1's answers for milestone 2a's builtins and 2b's @Factor@ and
+-- @Apart@, through the Wolfram Cloud MCP (@$Version@ "15.0.1 for Linux x86
+-- (64-bit) (July 2, 2026)"), 2026-11-29 and 2026-12-03, each input sent as
+-- an element of one unheld @List@ inside @InputForm@. Each pair is an infix input and WL's answer as @InputForm@
 -- printed it. Data for "Test.Cassini.Polynomial" (DESIGN.md §6.5, §10).
 module Test.Cassini.PolynomialWL (answers, departures) where
 
@@ -192,15 +192,145 @@ answers =
     ("Discriminant[x, x]", "1"),
     ("Discriminant[5, x]", "1/25"),
     ("Discriminant[(x-1)^2, x]", "0"),
-    ("Discriminant[2 x^2 + 3 x + 1, x]", "1")
+    ("Discriminant[2 x^2 + 3 x + 1, x]", "1"),
+    -- Factor (2b): over one denominator, each factor factored over ℤ; the
+    -- content in front, -1/d times a single sum written as the negated sum
+    -- over d; with Modulus, residues in [0, p)
+    ("Factor[x^2-1]", "(-1 + x)*(1 + x)"),
+    ("Factor[1-x^2]", "-((-1 + x)*(1 + x))"),
+    ("Factor[2x^2-2]", "2*(-1 + x)*(1 + x)"),
+    ("Factor[x^2/4-1]", "((-2 + x)*(2 + x))/4"),
+    ("Factor[-x^2+2x-1]", "-(-1 + x)^2"),
+    ("Factor[1 - x]", "1 - x"),
+    ("Factor[(x^2-1)/(x+1)]", "-1 + x"),
+    ("Factor[(x^2-1)/(2x^2+4x+2)]", "(-1 + x)/(2*(1 + x))"),
+    ("Factor[x^2-y^2]", "(x - y)*(x + y)"),
+    ("Factor[x^4+4]", "(2 - 2*x + x^2)*(2 + 2*x + x^2)"),
+    ("Factor[Sin[x]^2-1]", "(-1 + Sin[x])*(1 + Sin[x])"),
+    ("Factor[x^3-x]", "(-1 + x)*x*(1 + x)"),
+    ("Factor[6x^3 - 6x]", "6*(-1 + x)*x*(1 + x)"),
+    ("Factor[x + y]", "x + y"),
+    ("Factor[3]", "3"),
+    ("Factor[1/x + 1/y]", "(x + y)/(x*y)"),
+    ("Factor[{x^2-1, x^3-1}]", "{(-1 + x)*(1 + x), (-1 + x)*(1 + x + x^2)}"),
+    ("Factor[x^2-1 == 0]", "(-1 + x)*(1 + x) == 0"),
+    ("Factor[-3 x^2 + 3]", "-3*(-1 + x)*(1 + x)"),
+    ("Factor[x^2 - 2]", "-2 + x^2"),
+    ("Factor[2 x + 4]", "2*(2 + x)"),
+    ("Factor[-x-1]", "-1 - x"),
+    ("Factor[2-2x]", "-2*(-1 + x)"),
+    ("Factor[-2x-2]", "-2*(1 + x)"),
+    ("Factor[1-x^3]", "-((-1 + x)*(1 + x + x^2))"),
+    ("Factor[(1-x)/(1+x)]", "-((-1 + x)/(1 + x))"),
+    ("Factor[(x-1)/(1-x^2)]", "-(1 + x)^(-1)"),
+    ("Factor[1/(1-x)]", "-(-1 + x)^(-1)"),
+    ("Factor[x^2+x y + x + y]", "(1 + x)*(x + y)"),
+    ("Factor[x^4 - y^4]", "(x - y)*(x + y)*(x^2 + y^2)"),
+    ("Factor[1 + x^2 + y]", "1 + x^2 + y"),
+    ("Factor[x^6 - y^6]", "(x - y)*(x + y)*(x^2 - x*y + y^2)*(x^2 + x*y + y^2)"),
+    ("Factor[a x^2 - a]", "a*(-1 + x)*(1 + x)"),
+    ("Factor[(1+x)^3 (2+x)]", "(1 + x)^3*(2 + x)"),
+    ("Factor[x (x^2-1)]", "(-1 + x)*x*(1 + x)"),
+    ("Factor[Sqrt[2] x + Sqrt[2]]", "Sqrt[2]*(1 + x)"),
+    ("Factor[E^(2x) - 1]", "(-1 + E^x)*(1 + E^x)"),
+    ("Factor[x^(2n) - 1]", "(-1 + x^n)*(1 + x^n)"),
+    ("Factor[a^2 - b^2 + Sin[c]]", "a^2 - b^2 + Sin[c]"),
+    ("Factor[x^2 - 3 x/4 + 1/8]", "((-1 + 2*x)*(-1 + 4*x))/8"),
+    ("Factor[1/2 - x]", "(1 - 2*x)/2"),
+    ("Factor[x/2-1/2]", "(-1 + x)/2"),
+    ("Factor[(1/2 - x)/(1+x)]", "-1/2*(-1 + 2*x)/(1 + x)"),
+    ("Factor[(2-4x)/3]", "(-2*(-1 + 2*x))/3"),
+    ("Factor[2/3 - x]", "(2 - 3*x)/3"),
+    ("Factor[-1/2 - x/2]", "(-1 - x)/2"),
+    ("Factor[(1-x)^2/2]", "(-1 + x)^2/2"),
+    ("Factor[-(x-1)(x+2)/3]", "-1/3*((-1 + x)*(2 + x))"),
+    ("Factor[0]", "0"),
+    ("Factor[x]", "x"),
+    ("Factor[-x]", "-x"),
+    ("Factor[-x/2]", "-1/2*x"),
+    ("Factor[x^2 (1 - x)]", "-((-1 + x)*x^2)"),
+    ("Factor[3 x - 3 x^3]", "-3*(-1 + x)*x*(1 + x)"),
+    ("Factor[(x^2 - 1) y]", "(-1 + x)*(1 + x)*y"),
+    ("Factor[x^2 - 1 + y]", "-1 + x^2 + y"),
+    ("Factor[2 x y - 2 y]", "2*(-1 + x)*y"),
+    ("Factor[x^2+1, Modulus->2]", "(1 + x)^2"),
+    ("Factor[x^5+x+1, Modulus->3]", "(2 + x)^2*(1 + 2*x^2 + x^3)"),
+    ("Factor[2x^2+2, Modulus->3]", "2*(1 + x^2)"),
+    ("Factor[x^2-1, Modulus->5]", "(1 + x)*(4 + x)"),
+    ("Factor[x/2 + 1, Modulus -> 3]", "2*(2 + x)"),
+    ("Factor[x^2 y^2 + 1, Modulus->2]", "(1 + x*y)^2"),
+    ("Factor[3, Modulus -> 5]", "3"),
+    ("Factor[x^3+2, Modulus->0]", "2 + x^3"),
+    ("Factor[x^4+1, Modulus->2]", "(1 + x)^4"),
+    ("Factor[3x^3 + 3, Modulus->7]", "3*(1 + x)*(2 + x)*(4 + x)"),
+    ("Factor[-x^2 - 1, Modulus->5]", "4*(2 + x)*(3 + x)"),
+    ("Factor[x^5 - x, Modulus -> 5]", "x*(1 + x)*(2 + x)*(3 + x)*(4 + x)"),
+    ("Factor[(x^2-1)/(x+2), Modulus->3]", "1 + x"),
+    ("Factor[x^2+1, Modulus->2^61-1]", "1 + x^2"),
+    ("Factor[x^2 + 1, Modulus -> -5]", "(2 + x)*(3 + x)"),
+    ("Factor[x^3 + x + 1, Modulus -> 2]", "1 + x + x^3"),
+    -- Apart (2b): the polynomial part by powers of the variable, the last of
+    -- the variables by default; each numerator over ℤ
+    ("Apart[1/(x^2-1)]", "1/(2*(-1 + x)) - 1/(2*(1 + x))"),
+    ("Apart[(x^3+1)/(x^2-4)]", "9/(4*(-2 + x)) + x + 7/(4*(2 + x))"),
+    ("Apart[1/(x^3-2)]", "(-2 + x^3)^(-1)"),
+    ("Apart[1/((x+1)^2 (x-1))]", "1/(4*(-1 + x)) - 1/(2*(1 + x)^2) - 1/(4*(1 + x))"),
+    ("Apart[x^2/(x^2+1)]", "1 - (1 + x^2)^(-1)"),
+    ("Apart[(x+2)/(x^2+x)]", "2/x - (1 + x)^(-1)"),
+    ("Apart[1/(x^2-1), x]", "1/(2*(-1 + x)) - 1/(2*(1 + x))"),
+    ("Apart[a/(x^2-1)]", "a/(2*(-1 + x)) - a/(2*(1 + x))"),
+    ("Apart[x^2+1]", "1 + x^2"),
+    ("Apart[1/(2x^2-2)]", "1/(4*(-1 + x)) - 1/(4*(1 + x))"),
+    ("Apart[(2x+3)/(x^2+3x+2)^2]", "(1 + x)^(-2) - (2 + x)^(-2)"),
+    ("Apart[1/(x (x^2+1))]", "x^(-1) - x/(1 + x^2)"),
+    ("Apart[(x^5)/(x^2-1)]", "1/(2*(-1 + x)) + x + x^3 + 1/(2*(1 + x))"),
+    ("Apart[1/(x^2-1) == y]", "1/(2*(-1 + x)) - 1/(2*(1 + x)) == y"),
+    ("Apart[{1/(x^2-1)}]", "{1/(2*(-1 + x)) - 1/(2*(1 + x))}"),
+    ("Apart[1/((x-1)(y-1)), x]", "1/((-1 + x)*(-1 + y))"),
+    ("Apart[1/((x-1)(y-1))]", "1/((-1 + x)*(-1 + y))"),
+    ("Apart[(x^3+2x+1)/(x^2+1)^2]", "(1 + x)/(1 + x^2)^2 + x/(1 + x^2)"),
+    ("Apart[(x/2 + 1/3)/(x^2+1)/(x-1)]", "5/(12*(-1 + x)) + (1 - 5*x)/(12*(1 + x^2))"),
+    ("Apart[(a x + b)/(x^2-1)]", "(a + b)/(2*(-1 + x)) + (a - b)/(2*(1 + x))"),
+    ("Apart[(a x + b)/(x^2-1), x]", "(a + b)/(2*(-1 + x)) + (a - b)/(2*(1 + x))"),
+    ("Apart[1/(x^2-1)/y]", "1/((-1 + x)*(1 + x)*y)"),
+    ("Apart[x/(x-1)]", "1 + (-1 + x)^(-1)"),
+    ("Apart[(x^2+a)/(x-1)]", "1 + (1 + a)/(-1 + x) + x"),
+    ("Apart[1/(x^2-1)+1/(x-1)]", "3/(2*(-1 + x)) - 1/(2*(1 + x))"),
+    ("Apart[1/(Sin[x]^2-1)]", "1/(2*(-1 + Sin[x])) - 1/(2*(1 + Sin[x]))"),
+    ("Apart[3]", "3"),
+    ("Apart[x]", "x"),
+    ("Apart[(x+1)/(x-1)^3]", "2/(-1 + x)^3 + (-1 + x)^(-2)"),
+    ("Apart[1/(x^4-1)]", "1/(4*(-1 + x)) - 1/(4*(1 + x)) - 1/(2*(1 + x^2))"),
+    ("Apart[1/(2 - 2x)]", "-1/2*1/(-1 + x)"),
+    ("Apart[1/((x^2-1) y), x]", "1/(2*(-1 + x)*y) - 1/(2*(1 + x)*y)"),
+    ("Apart[1/((x^2-1)(y+1)), x]", "1/(2*(-1 + x)*(1 + y)) - 1/(2*(1 + x)*(1 + y))"),
+    ("Apart[1/((x^2-1)(y+1))]", "1/((-1 + x)*(1 + x)*(1 + y))"),
+    ("Apart[y/(x^2-1)]", "y/((-1 + x)*(1 + x))"),
+    ("Apart[(x+y)/(x^2-1)]", "x/((-1 + x)*(1 + x)) + y/((-1 + x)*(1 + x))"),
+    ("Apart[1/(x^2-1), y]", "1/((-1 + x)*(1 + x))"),
+    ("Apart[(y^2-1)/(x^2-1)/(y-1), x]", "(-1 - y)/(2*(1 + x)) + (1 + y)/(2*(-1 + x))"),
+    ("Apart[1/(x^2 - 1) + 1/(y^2-1)]", "1/((-1 + x)*(1 + x)) + 1/(2*(-1 + y)) - 1/(2*(1 + y))"),
+    ("Apart[(x^2+1)/(x^2-1) == 0]", "1 + (-1 + x)^(-1) - (1 + x)^(-1) == 0"),
+    ("Apart[1/(4 x^2 - 1)]", "1/(2*(-1 + 2*x)) - 1/(2*(1 + 2*x))"),
+    ("Apart[(3 x^2)/(2 x^2-2)]", "3/2 + 3/(4*(-1 + x)) - 3/(4*(1 + x))")
   ]
 
 -- | Inputs where this system departs from WL, with WL's answer: WL writes
 -- @-1/(x - 1)@'s @Cancel@ as @1/(1 - x)@, moving the sign into a
 -- denominator it did not otherwise touch; here the term has nothing to
--- cancel and stays.
+-- cancel and stays. @Apart@ of a denominator with another variable than
+-- its own in a factor stays unevaluated, where WL decomposes over a field
+-- of rational functions (D43); its default variable is the last in this
+-- system's canonical order, which puts @Sin[x]@ before @x@ where WL's
+-- @Variables@ puts it after (D8); and a modulus that is not a number
+-- leaves @Factor@ unevaluated, where WL ignores it.
 departures :: [(Text, Text)]
 departures =
   [ ("Cancel[-1/(x-1)]", "(1 - x)^(-1)"),
-    ("Cancel[x^2 (x-1)^-1 - (x-1)^-1]", "(1 - x)^(-1) + x^2/(-1 + x)")
+    ("Cancel[x^2 (x-1)^-1 - (x-1)^-1]", "(1 - x)^(-1) + x^2/(-1 + x)"),
+    ("Apart[1/(x^2-y^2), x]", "1/(2*(x - y)*y) - 1/(2*y*(x + y))"),
+    ("Apart[1/(x^2-y^2)]", "-1/2*1/(x*(-x + y)) + 1/(2*x*(x + y))"),
+    ("Apart[a/((x-1)(x+a))]", "a/((1 + a)*(-1 + x)) - a/((1 + a)*(a + x))"),
+    ("Apart[Sin[x]/(x^2-1)]", "Sin[x]/((-1 + x)*(1 + x))"),
+    ("Factor[x^2-1, Modulus->a]", "(-1 + x)*(1 + x)")
   ]

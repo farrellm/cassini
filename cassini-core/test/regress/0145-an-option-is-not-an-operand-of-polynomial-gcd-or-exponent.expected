@@ -1,0 +1,5 @@
+Out[1]: PolynomialGCD[Power[Plus[1, x], 3], Plus[x, Power[x, 3]], Rule[Modulus, 2]]
+Out[2]: Exponent[Plus[1, Times[-1, x], Times[2, Power[x, 2]]], x, Rule[Modulus, 2]]
+Out[3]: Apart[Times[Power[Plus[1, x], -1], Plus[1, Power[x, 2]]], Rule[Modulus, 2]]
+Out[4]: 1
+Out[5]: List[0, 1, 2]

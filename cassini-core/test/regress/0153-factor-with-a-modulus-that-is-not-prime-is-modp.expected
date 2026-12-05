@@ -1,0 +1,6 @@
+Out[1]: Factor[Plus[-1, Power[x, 2]], Rule[Modulus, 4]]
+Message[1]: Factor::modp
+Out[2]: Factor[Plus[-1, Power[x, 2]], Rule[Modulus, -4]]
+Message[2]: Factor::modp
+Out[3]: Factor[Plus[-1, Power[x, 2]], Rule[Modulus, 1]]
+Message[3]: Factor::modp

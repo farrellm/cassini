@@ -1,0 +1,1 @@
+Out[1]: Times[Plus[1, x, Power[x, 2]], Plus[1, Power[x, 3], Power[x, 6], Power[x, 9], Times[65536, Power[x, 2]], Times[65536, Power[x, 5]], Times[65536, Power[x, 8]]]]

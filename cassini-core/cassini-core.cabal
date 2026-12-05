@@ -38,6 +38,7 @@ library
   import:           warnings, extensions
   exposed-modules:
     Cassini.Algebra.Class
+    Cassini.Algebra.Modular
     Cassini.Algebra.Rational
     Cassini.Attributes
     Cassini.Builtins
@@ -75,7 +76,9 @@ library
     Cassini.Pattern.Syntactic
     Cassini.Poly.Convert
     Cassini.Poly.Factor
+    Cassini.Poly.Fp
     Cassini.Poly.GCD
+    Cassini.Poly.GCD.Modular
     Cassini.Poly.Multi
     Cassini.Poly.Multi.Internal
     Cassini.Poly.Resultant
@@ -247,11 +250,33 @@ test-suite cassini-oracle
 
   default-language: GHC2024
 
+-- Factorization and the modular GCD rungs at size, each under a timeout
+-- (DESIGN.md §7.1, §8.5); nightly, never on every commit (D45).
+test-suite cassini-slow
+  import:           warnings, extensions
+  type:             exitcode-stdio-1.0
+  hs-source-dirs:   slow test-support
+  main-is:          Main.hs
+  other-modules:    Test.Inputs
+  default-language: GHC2024
+  ghc-options:      -threaded -rtsopts
+  build-depends:
+    , base ^>=4.21.2.0
+    , cassini-core
+    , cassini-prelude
+    , semirings ^>=0.7
+    , tasty ^>=1.5.4
+    , tasty-hunit ^>=0.10.2
+
+  mixins:
+    base hiding (Prelude),
+    cassini-prelude (Cassini.Prelude as Prelude)
+
 -- DESIGN.md §8.1.
 benchmark cassini-bench
   import:           warnings, extensions
   type:             exitcode-stdio-1.0
-  hs-source-dirs:   bench
+  hs-source-dirs:   bench test-support
   main-is:          Main.hs
   other-modules:
     Bench.Core
@@ -261,6 +286,7 @@ benchmark cassini-bench
     Bench.Poly
     Bench.Simplify
     Bench.Trig
+    Test.Inputs
 
   ghc-options:      -O2 -with-rtsopts=-T
   build-depends:

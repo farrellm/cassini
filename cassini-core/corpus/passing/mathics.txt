@@ -97,9 +97,16 @@ mathics/builtin/list/test_constructing/test_range/3
 mathics/builtin/list/test_constructing/test_table/1
 mathics/builtin/list/test_eol/test_eol_edicates/1
 mathics/builtin/list/test_eol/test_First_and_Last/1
+mathics/builtin/numbers/test_algebra/test_algebra/2
+mathics/builtin/numbers/test_algebra/test_algebra/3
+mathics/builtin/numbers/test_algebra/test_algebra/4
+mathics/builtin/numbers/test_algebra/test_algebra/5
 mathics/builtin/numbers/test_calculus/test_calculus/1
 mathics/builtin/numbers/test_calculus/test_calculus/2
 mathics/builtin/numbers/test_calculus/test_calculus/3
+mathics/builtin/numbers/test_calculus/test_calculus/4
+mathics/builtin/numbers/test_calculus/test_calculus/5
+mathics/builtin/numbers/test_calculus/test_calculus/6
 mathics/builtin/numbers/test_calculus/test_D/1
 mathics/builtin/numbers/test_constants/test_constants_private/1
 mathics/builtin/numbers/test_constants/test_constants_private/2

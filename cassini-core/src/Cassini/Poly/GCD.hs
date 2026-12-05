@@ -1,4 +1,4 @@
--- | The GCD ladder, rungs 1–3, with content and primitive part (DESIGN.md
+-- | The GCD ladder, rungs 1–5, with content and primitive part (DESIGN.md
 -- §5.4).
 --
 -- Source: @references/papers/textbooks/geddes_czapor_labahn1992_*.pdf@
@@ -17,9 +17,14 @@
 -- content removed: in ℚ[x] it is Euclid's algorithm up to units, and in
 -- ℤ[x] or over polynomial coefficients it is the PRS that grows fastest.
 -- That is its use here, as the reference the other rungs agree with.
+--
+-- Rungs 4 and 5, Brown's and Zippel's modular algorithms, are
+-- "Cassini.Poly.GCD.Modular"'s, and run over ℤ: a coefficient domain
+-- reaches them through 'ModularCoefficient', which ℤ and ℚ are.
 module Cassini.Poly.GCD
   ( Rung (..),
     rungs,
+    ModularCoefficient (..),
     prsEuclidean,
     prsPrimitive,
     prsSubresultant,
@@ -27,11 +32,13 @@ module Cassini.Poly.GCD
     gcdWith,
     gcdMulti,
     gcdRational,
+    dispatch,
     denseDegreeLimit,
     withinDenseLimit,
     gcdFits,
     overIntegers,
     clearDenominators,
+    integerContent,
     content,
     primitivePart,
     contentIn,
@@ -44,6 +51,7 @@ where
 
 import Cassini.Algebra.Class (UnitNormal (..), divideExactly)
 import Cassini.Algebra.Rational (Q (..))
+import Cassini.Poly.GCD.Modular (Strategy (..), gcdModular)
 import Cassini.Poly.Multi (MonomialOrder, Multi)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Resultant (content, primitivePart, prsSubresultant)
@@ -55,8 +63,8 @@ import Data.Semiring qualified as S
 -- $setup
 -- >>> import Cassini.Poly.Uni (fromCoefficients, coefficients)
 
--- | The rungs built at milestone 2a. Rungs 4 and 5, the modular ones, are
--- milestone 2b's.
+-- | The rungs: the three PRSs of milestone 2a and the two modular
+-- algorithms of milestone 2b.
 data Rung
   = -- | The Euclidean PRS (Example 7.3).
     Euclidean
@@ -64,11 +72,34 @@ data Rung
     Primitive
   | -- | The subresultant PRS (Example 7.6), the default.
     Subresultant
+  | -- | Brown's dense modular algorithm (Algorithms 7.1–7.2).
+    Brown
+  | -- | Zippel's sparse interpolation.
+    Zippel
   deriving stock (Eq, Show, Enum, Bounded)
 
 -- | Every rung, cheapest first.
 rungs :: [Rung]
 rungs = [minBound .. maxBound]
+
+-- | A coefficient domain the modular rungs reach through ℤ: a polynomial
+-- has an integer associate over the domain's field of fractions, and the
+-- GCD of two associates is an associate of the GCD.
+class (Eq a, UnitNormal a) => ModularCoefficient a where
+  -- | An associate with integer coefficients.
+  integerAssociate :: Multi v ord a -> Multi v ord Integer
+
+  -- | An integer as a coefficient.
+  fromIntegerCoefficient :: Integer -> a
+
+instance ModularCoefficient Integer where
+  integerAssociate = id
+  fromIntegerCoefficient = id
+
+-- | Denominators cleared.
+instance ModularCoefficient Q where
+  integerAssociate = overIntegers
+  fromIntegerCoefficient = fromInteger
 
 -- | The Euclidean PRS: @rᵢ₊₁ = prem(rᵢ₋₁, rᵢ)@, from the operands (the one
 -- of higher degree first) to the last non-zero member.
@@ -106,8 +137,18 @@ prsBy f a0 b0
 --
 -- >>> coefficients (gcdUni Subresultant (fromCoefficients [-1, 0, 1 :: Integer]) (fromCoefficients [1, 2, 1]))
 -- [1,1]
-gcdUni :: (Eq r, UnitNormal r) => Rung -> Uni r -> Uni r -> Uni r
+-- >>> coefficients (gcdUni Brown (fromCoefficients [-1, 0, 1 :: Integer]) (fromCoefficients [1, 2, 1]))
+-- [1,1]
+gcdUni :: forall r. (ModularCoefficient r) => Rung -> Uni r -> Uni r -> Uni r
 gcdUni rung a b
+  | rung `elem` [Brown, Zippel] =
+      normal (toUni (gcdWith rung (fromUni () a) (fromUni () b) :: Multi () Multi.Lex r))
+  | otherwise = gcdUniPrs rung a b
+
+-- | 'gcdUni' by a PRS rung, over any coefficient domain: the recursive
+-- view's coefficients are polynomials, which reach no modular rung.
+gcdUniPrs :: (Eq r, UnitNormal r) => Rung -> Uni r -> Uni r -> Uni r
+gcdUniPrs rung a b
   | Uni.isZero a = normal b
   | Uni.isZero b = normal a
   | otherwise =
@@ -123,7 +164,7 @@ gcdUni rung a b
     prs = \case
       Euclidean -> prsEuclidean
       Primitive -> prsPrimitive
-      Subresultant -> prsSubresultant
+      _ -> prsSubresultant
 
 -- | The multivariate GCD by one rung, over the recursive view in the
 -- occurring variable of least degree in the two operands, the first in the
@@ -134,8 +175,41 @@ gcdUni rung a b
 -- step; on a trivariate squarefree decomposition's GCD, degree 12 in the
 -- first variable and 8 in the others, the first variable cost ten to twenty
 -- times as much.
-gcdWith :: (Ord v, MonomialOrder ord, Eq a, UnitNormal a) => Rung -> Multi v ord a -> Multi v ord a -> Multi v ord a
+--
+-- By a modular rung, the GCD of the operands' integer associates, mapped
+-- back and made unit normal.
+gcdWith :: (Ord v, MonomialOrder ord, ModularCoefficient a) => Rung -> Multi v ord a -> Multi v ord a -> Multi v ord a
 gcdWith rung p q
+  | rung == Brown = viaIntegers Dense
+  | rung == Zippel = viaIntegers Sparse
+  | otherwise = gcdPrs rung p q
+  where
+    viaIntegers strategy = normal (Multi.mapCoefficients fromIntegerCoefficient (gcdIntegers strategy (integerAssociate p) (integerAssociate q)))
+
+-- | 'gcdWith' over ℤ by a modular rung: the monomial contents and the
+-- integer contents divided out, as 'gcdPrs' divides out the monomial
+-- contents, and their GCDs multiplied back.
+gcdIntegers :: (Ord v, MonomialOrder ord) => Strategy -> Multi v ord Integer -> Multi v ord Integer -> Multi v ord Integer
+gcdIntegers strategy p q
+  | Multi.isZero p = normal q
+  | Multi.isZero q = normal p
+  | otherwise =
+      let q' = Multi.withVars (Multi.multiVars p) q
+          layout = Multi.multiVars q'
+          p' = Multi.withVars layout p
+          vs = Multi.varList layout
+          mp = leastExponents vs p'
+          mq = leastExponents vs q'
+          shared = monomial (zip vs (zipWith min mp mq))
+          primitive r m = integerContent (divideExactly r (monomial (zip vs m)))
+          (cp, pp) = primitive p' mp
+          (cq, qq) = primitive q' mq
+       in normal . Multi.withVars layout $
+            Multi.scale (gcd cp cq) shared S.* gcdModular strategy pp qq
+
+-- | 'gcdWith' by a PRS rung, over any coefficient domain.
+gcdPrs :: (Ord v, MonomialOrder ord, Eq a, UnitNormal a) => Rung -> Multi v ord a -> Multi v ord a -> Multi v ord a
+gcdPrs rung p q
   | Multi.isZero p = normal q
   | Multi.isZero q = normal p
   | otherwise =
@@ -172,10 +246,10 @@ gcdPrimitive rung layout p q =
           -- one variable: a PRS over the coefficients themselves, not over
           -- constant polynomials, each operation on which allocates a map
           | [_] <- occurring ->
-              normal . Multi.withVars layout . fromUni v $ gcdUni rung (toUni p) (toUni q)
+              normal . Multi.withVars layout . fromUni v $ gcdUniPrs rung (toUni p) (toUni q)
           | otherwise ->
               normal . Multi.withVars layout . Multi.fromRecursive v $
-                gcdUni rung (Multi.asRecursive v p) (Multi.asRecursive v q)
+                gcdUniPrs rung (Multi.asRecursive v p) (Multi.asRecursive v q)
   where
     -- the first of least degree, so that ties keep the layout's order
     minimumOn1 f (x :| xs) = foldl' (\a b -> if f b < f a then b else a) x xs
@@ -233,7 +307,16 @@ gcdFits p q = fits p && fits q
 
 -- | The default rung's multivariate GCD, which is 'E.gcd' on 'Multi'.
 gcdMulti :: (Ord v, MonomialOrder ord, Eq a, UnitNormal a) => Multi v ord a -> Multi v ord a -> Multi v ord a
-gcdMulti = gcdWith Subresultant
+gcdMulti = gcdPrs Subresultant
+
+-- | The rung the builtins take for two operands (§5.4, §8.5): Zippel's when
+-- two or more variables occur in them, the subresultant PRS's in one. §8.5
+-- measured the modular rungs 4–5× faster at total degree 3 in three
+-- variables and 75× at 5, and even at 2; in ℤ[x] the subresultant rung
+-- is 2–5× faster at every degree to 96, its sequence short and its
+-- coefficients small.
+dispatch :: (Ord v) => Multi v ord a -> Multi v ord a -> Rung
+dispatch p q = if length (ordNub (Multi.occurring p <> Multi.occurring q)) >= 2 then Zippel else Subresultant
 
 -- | The GCD over ℚ by one rung, computed over ℤ: each operand's
 -- denominators cleared, the rung run on the integer polynomials, and the
@@ -253,6 +336,13 @@ clearDenominators :: Multi v ord Q -> (Integer, Multi v ord Integer)
 clearDenominators p =
   let d = foldl' lcm 1 [denominator c | Q c <- Multi.coefficients p]
    in (d, Multi.mapCoefficients (\(Q c) -> numerator (c * fromInteger d)) p)
+
+-- | The integer content, the positive GCD of the coefficients, and the
+-- primitive part over ℤ, the polynomial divided by it; @(0, 0)@ for zero.
+integerContent :: Multi v ord Integer -> (Integer, Multi v ord Integer)
+integerContent p = case foldl' gcd 0 (Multi.coefficients p) of
+  0 -> (0, p)
+  c -> (c, Multi.mapCoefficients (`div` c) p)
 
 -- | The content with respect to a variable: the GCD of the coefficients of
 -- its powers, a polynomial in the others.

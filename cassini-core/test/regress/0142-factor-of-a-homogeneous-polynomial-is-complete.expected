@@ -1,0 +1,4 @@
+Out[1]: Times[Plus[x, y], Plus[x, Times[-1, y]], Plus[Power[x, 2], Power[y, 2]], Plus[Power[x, 2], Times[x, y], Power[y, 2]], Plus[Power[x, 2], Times[-1, x, y], Power[y, 2]], Plus[Power[x, 4], Times[-1, Power[x, 2], Power[y, 2]], Power[y, 4]]]
+Out[2]: Times[Plus[x, y], Plus[x, Times[-1, y]], Plus[Power[x, 2], Power[y, 2]], Plus[Power[x, 4], Times[Power[x, 3], y], Times[Power[x, 2], Power[y, 2]], Times[x, Power[y, 3]], Power[y, 4]], Plus[Power[x, 4], Times[-1, Power[x, 3], y], Times[Power[x, 2], Power[y, 2]], Times[-1, x, Power[y, 3]], Power[y, 4]], Plus[Power[x, 8], Times[-1, Power[x, 6], Power[y, 2]], Times[Power[x, 4], Power[y, 4]], Times[-1, Power[x, 2], Power[y, 6]], Power[y, 8]]]
+Out[3]: Times[Plus[x, y, z], Plus[Power[x, 2], Times[-1, x, y], Power[y, 2], Times[-1, x, z], Times[-1, y, z], Power[z, 2]]]
+Out[4]: Times[x, y, Plus[x, y], Plus[x, Times[-1, y]]]

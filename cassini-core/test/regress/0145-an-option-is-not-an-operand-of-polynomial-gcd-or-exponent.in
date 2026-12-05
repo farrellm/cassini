@@ -1,0 +1,6 @@
+(* PolynomialGCD read an option as one more polynomial, so PolynomialGCD[(1 + x)^3, x + x^3, Modulus -> 2] was 1, where WL's is (1 + x)^2 (wolfram/PolynomialGCD/Options/Modulus/1); and Exponent took it for the head h, so Exponent[1 - x + 2 x^2, x, Modulus -> 2] was (Modulus -> 2)[0, 1, 2], where WL's is 1 (wolfram/Exponent/Options/Modulus/1). Neither builds Modulus, so both stay unevaluated, as Apart and the others with an option they do not build do. Without the option, Out[4] and Out[5] are unchanged. *)
+PolynomialGCD[Power[Plus[1, x], 3], Plus[x, Power[x, 3]], Rule[Modulus, 2]]
+Exponent[Plus[1, Times[-1, x], Times[2, Power[x, 2]]], x, Rule[Modulus, 2]]
+Apart[Times[Plus[1, Power[x, 2]], Power[Plus[1, x], -1]], Rule[Modulus, 2]]
+PolynomialGCD[Power[Plus[1, x], 3], Plus[x, Power[x, 3]]]
+Exponent[Plus[1, Times[-1, x], Times[2, Power[x, 2]]], x, List]

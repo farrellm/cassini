@@ -1,0 +1,4 @@
+(* Coefficient took a number as its form and answered 0, the coefficient of no term: Coefficient[3 + x + y, 5] was 0. WL 15.0.1 leaves it unevaluated with Coefficient::ivar (checked 2026-12-04; mathics/builtin/numbers/test_algebra/test_algebra/4 records the same). A variable form, Out[3], is unchanged. *)
+Coefficient[Plus[3, x, y], 5]
+Coefficient[Plus[3, x, y], 5, 2]
+Coefficient[Plus[3, x, y], x]

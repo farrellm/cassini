@@ -1,0 +1,6 @@
+(* Apart left factors free of its variable outside the sum of fractions; WL multiplies them into each term, factored, and returns a denominator in which the variable does not occur factored rather than unchanged. Every output is WL 15.0.1's (checked 2026-12-03). *)
+Apart[Times[Power[Plus[-1, Power[x, 2]], -1], Power[y, -1]], x]
+Apart[Times[Power[Plus[-1, Power[x, 2]], -1], Power[Plus[1, y], -1]], x]
+Apart[Times[3, Power[x, 2], Power[Plus[-2, Times[2, Power[x, 2]]], -1]]]
+Apart[Times[Plus[Rational[1, 3], Times[Rational[1, 2], x]], Power[Plus[1, Power[x, 2]], -1], Power[Plus[-1, x], -1]]]
+Apart[Power[Plus[-1, Power[x, 2]], -1], y]
