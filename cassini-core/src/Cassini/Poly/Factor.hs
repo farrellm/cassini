@@ -485,6 +485,7 @@ recombine m = go 1
           Nothing -> go (s + 1) f hs
     candidate f (chosen, rest) = do
       let l = Uni.leadingCoefficient f
+          f2 = Uni.evaluate 2 f
           f0 = constantTerm f
           -- the candidate's constant term, from the factors' alone: most
           -- subsets fail here, before any product of polynomials is made.
@@ -496,6 +497,11 @@ recombine m = go 1
       guard (f0 == 0 || (c0 /= 0 && (l * f0) `mod` c0 == 0))
       let g = modSym m (foldl' (\acc h -> modSym m (acc S.* h)) (Uni.constant l) chosen)
           g' = primitivePart g
+          -- a factor's value at 2 divides f's: an integer test that the
+          -- constant term's is not when every factor's is ±1, as the
+          -- cyclotomic factors' are
+          g2 = Uni.evaluate 2 g'
+      guard (if g2 == 0 then f2 == 0 else f2 `mod` g2 == 0)
       quotient <- divideZ f g'
       Just (g', quotient, rest)
     constantTerm h = fromMaybe 0 (viaNonEmpty head (Uni.coefficients h))
@@ -509,22 +515,37 @@ choose k xs
       [] -> []
       y : ys -> [(y : c, r) | (c, r) <- choose (k - 1) ys] <> [(c, y : r) | (c, r) <- choose k ys]
 
--- | Exact division over ℤ; 'Nothing' unless the divisor divides.
+-- | Exact division over ℤ; 'Nothing' unless the divisor divides. In
+-- place over the dividend's coefficients from the top, stopping at the
+-- first quotient coefficient that is not an integer. Subtracting each
+-- quotient term as a product with the divisor made a fresh polynomial
+-- every step, and was nine tenths of factoring @x^144 − 1@.
 divideZ :: Uni Integer -> Uni Integer -> Maybe (Uni Integer)
 divideZ a b
   | Uni.isZero b = Nothing
-  | otherwise = go S.zero a
+  | Uni.isZero a = Just S.zero
+  | da < n = Nothing
+  | otherwise = runST $ do
+      r <- V.thaw (V.fromList (Uni.coefficients a))
+      let go i qs
+            | i < n = do
+                rest <- forM [0 .. n - 1] (MV.read r)
+                pure (if all (== 0) rest then Just (Uni.fromCoefficients qs) else Nothing)
+            | otherwise = do
+                c <- MV.read r i
+                let (q, rm) = c `quotRem` lb
+                if rm /= 0
+                  then pure Nothing
+                  else do
+                    when (q /= 0) $ forM_ (zip [i - n ..] bs) $ \(j, bj) ->
+                      MV.modifyM r (\x -> pure $! x - q * bj) j
+                    go (i - 1) (q : qs)
+      go da []
   where
     n = deg b
+    da = deg a
     lb = Uni.leadingCoefficient b
-    go q r
-      | Uni.isZero r = Just q
-      | deg r < n = Nothing
-      | otherwise = do
-          let (c, rest) = Uni.leadingCoefficient r `quotRem` lb
-          guard (rest == 0)
-          let t = Uni.monomial (fromIntegral (deg r - n)) c
-          go (q S.+ t) (r S.- t S.* b)
+    bs = Uni.coefficients b
 
 -- | The irreducible factors over ℤ of a primitive squarefree polynomial of
 -- positive degree with a positive leading coefficient, by Zassenhaus'

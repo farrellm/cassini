@@ -55,7 +55,14 @@ main =
             ],
           testGroup
             "factorization in several variables (§5.5)"
-            [ testCase "x⁶⁰ − y⁶⁰ is the product of its twelve homogenized cyclotomic factors" $
+            [ -- Its Kronecker image is t²⁵⁵ − 1, whose factors' constant terms are
+              -- all ±1: recombination's test at 2, not its constant-term test,
+              -- keeps most candidates from a trial division. 15.7 s without it.
+              testCase "x¹⁵y¹⁵ − 1 is the product of its four cyclotomic factors in x y" $
+                let f = Multi.fromTerms [([('x', 15), ('y', 15)], 1), ([], -1)] :: Multi Char Lex Q
+                    (u, gs) = factorRational f
+                 in (length gs, Multi.constant u S.* expandPowers gs) @?= (4, f),
+              testCase "x⁶⁰ − y⁶⁰ is the product of its twelve homogenized cyclotomic factors" $
                 let f = Multi.fromTerms [([('x', 60)], 1), ([('y', 60)], -1)] :: Multi Char Lex Q
                     (u, gs) = factorRational f
                  in (length gs, Multi.constant u S.* expandPowers gs) @?= (12, f)

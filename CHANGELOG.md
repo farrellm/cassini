@@ -12,6 +12,11 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   builtins `Factor`, `Factor[…, Modulus -> p]` and `Apart`, in WL 15.0.1's result forms. A new
   nightly suite, `cassini-slow`, runs factorization and the modular GCDs at size.
 
+* Faster recombination and `Apart`: recombination tests a candidate's value at 2 before dividing,
+  and divides in place, so `Factor[x^200 - 1]` takes 0.4 s, from 3.2 s, and `Factor[x^15 y^15 - 1]`
+  1.2 s, from 15.7 s; `Apart`'s divisions scale by rationals in place, so `Apart[1/((x - 1)^200
+  (x + 2)^200), x]` takes 1.2 s, from 8.3 s.
+
 * Fixed: `PolynomialGCD` and `Exponent` stay unevaluated with an option, as the other polynomial
   builtins do, where they read `Modulus -> p` as an operand: `PolynomialGCD[(1 + x)^3, x + x^3,
   Modulus -> 2]` was 1, and `Exponent[1 - x + 2 x^2, x, Modulus -> 2]` applied the rule to the

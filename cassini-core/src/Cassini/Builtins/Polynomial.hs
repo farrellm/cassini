@@ -52,11 +52,14 @@ import Cassini.Poly.Uni (Uni)
 import Cassini.Poly.Uni qualified as Uni
 import Cassini.Simplify.Rational (algebraicExpand)
 import Cassini.Structure (freeOf)
+import Control.Monad.ST (runST)
 import Data.Euclidean qualified as E
 import Data.List (partition)
 import Data.Map.Strict qualified as Map
 import Data.Semiring qualified as S
 import Data.Set qualified as Set
+import Data.Vector qualified as V
+import Data.Vector.Mutable qualified as MV
 import Effectful (Eff, (:>))
 import GHC.Num.Integer qualified as Integer
 
@@ -1084,8 +1087,7 @@ apartIn chosen e = case chosen <|> viaNonEmpty last (varList vs) of
           [ (r, g, j)
           | (g, k) <- primes,
             let powerOf = g S.^ k
-                cofactor = fst (divideByQ (Uni.mapCoefficients Multi.constant denominator') powerOf)
-                s = inverseIn (constantPart cofactor) powerOf
+                s = inverseIn (E.quot denominator' powerOf) powerOf
                 a = snd (divideByQ (remainder S.* Uni.mapCoefficients Multi.constant s) powerOf),
             (r, j) <- byPowers a g k,
             not (Uni.isZero r)
@@ -1113,7 +1115,6 @@ apartIn chosen e = case chosen <|> viaNonEmpty last (varList vs) of
     toUniQ x g = Uni.mapCoefficients (fromMaybe 0 . Multi.constantValue) (Multi.asRecursive x g)
     fromUniQ :: Expr -> Uni Q -> P
     fromUniQ x g = Multi.fromRecursive x (Uni.mapCoefficients Multi.constant g)
-    constantPart = Uni.mapCoefficients (fromMaybe 0 . Multi.constantValue)
 
 -- | A numerator as WL writes one: over ℤ, its content taken out with its
 -- leading coefficient's sign when the content is not one, else left with
@@ -1127,20 +1128,29 @@ writeNumerator p =
       coefficient = fromInteger k / fromInteger d :: Rational
    in [mkRational coefficient | coefficient /= 1] <> [fromPolynomial (Multi.mapCoefficients fromInteger body) | Multi.mapCoefficients fromInteger body /= (S.one :: P)]
 
--- | Division of a polynomial over ℚ[others] by one over ℚ, whose leading
--- coefficient is a unit: quotient and remainder.
+-- | Division of a polynomial over ℚ[others] by a non-zero one over ℚ:
+-- quotient and remainder. In place over the dividend's coefficients from
+-- the top, each step scaling them by the divisor's rationals. Subtracting
+-- each quotient term as a product with the divisor lifted to ℚ[others]
+-- multiplied polynomials in the other variables where only rationals
+-- are, and grew as the cube of the degree.
 divideByQ :: Uni P -> Uni Q -> (Uni P, Uni P)
-divideByQ a b = go S.zero a
+divideByQ a b
+  | da < n = (S.zero, a)
+  | otherwise = runST $ do
+      r <- V.thaw (V.fromList (Uni.coefficients a))
+      qs <- forM [da, da - 1 .. n] $ \i -> do
+        t <- Multi.scale inv <$> MV.read r i
+        unless (Multi.isZero t) $ forM_ (zip [i - n ..] (take n bs)) $ \(j, bj) ->
+          when (bj /= 0) $ MV.modifyM r (\y -> pure $! y S.- Multi.scale bj t) j
+        pure t
+      rs <- forM [0 .. n - 1] (MV.read r)
+      pure (Uni.fromCoefficients (reverse qs), Uni.fromCoefficients rs)
   where
-    n = fromMaybe 0 (Uni.degree b)
-    lb = Uni.leadingCoefficient b
-    bp = Uni.mapCoefficients Multi.constant b
-    go q r = case Uni.degree r of
-      Just dr
-        | dr >= n ->
-            let t = Uni.monomial (dr - n) (Multi.scale (recip lb) (Uni.leadingCoefficient r))
-             in go (q S.+ t) (r S.- t S.* bp)
-      _ -> (q, r)
+    n = maybe 0 fromIntegral (Uni.degree b) :: Int
+    da = maybe (-1) fromIntegral (Uni.degree a) :: Int
+    bs = Uni.coefficients b
+    inv = recip (Uni.leadingCoefficient b)
 
 -- | The inverse of @a@ modulo @m@ in ℚ[x], for @a@ coprime to @m@, by the
 -- extended Euclidean algorithm.

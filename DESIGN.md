@@ -3437,7 +3437,10 @@ decision.
 divide, so that the polynomial part comes out first; factor `v` over ℚ into powers of irreducibles
 (steps 1–4); and split the proper part over those coprime factors by the extended Euclidean
 algorithm, then each prime-power term by repeated division, which is
-`references/papers/textbooks/cohen2003_*.pdf` §4.4's `Partial_fraction` procedures. An irreducible
+`references/papers/textbooks/cohen2003_*.pdf` §4.4's `Partial_fraction` procedures. The divisions
+are of a polynomial with coefficients in the other variables by one over ℚ, in place, scaling by
+the divisor's rationals: as products with the divisor lifted to ℚ[others] they grew as the cube
+of the degree, and `Apart[1/((x - 1)^200 (x + 2)^200), x]` took 8.3 s where it takes 1.2 s. An irreducible
 factor stays whole, so `Apart[1/(x^3 - 2)]` is unchanged, as in WL. It needs no more than
 rung 1's extended Euclid over ℚ[x] and `Factor`, which is why it lands with 2b. Other symbols in
 the coefficients need a coefficient field of rational functions, and until there is one such an
@@ -3467,9 +3470,15 @@ the module.
   took 10.8 s, about 65 steps of a nearly full product for each of 31 splits off one at a time; the
   quadratic lift on the tree takes 0.06 s.
 - **Recombination** is Zassenhaus' subset search with the constant-term pretest of vzGG Example
-  15.4, against Mignotte's bound (vzGG Corollary 6.33) times the leading coefficient. It stays
-  exponential in the number of modular factors, the accepted limitation step 4 names:
-  `x^144 − 1`, 15 factors over ℤ from 32 modulo 5, takes 3.5 s, in `cassini-slow` (§7.1).
+  15.4, against Mignotte's bound (vzGG Corollary 6.33) times the leading coefficient. A candidate
+  that passes must also have its value at 2 divide the input's, an integer test that rejects most
+  of the candidates the constant-term test cannot: when every factor's constant term is ±1, as the
+  cyclotomic factors' are, it rejects none. What passes both is tried by exact division in place,
+  stopping at the first quotient coefficient that is not an integer. It stays exponential in the
+  number of modular factors, the accepted limitation step 4 names. `x^144 − 1`, 15 factors over ℤ
+  from 32 modulo 5, took 3.5 s while trial division multiplied out each quotient term, nine
+  tenths of it there; it takes 0.16 s. `x^15 y^15 − 1`, whose Kronecker image is `t^255 − 1`,
+  took 15.7 s and takes 1.2 s. Both are in `cassini-slow` (§7.1).
 - **Several variables** go by Kronecker substitution (vzGG Exercise 16.16), not by evaluation and
   multivariate Hensel lifting: the polynomial maps to one variable by `x_i ↦ t^(w_i)`, with weights
   past each degree, the image is factored, and sub-multisets of its factors are mapped back and

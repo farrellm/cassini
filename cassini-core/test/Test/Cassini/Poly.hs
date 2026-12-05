@@ -201,6 +201,11 @@ tests =
             snd (factorUni (Uni.fromCoefficients ([121, 0, 0, 0, 11] <> replicate 11 0 <> [1]))) @?= [(Uni.fromCoefficients ([121, 0, 0, 0, 11] <> replicate 11 0 <> [1]), 1)],
           testCase "x³⁰ − 1 is the product of its eight cyclotomic factors" $
             length (snd (factorUni (Uni.fromCoefficients ([-1] <> replicate 29 0 <> [1])))) @?= 8,
+          -- recombination tests a candidate's value at 2 against the
+          -- input's before dividing; a factor vanishing there is kept
+          testCase "x − 2 survives recombination's test at 2" $
+            let f = foldl' (S.*) S.one (map Uni.fromCoefficients [[-2, 1], [1, 0, 1], [-2, 0, 0, 0, 1 :: Integer]])
+             in map (first Uni.coefficients) (snd (factorUni f)) @?= [([-2, 1], 1), ([1, 0, 1], 1), ([-2, 0, 0, 0, 1], 1)],
           testCase "the Swinnerton-Dyer polynomial of 2, 3 and 5 is irreducible" $
             length (snd (factorUni (Uni.fromCoefficients [576, 0, -960, 0, 352, 0, -40, 0, 1]))) @?= 1,
           testProperty "over 𝔽ₚ, the factors multiply back, and each factors as itself" $
