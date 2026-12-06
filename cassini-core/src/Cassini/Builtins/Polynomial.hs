@@ -19,8 +19,8 @@
 --   rational content times a primitive integer polynomial whose leading
 --   coefficient, in lexicographic order over the variables in canonical
 --   order, is positive. @PolynomialGCD@ expands that product, as WL does
---   (@2 + 2 x@); @Cancel@, @Together@ and @FactorSquareFree@ keep the content
---   as a factor (@(3 (1 + x))/2@).
+--   (@2 + 2 x@); @Cancel@ and @Together@, and "Cassini.Builtins.Factor"'s
+--   @FactorSquareFree@, keep the content as a factor (@(3 (1 + x))/2@).
 -- * @Cancel@ and @Together@ keep the factors they did not touch: only a
 --   factor that took part in a cancellation, or a sum whose content is not
 --   ±1, is rewritten, so @Cancel[1/((x - 1) (x + 1))]@ is unchanged and
