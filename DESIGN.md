@@ -223,7 +223,9 @@ expose the API (the `containers`/`vector` convention).
 | `Cassini.Builtins.Logic` | `Equal` and the orderings, `SameQ`, `TrueQ`, `And`/`Or`/`Not` (§4.14). |
 | `Cassini.Builtins.Integer` | `Abs`, `Sign`, `Floor`, `Ceiling`, `Round`, `Mod`, `Quotient`, `GCD`, `LCM`, `Binomial`, `Factorial`, `Max`, `Min`, `PrimeQ`, `FactorInteger`, `Numerator`, `Denominator` (§4.15). |
 | `Cassini.Builtins.Calculus` | `D`, `Derivative`, `Integrate`, `Series`, `Normal`, `Limit`, `Sum`, `Product`; `RootSum` (§6.5). 1c built `D` and `Derivative` (§4.9). |
-| `Cassini.Builtins.Polynomial` | `Expand` (built with the elementary-functions track, as `Cassini.Simplify.Rational`'s `algebraicExpand`), `ExpandAll`, `Collect`, `Cancel`, `Factor`, `Together`, `Apart`, `PolynomialGCD`, `Coefficient`, `Exponent`, `Variables`, `Resultant`, `Discriminant`, `GroebnerBasis`, `PolynomialReduce`, `Solve` (§6.5). |
+| `Cassini.Builtins.Polynomial` | `Expand` (built with the elementary-functions track, as `Cassini.Simplify.Rational`'s `algebraicExpand`), `ExpandAll`, `Collect`, `Cancel`, `Together`, `PolynomialGCD`, `Coefficient`, `Exponent`, `Variables`, `Resultant`, `Discriminant`, `GroebnerBasis`, `PolynomialReduce`, `Solve` (§6.5). |
+| `Cassini.Builtins.Factor` | `Factor`, with and without `Modulus`, `FactorSquareFree` and `Apart` (§5.5, §6.5). |
+| `Cassini.Builtins.Polynomial.RationalTerm` | What the two modules above share: the refusal that leaves a call unevaluated, and the rational term, each factor kept as written beside its polynomial, which `Cancel`, `Together`, `PolynomialGCD`, `Factor` and `Apart` read an input into and write back. No builtins of its own. |
 | `Cassini.Integrate.Rules` | The tier-1 integration rule set and its loader (§6.2). **L4 despite its namespace**: it names `Expr`, `Cassini.Rules` and the surface syntax exactly as `Cassini.Builtins.*` does. |
 | **L5** | |
 | `Cassini.Syntax.Lexer` | Tokens. |
@@ -719,6 +721,7 @@ module Cassini.Core.Expr
   ( Expr
   , pattern Num, pattern Str, pattern Sym, pattern App
   , pattern Call, pattern Int_, pattern Rat_, pattern Infinity
+  , pattern Plus, pattern Times, pattern Power
   , mkNumber, mkString, mkSymbol, mkApp, apply
   , exprHead, exprArgs, exprArity, symbolOf, infinityBearing
   ) where
@@ -764,6 +767,20 @@ sCondition, [p, test] <- V.toList as`, and the allocation gate (§8.6) holds the
 
 `Infinity` is `DirectedInfinity[1]`, the bound that level specifications, `Repeated` and
 `ReplaceList` all accept.
+
+`Plus ts`, `Times fs` and `Power b e` are the arithmetic forms, the ones the simplifier, the
+polynomial bridge and the builtins match most. They test the head before they list the arguments,
+the way `Infinity` does, so they cost no list on a node of another head, and they read as the
+form: `Power b (Int_ k) | k > 0`, not `Call p [b, Int_ k] | p == sPower, k > 0`. `Power` matches
+exactly two arguments, so a test of the head alone, at any arity, stays a `Call` with a guard. It
+reads the two in place after an arity test, with no list at all: a list pattern `[b, e]` is built
+whole before a nested pattern on `b` can fail, and as a `Call` it cost `Expand`'s swell rows 2% more
+allocation than the guards it replaced; in place they allocate 3% less. Built
+through, each is `apply`, with no flattening and no simplification; `mkPlus` and `mkTimes` handle
+one and no operands. The evaluator's and the matcher's per-node paths keep the `App (Sym c) as`
+spelling, and `Cassini.Simplify.Automatic` keeps its `exprKind` dispatch. No other symbol gets a
+synonym: `Rule` would collide with `Cassini.Rules`' type, and a synonym for every head would only
+rename `Call`.
 
 `Int_` is bidirectional. `Rat_` matches only: building a fraction goes through
 `Cassini.Number.fromRational'`, which normalizes `4/2` to an integer. A bidirectional `Rat_` would
@@ -3080,7 +3097,8 @@ variables       :: Expr -> Vars Expr                        -- in compareCanonic
 
 **Recognition can fail; construction cannot.** Whether a subexpression is a variable or a
 coefficient depends on the variable list: `Sin[x]` is a variable in `Sin[x]^2 + 1`. The library does
-not guess; `Cassini.Builtins.Polynomial` guesses once, so `Factor[x^2-1]` needs no variable list.
+not guess; the builtins (`Cassini.Builtins.Polynomial` and `.Factor`) guess once, so `Factor[x^2-1]`
+needs no variable list.
 
 **The variables are `Expr`s**, because a `Symbol` cannot name `Sin[x]`. `variables` returns them in
 `compareCanonical` order, never the session-dependent `Ord Symbol` (§3.2), so the default layout is

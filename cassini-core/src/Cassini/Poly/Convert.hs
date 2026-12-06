@@ -36,7 +36,7 @@ module Cassini.Poly.Convert
 where
 
 import Cassini.Algebra.Rational (Q (..))
-import Cassini.Core.Expr (Expr, apply, mkPlus, mkRational, mkTimes, pattern Call, pattern Int_, pattern Num)
+import Cassini.Core.Expr (Expr, mkPlus, mkRational, mkTimes, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Times)
 import Cassini.Core.Symbol (sPlus, sPower, sTimes)
 import Cassini.Number (toRational')
 import Cassini.Number.Integer (powMod)
@@ -48,7 +48,7 @@ import Data.Semiring qualified as S
 import Data.Set qualified as Set
 
 -- $setup
--- >>> import Cassini.Core.Expr (mkSymbol)
+-- >>> import Cassini.Core.Expr (apply, mkSymbol)
 -- >>> import Cassini.Core.Symbol (globalSymbol, systemSymbol)
 -- >>> import Cassini.Poly.Multi (Lex, varList)
 -- >>> let x = mkSymbol (globalSymbol "x"); y = mkSymbol (globalSymbol "y")
@@ -60,7 +60,7 @@ import Data.Set qualified as Set
 -- @Power@, or if an exponent would pass @maxBound :: Word@
 -- ('Multi.timesChecked'), as @x^(2^64)@'s would.
 --
--- >>> fmap Multi.toTerms (toPolynomial @Lex (Multi.vars [x]) (apply sPower [apply sPlus [x, Int_ 1], Int_ 2]))
+-- >>> fmap Multi.toTerms (toPolynomial @Lex (Multi.vars [x]) (Power (Plus [x, Int_ 1]) (Int_ 2)))
 -- Just [([],1 % 1),([(x,1)],2 % 1),([(x,2)],1 % 1)]
 toPolynomial :: (MonomialOrder ord) => Vars Expr -> Expr -> Maybe (Multi Expr ord Q)
 toPolynomial vs u = Multi.withVars vs <$> readRational target u
@@ -116,14 +116,14 @@ readRational t = go
       | Just r <- t.tVariable e = Just r
       | otherwise = case e of
           Num n -> t.tNumber (toRational' n)
-          Call p ts | p == sPlus -> foldlM (\acc x -> t.tPlus acc =<< go x) t.tZero ts
-          Call p fs | p == sTimes -> foldlM (\acc x -> t.tTimes acc =<< go x) t.tOne fs
-          Call p [b, Int_ n] | p == sPower -> do
+          Plus ts -> foldlM (\acc x -> t.tPlus acc =<< go x) t.tZero ts
+          Times fs -> foldlM (\acc x -> t.tTimes acc =<< go x) t.tOne fs
+          Power b (Int_ n) -> do
             r <- go b
             -- inverted first, so a target with no inverses fails before it
             -- builds the power
             if n >= 0 then t.tPower r n else (\i -> t.tPower i (negate n)) =<< t.tInverse r
-          _ | Just (v, k) <- symbolicPower e -> go (apply sPower [v, Int_ k])
+          _ | Just (v, k) <- symbolicPower e -> go (Power v (Int_ k))
           _ -> Nothing
 
 -- | The polynomial as an expression: a sum of products of a rational and
@@ -135,15 +135,15 @@ fromPolynomial p = mkPlus (map term (Multi.toTerms p))
     term (ps, c) = case (c, map power ps) of
       (1, [f]) -> f
       (_, []) -> mkRational c.unQ
-      (_, fs) -> apply sTimes (mkRational c.unQ : fs)
-    power (v, e) = if e == 1 then v else apply sPower [v, Int_ (toInteger e)]
+      (_, fs) -> Times (mkRational c.unQ : fs)
+    power (v, e) = if e == 1 then v else Power v (Int_ (toInteger e))
 
 -- | The generalized variables of the polynomial an expression expands to,
 -- in 'Cassini.Core.Order.compareCanonical' order: nothing for a rational,
 -- the union over the operands of a sum or a product, the base's for a
 -- positive integer power, and the expression itself otherwise.
 --
--- >>> varList (variables (apply sPlus [apply sTimes [x, apply sPlus [y, Int_ 1]], apply sPower [sinx, Int_ 2]]))
+-- >>> varList (variables (Plus [Times [x, Plus [y, Int_ 1]], Power sinx (Int_ 2)]))
 -- [Sin[x],x,y]
 variables :: Expr -> Vars Expr
 variables = variablesBy (>= 1)
@@ -156,7 +156,7 @@ variablesBy readable = Multi.vars . Set.toAscList . go
     go u = case u of
       Num _ -> Set.empty
       Call p ts | p == sPlus || p == sTimes -> Set.unions (map go ts)
-      Call p [b, Int_ n] | p == sPower, readable n -> go b
+      Power b (Int_ n) | readable n -> go b
       _ | Just (v, k) <- symbolicPower u, readable k -> Set.singleton v
       _ -> Set.singleton u
 
@@ -172,14 +172,14 @@ symbolicPower = \case
       k /= 0,
       k /= 1,
       not (null rest) ->
-        Just (apply sPower [b, case rest of [e] -> e; _ -> apply sTimes rest], k)
+        Just (Power b (case rest of [e] -> e; _ -> Times rest), k)
   _ -> Nothing
 
 -- | The generalized variables of an expression read as a rational function
 -- (Cohen §6.5): as 'variables', but the base's for a power with any
 -- non-zero integer exponent.
 --
--- >>> varList (rationalVariables (apply sPower [apply sPlus [x, Int_ 1], Int_ (-2)]))
+-- >>> varList (rationalVariables (Power (Plus [x, Int_ 1]) (Int_ (-2))))
 -- [x]
 rationalVariables :: Expr -> Vars Expr
 rationalVariables = variablesBy (/= 0)
@@ -232,9 +232,9 @@ toRationalFunction vs u = bimap (Multi.withVars vs) (Multi.withVars vs) <$> read
 -- costs about fifteen multiplications, and an exponent past a 'Word' is
 -- no obstacle.
 --
--- >>> nonZeroAtSample (Multi.vars [x]) (apply sPlus [apply sPower [apply sPlus [x, Int_ 1], Int_ 20000], Int_ (-1)])
+-- >>> nonZeroAtSample (Multi.vars [x]) (Plus [Power (Plus [x, Int_ 1]) (Int_ 20000), Int_ (-1)])
 -- True
--- >>> nonZeroAtSample (Multi.vars [x]) (apply sPlus [apply sTimes [x, apply sPower [x, Int_ (-1)]], Int_ (-1)])
+-- >>> nonZeroAtSample (Multi.vars [x]) (Plus [Times [x, Power x (Int_ (-1))], Int_ (-1)])
 -- False
 nonZeroAtSample :: Vars Expr -> Expr -> Bool
 nonZeroAtSample vs u = any (maybe False (/= 0) . residue . point) [1, 2]
@@ -271,7 +271,7 @@ modulus = 2 ^ (61 :: Int) - 1
 -- general monomial expressions (Definition 6.14).
 isPolynomialGPE :: Vars Expr -> Expr -> Bool
 isPolynomialGPE vs u = case u of
-  Call p ts | p == sPlus, not (isVariable vs u) -> all (isMonomialGPE vs) ts
+  Plus ts | not (isVariable vs u) -> all (isMonomialGPE vs) ts
   _ -> isMonomialGPE vs u
 
 -- | Cohen's @Monomial_gpe@: a product of powers of the variables with
@@ -280,8 +280,8 @@ isMonomialGPE :: Vars Expr -> Expr -> Bool
 isMonomialGPE vs u
   | isVariable vs u = True
   | otherwise = case u of
-      Call p [b, Int_ n] | p == sPower, isVariable vs b, n > 1 -> True
-      Call t fs | t == sTimes -> all (isMonomialGPE vs) fs
+      Power b (Int_ n) | isVariable vs b, n > 1 -> True
+      Times fs -> all (isMonomialGPE vs) fs
       _ -> all (freeOf u) (Multi.varList vs)
 
 isVariable :: Vars Expr -> Expr -> Bool
@@ -291,7 +291,7 @@ isVariable vs u = u `elem` Multi.varList vs
 -- 'Nothing' if the expression is not one. Zero, which Cohen gives degree
 -- −∞, is 'Nothing' too.
 --
--- >>> degreeGPE (Multi.vars [x]) (apply sPlus [apply sTimes [y, apply sPower [x, Int_ 3]], x])
+-- >>> degreeGPE (Multi.vars [x]) (Plus [Times [y, Power x (Int_ 3)], x])
 -- Just 3
 degreeGPE :: Vars Expr -> Expr -> Maybe Integer
 degreeGPE vs u
@@ -302,9 +302,9 @@ degreeGPE vs u
     degree e
       | isVariable vs e = 1
       | otherwise = case e of
-          Call p ts | p == sPlus -> foldl' max 0 (map degree ts)
-          Call p [_, Int_ n] | p == sPower, isMonomialPower e -> n
-          Call t fs | t == sTimes -> sum (map degree fs)
+          Plus ts -> foldl' max 0 (map degree ts)
+          Power _ (Int_ n) | isMonomialPower e -> n
+          Times fs -> sum (map degree fs)
           _ -> 0
     isMonomialPower = \case
       Call _ [b, Int_ n] -> isVariable vs b && n > 1
@@ -314,7 +314,7 @@ degreeGPE vs u
 -- monomials of degree @j@ in the variable @x@, unevaluated; zero if there
 -- are none, and 'Nothing' if the expression is not a GPE in @x@.
 --
--- >>> coefficientGPE x 2 (apply sPlus [apply sTimes [y, apply sPower [x, Int_ 2]], x])
+-- >>> coefficientGPE x 2 (Plus [Times [y, Power x (Int_ 2)], x])
 -- Just y
 coefficientGPE :: Expr -> Integer -> Expr -> Maybe Expr
 coefficientGPE x j u = case u of
@@ -331,8 +331,8 @@ coefficientGPE x j u = case u of
     monomial e
       | e == x = Just (Int_ 1, 1)
       | otherwise = case e of
-          Call p [b, Int_ n] | p == sPower, b == x, n > 1 -> Just (Int_ 1, n)
-          Call t fs | t == sTimes -> do
+          Power b (Int_ n) | b == x, n > 1 -> Just (Int_ 1, n)
+          Times fs -> do
             parts <- traverse monomial fs
             let degree = sum (map snd parts)
                 rest = [f | (f, (_, 0)) <- zip fs parts]

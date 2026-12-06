@@ -39,8 +39,8 @@ module Cassini.Simplify.Trig
   )
 where
 
-import Cassini.Core.Expr (Expr, mkRational, pattern App, pattern Call, pattern Int_, pattern Num)
-import Cassini.Core.Symbol (sPlus, sPower, sTimes)
+import Cassini.Core.Expr (Expr, mkRational, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Times)
+import Cassini.Core.Symbol (sPower, sTimes)
 import Cassini.Simplify.Automatic (Undefined (..))
 import Cassini.Simplify.Elementary (Fn (..), call, everyNode, fnOf, negateE, plus, power, rebuildArgs, rebuildE, subterms, times)
 import Cassini.Simplify.Rational (algebraicExpand, algebraicExpandFrom, choose, denominator', expandMainOp, isAlgebraicExpanded, isAlgebraicExpandedNode, numerator', rationalizeExpression)
@@ -118,10 +118,10 @@ trigSubstitute = go
 -- @Cosh@ (Exercise 9). An argument is read as written (D51). @Tan@ and the
 -- others are substituted first.
 --
--- >>> expandTrig (apply (fnSymbol Sin) [apply sPower [apply sPlus [x, Int_ 1], Int_ 7]])
+-- >>> expandTrig (apply (fnSymbol Sin) [Power (Plus [x, Int_ 1]) (Int_ 7)])
 -- Right Sin[Power[Plus[1, x], 7]]
 --
--- >>> expandTrig (apply (fnSymbol Sin) [apply sPlus [x, y]])
+-- >>> expandTrig (apply (fnSymbol Sin) [Plus [x, y]])
 -- Right Plus[Times[Cos[y], Sin[x]], Times[Cos[x], Sin[y]]]
 expandTrig :: Expr -> Either Undefined Expr
 expandTrig = trigSubstitute >=> expandSubstituted
@@ -206,7 +206,7 @@ multiple fam isSin n s c = do
 
 -- | Cohen's @Contract_trig@ (Fig. 7.6), for both families.
 --
--- >>> contractTrig (apply sTimes [apply (fnSymbol Sin) [x], apply (fnSymbol Cos) [x]])
+-- >>> contractTrig (Times [apply (fnSymbol Sin) [x], apply (fnSymbol Cos) [x]])
 -- Right Times[Rational[1, 2], Sin[Times[2, x]]]
 contractTrig :: Expr -> Either Undefined Expr
 contractTrig u = case u of
@@ -226,7 +226,7 @@ contractRules u = do
   v <- expandMainOp u
   case v of
     Call p _ | p == sPower -> contractPower v
-    Call t fs | t == sTimes -> do
+    Times fs -> do
       let (c, circ, hyp) = separate fs
       circ' <- contractGroup circ
       hyp' <- contractGroup hyp
@@ -237,7 +237,7 @@ contractRules u = do
           d1 <- maybe (times circ) Right circ'
           d2 <- maybe (times hyp) Right hyp'
           times [rest, d1, d2] >>= expandMainOp
-    Call p ys | p == sPlus -> traverse (\y -> if isProductOrPower y then contractRules y else Right y) ys >>= plus
+    Plus ys -> traverse (\y -> if isProductOrPower y then contractRules y else Right y) ys >>= plus
     _ -> Right v
 
 -- | One family's factors, contracted: 'Nothing' when there is nothing to
@@ -261,7 +261,7 @@ separate = foldr place ([], [], [])
       Just Hyperbolic -> (c, circ, f : hyp)
       Nothing -> (f : c, circ, hyp)
     family f = case f of
-      Call p [b, Int_ n] | p == sPower, n > 0 -> familyOf b
+      Power b (Int_ n) | n > 0 -> familyOf b
       _ -> familyOf f
 
 -- | Cohen's @Contract_trig_power@ (§7.2 Exercise 7, and Exercise 9 for the
@@ -292,7 +292,7 @@ contractPower v = case v of
 -- cosines of one family and their positive integer powers.
 contractProduct :: Expr -> Either Undefined Expr
 contractProduct u = case u of
-  Call t [a, b] | t == sTimes -> case (a, b) of
+  Times [a, b] -> case (a, b) of
     (Call p _, _) | p == sPower -> viaPower a b
     (_, Call p _) | p == sPower -> viaPower b a
     _
@@ -314,7 +314,7 @@ contractProduct u = case u of
             (False, True) -> sequence [half sinF sumArg, half sinF revArg]
           plus terms
     _ -> Right u
-  Call t (a : rest@(_ : _ : _)) | t == sTimes -> do
+  Times (a : rest@(_ : _ : _)) -> do
     b <- times rest >>= contractProduct
     times [a, b] >>= contractRules
   _ -> Right u
@@ -373,7 +373,7 @@ isTrigContracted :: Expr -> Bool
 isTrigContracted u = isAlgebraicExpanded u && everyNode ok u
   where
     ok v = case v of
-      Call t fs | t == sTimes -> count Circular fs <= 1 && count Hyperbolic fs <= 1
-      Call p [b, Int_ n] | p == sPower, n > 0 -> isNothing (sinCos b)
+      Times fs -> count Circular fs <= 1 && count Hyperbolic fs <= 1
+      Power b (Int_ n) | n > 0 -> isNothing (sinCos b)
       _ -> True
     count fam = length . filter ((== Just fam) . familyOf)

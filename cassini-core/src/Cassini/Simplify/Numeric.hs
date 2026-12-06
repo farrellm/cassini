@@ -35,9 +35,9 @@ module Cassini.Simplify.Numeric
   )
 where
 
-import Cassini.Core.Expr (Expr, apply, infinityBearing, mkNumber, pattern Call, pattern Int_, pattern Num)
+import Cassini.Core.Expr (Expr, apply, infinityBearing, mkNumber, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Times)
 import Cassini.Core.Order (compareCanonical)
-import Cassini.Core.Symbol (sDirectedInfinity, sPlus, sPower, sTimes)
+import Cassini.Core.Symbol (sDirectedInfinity, sPower, sTimes)
 import Cassini.Number (Number (NRat), fromRational', toRational')
 import Cassini.Number.Integer (isPerfectPower, multiplicity, primesBelow, trialBound)
 import Cassini.Simplify.Automatic (Undefined (..), powerBase, powerExponent, simplifyProduct, simplifySum)
@@ -67,7 +67,7 @@ simplifyRadical v (NRat q)
   | Radical 1 [(n, q')] <- rad, denominator b == 1, n == numerator b, q' == q = Nothing
   | otherwise =
       let r = build rad
-       in if r == Right (apply sPower [mkNumber v, mkNumber (NRat q)]) then Nothing else Just r
+       in if r == Right (Power (mkNumber v) (mkNumber (NRat q))) then Nothing else Just r
   where
     b = toRational' v
     rad = radical b q
@@ -120,7 +120,7 @@ times (Radical c xs) (Radical d ys) = Radical (c * d) (xs <> ys)
 
 -- | The product, through Cohen's operator and the coefficient merge.
 build :: Radical -> Either Undefined Expr
-build (Radical c xs) = simplifyProductE (V.fromList (Num (fromRational' c) : [apply sPower [Int_ n, Num (fromRational' e)] | (n, e) <- xs]))
+build (Radical c xs) = simplifyProductE (V.fromList (Num (fromRational' c) : [Power (Int_ n) (Num (fromRational' e)) | (n, e) <- xs]))
 
 -- | The infinity pass, then Cohen's 'simplifySum': what @Plus@'s built-in
 -- downvalue computes.
@@ -142,7 +142,7 @@ simplifyProductE vs = fromMaybe (cohen vs) (infinityProduct vs)
 -- when nothing moves.
 --
 -- >>> import Cassini.Core.Expr (apply)
--- >>> mergeCoefficient (apply sTimes [Num (NRat (1 % 2)), apply sPower [Int_ 2, Num (NRat (1 % 2))]])
+-- >>> mergeCoefficient (Times [Num (NRat (1 % 2)), Power (Int_ 2) (Num (NRat (1 % 2)))])
 -- Just Power[2, Rational[-1, 2]]
 mergeCoefficient :: Expr -> Maybe Expr
 mergeCoefficient = \case
@@ -164,11 +164,11 @@ mergeCoefficient = \case
                 (k, r) = properFraction total :: (Integer, Rational)
                 c' = c / fromInteger p ^^ v * fromInteger p ^^ k
                 -- an unchanged exponent keeps its node
-                f' = if r == e then f else apply sPower [Int_ p, Num (fromRational' r)]
+                f' = if r == e then f else Power (Int_ p) (Num (fromRational' r))
              in (c', [f' | r /= 0] <> acc)
       _ -> (c, f : acc)
     isPrimeRadical = \case
-      Call pw [Int_ p, Num (NRat _)] -> pw == sPower && isSmallPrime p
+      Power (Int_ p) (Num (NRat _)) -> isSmallPrime p
       _ -> False
 
 -- | The multiplicity of @p@ in a rational: positive in the numerator,
@@ -229,15 +229,15 @@ infinitySum vs
 -- only for finding cancellations, never as a result.
 expandTerm :: Rational -> Expr -> [Expr]
 expandTerm c = \case
-  Call p ss | p == sPlus -> concatMap (expandTerm c) ss
-  Call t [Num k, Call p ss] | t == sTimes, p == sPlus -> concatMap (expandTerm (c * toRational' k)) ss
+  Plus ss -> concatMap (expandTerm c) ss
+  Times [Num k, Plus ss] -> concatMap (expandTerm (c * toRational' k)) ss
   u
     | c == 1 -> [u]
     | Just (Real d) <- infiniteOf u -> [infinite (Real (signum (numerator c) * d))]
     | Just Complex <- infiniteOf u -> [u]
-    | Call t (Num k : fs) <- u, t == sTimes -> [apply sTimes (Num (fromRational' (c * toRational' k)) : fs)]
-    | Call t fs <- u, t == sTimes -> [apply sTimes (Num (fromRational' c) : fs)]
-    | otherwise -> [apply sTimes [Num (fromRational' c), u]]
+    | Times (Num k : fs) <- u -> [Times (Num (fromRational' (c * toRational' k)) : fs)]
+    | Times fs <- u -> [Times (Num (fromRational' c) : fs)]
+    | otherwise -> [Times [Num (fromRational' c), u]]
 
 -- | Two infinity-bearing terms with the same term part (Cohen's @Term@)
 -- whose coefficients have opposite signs, a @DirectedInfinity[-1]@ factor
@@ -256,7 +256,7 @@ signedTerm :: Expr -> (Integer, [Expr])
 signedTerm u = foldr factor (1, []) (factorsOf u)
   where
     factorsOf = \case
-      Call t fs | t == sTimes -> fs
+      Times fs -> fs
       x -> [x]
     factor f (sg, acc) = case f of
       Num k -> (sg * signum (numerator (toRational' k)), acc)
@@ -308,10 +308,10 @@ infinityProduct vs
             else do
               p <- simplifyProduct (V.fromList rest)
               let ps = case p of
-                    Call t ys | t == sTimes -> ys
+                    Times ys -> ys
                     Int_ 1 -> []
                     y -> [y]
-              pure (apply sTimes (sortBy compareCanonical (ps <> kept)))
+              pure (Times (sortBy compareCanonical (ps <> kept)))
 
 -- | Whether a product is one the infinity pass left unmerged: two or more
 -- factors over one infinity-bearing base, not all under rational exponents

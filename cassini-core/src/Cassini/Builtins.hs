@@ -28,6 +28,7 @@ import Cassini.Builtins.Calculus qualified as Calculus
 import Cassini.Builtins.Control qualified as Control
 import Cassini.Builtins.Define (Definition (..), NativeRule (..), args, define, down, message)
 import Cassini.Builtins.Elementary qualified as Elementary
+import Cassini.Builtins.Factor qualified as Factor
 import Cassini.Builtins.Integer qualified as Integer
 import Cassini.Builtins.List qualified as List
 import Cassini.Builtins.Logic qualified as Logic
@@ -68,6 +69,7 @@ definitions =
     <> Elementary.definitions
     <> Simplify.definitions
     <> Polynomial.definitions
+    <> Factor.definitions
     <> Session.definitions
 
 -- | The attribute names as @System`@ symbols, so that the @Flat@ a user

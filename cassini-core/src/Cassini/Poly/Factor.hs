@@ -45,7 +45,6 @@ module Cassini.Poly.Factor
     factorModularMulti,
 
     -- * Over ℤ and ℚ
-    mignotteBound,
     henselLift,
     recombine,
     factorUni,

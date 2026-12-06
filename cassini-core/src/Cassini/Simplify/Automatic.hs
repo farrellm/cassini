@@ -54,7 +54,7 @@ module Cassini.Simplify.Automatic
   )
 where
 
-import Cassini.Core.Expr (Expr, apply, exprArgs, mkApp, mkNumber, mkPlus, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Str, pattern Sym)
+import Cassini.Core.Expr (Expr, apply, exprArgs, mkApp, mkNumber, mkPlus, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Power, pattern Str, pattern Sym, pattern Times)
 import Cassini.Core.Order (compareCanonical)
 import Cassini.Core.Symbol (sDivide, sFactorial, sMinus, sPlus, sPower, sSubtract, sTimes)
 import Cassini.Number (Number (NInt), add, compareNumber, divide, mul, neg, normalize, pow)
@@ -63,7 +63,8 @@ import Data.HashSet qualified as HashSet
 import Data.Vector qualified as V
 
 -- $setup
--- >>> import Cassini.Core.Expr (mkSymbol)
+-- >>> :set -XPatternSynonyms
+-- >>> import Cassini.Core.Expr (mkSymbol, pattern Plus, pattern Power, pattern Times)
 -- >>> import Cassini.Core.Symbol (globalSymbol)
 -- >>> let a = mkSymbol (globalSymbol "a"); b = mkSymbol (globalSymbol "b")
 
@@ -93,7 +94,7 @@ data Undefined
 -- node by its kind. @Divide@, @Subtract@ and @Minus@ are Cohen's quotient and
 -- difference operators.
 --
--- >>> simplify (apply sPlus [a, apply sPlus [b, a]])
+-- >>> simplify (Plus [a, Plus [b, a]])
 -- Right Plus[Times[2, a], b]
 simplify :: Expr -> Either Undefined Expr
 simplify u = case u of
@@ -149,13 +150,13 @@ simplifyPower v w
         GT -> Right (Int_ 0)
         EQ -> Left ZeroToZero
         LT -> Left DivisionByZero
-      _ -> Right (apply sPower [v, w])
+      _ -> Right (Power v w)
   -- SPOW-3
   | isOne v = Right (Int_ 1)
   -- SPOW-4
   | Int_ n <- w = simplifyIntPower v n
   -- SPOW-5
-  | otherwise = Right (apply sPower [v, w])
+  | otherwise = Right (Power v w)
 
 -- | Cohen's @Simplify_integer_power@ (SINTPOW).
 simplifyIntPower :: Expr -> Integer -> Either Undefined Expr
@@ -173,11 +174,11 @@ simplifyIntPower v n = case v of
         p <- simplifyProduct (V.fromList [s, Int_ n])
         case p of
           Int_ m -> simplifyIntPower r m
-          _ -> Right (apply sPower [r, p])
+          _ -> Right (Power r p)
   -- SINTPOW-5
   App _ as | KProduct <- exprKind v -> traverse (`simplifyIntPower` n) as >>= simplifyProduct
   -- SINTPOW-6
-  _ -> Right (apply sPower [v, Int_ n])
+  _ -> Right (Power v (Int_ n))
 
 -- | Cohen's @Simplify_product@ (SPRD), on operands already simplified.
 simplifyProduct :: V.Vector Expr -> Either Undefined Expr
@@ -369,7 +370,7 @@ constPart u = case u of
 -- exported for the property tests to assert. Strings, and Cohen's quotient
 -- and difference operators, are not ASAEs.
 --
--- >>> isASAE (apply sPower [apply sTimes [a, b], Int_ 2])
+-- >>> isASAE (Power (Times [a, b]) (Int_ 2))
 -- False
 isASAE :: Expr -> Bool
 isASAE u = case u of
@@ -391,7 +392,7 @@ isASAE u = case u of
       V.length as >= 2
         && all admissibleTerm as
         && atMostOneConstant as
-        && distinct (map (apply sTimes) (mapMaybe term (V.toList as)))
+        && distinct (map Times (mapMaybe term (V.toList as)))
         && ordered as
     -- ASAE-6
     KPower

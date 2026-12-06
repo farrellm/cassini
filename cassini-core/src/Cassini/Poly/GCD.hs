@@ -41,8 +41,6 @@ module Cassini.Poly.GCD
     integerContent,
     content,
     primitivePart,
-    contentIn,
-    primitivePartIn,
     contentAndPrimitivePartIn,
     rationalContent,
     rationalGcd,
@@ -344,17 +342,9 @@ integerContent p = case foldl' gcd 0 (Multi.coefficients p) of
   0 -> (0, p)
   c -> (c, Multi.mapCoefficients (`div` c) p)
 
--- | The content with respect to a variable: the GCD of the coefficients of
--- its powers, a polynomial in the others.
-contentIn :: (Ord v, MonomialOrder ord, Eq a, UnitNormal a) => v -> Multi v ord a -> Multi v ord a
-contentIn v = content . Multi.asRecursive v
-
--- | The primitive part with respect to a variable.
-primitivePartIn :: (Ord v, MonomialOrder ord, Eq a, UnitNormal a) => v -> Multi v ord a -> Multi v ord a
-primitivePartIn v = snd . contentAndPrimitivePartIn v
-
--- | 'contentIn' and 'primitivePartIn' together, the recursive view and the
--- content computed once.
+-- | The content with respect to a variable, the GCD of the coefficients of
+-- its powers, a polynomial in the others; and the primitive part, the
+-- polynomial divided by it.
 contentAndPrimitivePartIn :: (Ord v, MonomialOrder ord, Eq a, UnitNormal a) => v -> Multi v ord a -> (Multi v ord a, Multi v ord a)
 contentAndPrimitivePartIn v p =
   let r = Multi.asRecursive v p

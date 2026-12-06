@@ -27,6 +27,9 @@ module Cassini.Core.Expr
     pattern Int_,
     pattern Rat_,
     pattern Infinity,
+    pattern Plus,
+    pattern Times,
+    pattern Power,
     mkNumber,
     mkRational,
     mkTimes,
@@ -44,7 +47,7 @@ module Cassini.Core.Expr
 where
 
 import Cassini.Core.Expr.Internal (Expr (exprFlags, exprShape), Shape (..), infinityBearingBit, mkNode)
-import Cassini.Core.Symbol (Symbol, sDirectedInfinity, sInteger, sPlus, sRational, sString, sSymbol, sTimes)
+import Cassini.Core.Symbol (Symbol, sDirectedInfinity, sInteger, sPlus, sPower, sRational, sString, sSymbol, sTimes)
 import Cassini.Number (Number (NInt, NRat), fromRational')
 import Data.Bits (testBit)
 import Data.Vector qualified as V
@@ -96,6 +99,41 @@ pattern Infinity <- Call ((== sDirectedInfinity) -> True) [Int_ 1]
   where
     Infinity = apply sDirectedInfinity [Int_ 1]
 {-# INLINE Infinity #-}
+
+-- | @Plus[ts…]@ as written, any number of terms. Like 'Infinity', it tests
+-- the head before it lists the arguments, so a failed match costs no list.
+-- Building through it is 'apply': no flattening, no simplification; see
+-- 'mkPlus' for one or no terms.
+pattern Plus :: [Expr] -> Expr
+pattern Plus ts <- Call ((== sPlus) -> True) ts
+  where
+    Plus ts = apply sPlus ts
+{-# INLINE Plus #-}
+
+-- | @Times[fs…]@ as written, as 'Plus'.
+pattern Times :: [Expr] -> Expr
+pattern Times fs <- Call ((== sTimes) -> True) fs
+  where
+    Times fs = apply sTimes fs
+{-# INLINE Times #-}
+
+-- | @Power[b, e]@, exactly two arguments. It tests the head, then the
+-- arity, and reads the two arguments in place: a list of them, as 'Call'
+-- builds, would be built whole before a nested pattern such as
+-- @Power (Int_ p) _@ could fail on the first, which cost 2% of @Expand@'s
+-- allocation where most powers have a symbol base.
+pattern Power :: Expr -> Expr -> Expr
+pattern Power b e <- App (Sym ((== sPower) -> True)) (binary -> Just (b, e))
+  where
+    Power b e = apply sPower [b, e]
+{-# INLINE Power #-}
+
+-- | A pair of arguments, read in place.
+binary :: V.Vector Expr -> Maybe (Expr, Expr)
+binary as
+  | V.length as == 2 = Just (V.unsafeIndex as 0, V.unsafeIndex as 1)
+  | otherwise = Nothing
+{-# INLINE binary #-}
 
 -- | An integer.
 pattern Int_ :: Integer -> Expr

@@ -21,8 +21,8 @@ module Cassini.Builtins.Logic (definitions) where
 
 import Cassini.Attributes (Attribute (..))
 import Cassini.Builtins.Define (Definition, Extended, args, define, down, extendedOf, isList, sFalseE, sTrueE, truth)
-import Cassini.Core.Expr (Expr, apply, pattern App, pattern Int_, pattern Num, pattern Str, pattern Sym)
-import Cassini.Core.Symbol (Symbol, sFalse, sIndeterminate, sPlus, sTimes, sTrue, systemSymbol)
+import Cassini.Core.Expr (Expr, apply, pattern App, pattern Int_, pattern Num, pattern Plus, pattern Str, pattern Sym, pattern Times)
+import Cassini.Core.Symbol (Symbol, sFalse, sIndeterminate, sTrue, systemSymbol)
 import Cassini.Eval.Kernel (Kernel, evaluate, quietly)
 import Cassini.Zero (isZero)
 import Effectful (Eff, (:>))
@@ -93,7 +93,7 @@ equal a b
               else allOf <$> zipWithM equal (args a) (args b)
         | isList a || isList b -> pure Nothing
         | otherwise -> do
-            d <- quietly Nothing (evaluate (apply sPlus [a, apply sTimes [Int_ (-1), b]]))
+            d <- quietly Nothing (evaluate (Plus [a, Times [Int_ (-1), b]]))
             isZero d <&> \case
               Just True -> Just True
               Just False | closed d -> Just False

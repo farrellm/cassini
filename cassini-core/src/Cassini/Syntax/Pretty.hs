@@ -21,7 +21,7 @@ module Cassini.Syntax.Pretty
   )
 where
 
-import Cassini.Core.Expr (Expr, pattern App, pattern Call, pattern Int_, pattern Num, pattern Str, pattern Sym)
+import Cassini.Core.Expr (Expr, pattern App, pattern Call, pattern Int_, pattern Num, pattern Str, pattern Sym, pattern Times)
 import Cassini.Core.Symbol
   ( Symbol,
     isNamePart,
@@ -154,7 +154,7 @@ plus = \case
       Nothing -> " + " <> at 310 t
     minus t = case t of
       Num n | negative n -> Just (at 310 (numberE (negateN n)))
-      Call h xs | h == sTimes -> case xs of
+      Times xs -> case xs of
         Int_ (-1) : rest@(r : _) | not (isNumber r) -> Just (product' rest)
         Num n : rest@(_ : _) | negative n -> Just (product' (numberE (negateN n) : rest))
         _ -> Nothing
