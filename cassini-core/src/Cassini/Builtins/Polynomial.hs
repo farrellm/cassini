@@ -512,4 +512,5 @@ together :: Expr -> (Sum Int, Expr)
 together e = case readCancelled (rationalVariables e) e of
   Right (r0, r) | not (untouched r0 r) -> pure (writeRat r)
   Right _ -> pure e
-  Left _ -> (Sum 1, e)
+  Left LargeExponent -> (Sum 1, e)
+  Left _ -> pure e
