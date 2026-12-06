@@ -11,7 +11,6 @@ module Cassini.Syntax.Lexer
     lexeme,
     symbolTok,
     operatorTok,
-    operatorTokens,
     integerTok,
     stringTok,
     stringLiteral,

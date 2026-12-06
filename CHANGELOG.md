@@ -4,6 +4,12 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* Refactored for clarity, with no change in behaviour: pattern synonyms `Plus`, `Times` and `Power`
+  for the arithmetic forms (DESIGN.md §3.3), in place of about 200 head guards; the factoring
+  builtins in their own module, `Cassini.Builtins.Factor`, and the rational term they share with
+  `Cassini.Builtins.Polynomial` in `Cassini.Builtins.Polynomial.RationalTerm` (§2.2); and unused
+  code removed (`contentIn`, `primitivePartIn`, `parseExprs`).
+
 * Modular methods and factorization (DESIGN.md §5.4–§5.5, milestone 2b): the integers modulo a
   prime as a coefficient; Brown's and Zippel's modular GCDs as the ladder's rungs 4 and 5, which the
   builtins now take for polynomials in several variables, where they run 4–75× faster than the

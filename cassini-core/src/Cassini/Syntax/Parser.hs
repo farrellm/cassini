@@ -36,7 +36,6 @@
 module Cassini.Syntax.Parser
   ( -- * Parsing
     parseExpr,
-    parseExprs,
     incomplete,
 
     -- * The precedence table
@@ -175,12 +174,6 @@ plain e = Term e Plain
 -- Right "SetDelayed[f[Pattern[x, Blank[]]], Condition[Plus[Times[a, Power[x, 2]], Rational[-1, 2]], Greater[x, 0]]]"
 parseExpr :: (Text -> Symbol) -> Text -> Either Text Expr
 parseExpr resolve src = first (toText . errorBundlePretty) (parse (space *> (tExpr <$> expr resolve 0) <* eof) "input" src)
-
--- | Read a sequence of expressions separated by commas, as the arguments of
--- a call: what a file of definitions joined by @;@ is not, but what a
--- list of test cases is.
-parseExprs :: (Text -> Symbol) -> Text -> Either Text [Expr]
-parseExprs resolve src = first (toText . errorBundlePretty) (parse (space *> (map tExpr <$> (expr resolve 0 `sepBy` symbolTok ",")) <* eof) "input" src)
 
 -- | Whether the input failed only because it ended too soon: an unclosed
 -- bracket, or an operator still waiting for its operand. The interactive
