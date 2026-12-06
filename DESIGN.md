@@ -223,7 +223,9 @@ expose the API (the `containers`/`vector` convention).
 | `Cassini.Builtins.Logic` | `Equal` and the orderings, `SameQ`, `TrueQ`, `And`/`Or`/`Not` (§4.14). |
 | `Cassini.Builtins.Integer` | `Abs`, `Sign`, `Floor`, `Ceiling`, `Round`, `Mod`, `Quotient`, `GCD`, `LCM`, `Binomial`, `Factorial`, `Max`, `Min`, `PrimeQ`, `FactorInteger`, `Numerator`, `Denominator` (§4.15). |
 | `Cassini.Builtins.Calculus` | `D`, `Derivative`, `Integrate`, `Series`, `Normal`, `Limit`, `Sum`, `Product`; `RootSum` (§6.5). 1c built `D` and `Derivative` (§4.9). |
-| `Cassini.Builtins.Polynomial` | `Expand` (built with the elementary-functions track, as `Cassini.Simplify.Rational`'s `algebraicExpand`), `ExpandAll`, `Collect`, `Cancel`, `Factor`, `Together`, `Apart`, `PolynomialGCD`, `Coefficient`, `Exponent`, `Variables`, `Resultant`, `Discriminant`, `GroebnerBasis`, `PolynomialReduce`, `Solve` (§6.5). |
+| `Cassini.Builtins.Polynomial` | `Expand` (built with the elementary-functions track, as `Cassini.Simplify.Rational`'s `algebraicExpand`), `ExpandAll`, `Collect`, `Cancel`, `Together`, `PolynomialGCD`, `Coefficient`, `Exponent`, `Variables`, `Resultant`, `Discriminant`, `GroebnerBasis`, `PolynomialReduce`, `Solve` (§6.5). |
+| `Cassini.Builtins.Factor` | `Factor`, with and without `Modulus`, `FactorSquareFree` and `Apart` (§5.5, §6.5). |
+| `Cassini.Builtins.Polynomial.RationalTerm` | What the two modules above share: the refusal that leaves a call unevaluated, and the rational term, each factor kept as written beside its polynomial, which `Cancel`, `Together`, `PolynomialGCD`, `Factor` and `Apart` read an input into and write back. No builtins of its own. |
 | `Cassini.Integrate.Rules` | The tier-1 integration rule set and its loader (§6.2). **L4 despite its namespace**: it names `Expr`, `Cassini.Rules` and the surface syntax exactly as `Cassini.Builtins.*` does. |
 | **L5** | |
 | `Cassini.Syntax.Lexer` | Tokens. |
@@ -3095,7 +3097,8 @@ variables       :: Expr -> Vars Expr                        -- in compareCanonic
 
 **Recognition can fail; construction cannot.** Whether a subexpression is a variable or a
 coefficient depends on the variable list: `Sin[x]` is a variable in `Sin[x]^2 + 1`. The library does
-not guess; `Cassini.Builtins.Polynomial` guesses once, so `Factor[x^2-1]` needs no variable list.
+not guess; the builtins (`Cassini.Builtins.Polynomial` and `.Factor`) guess once, so `Factor[x^2-1]`
+needs no variable list.
 
 **The variables are `Expr`s**, because a `Symbol` cannot name `Sin[x]`. `variables` returns them in
 `compareCanonical` order, never the session-dependent `Ord Symbol` (§3.2), so the default layout is

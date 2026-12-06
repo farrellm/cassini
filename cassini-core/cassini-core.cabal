@@ -48,6 +48,7 @@ library
     Cassini.Builtins.Control
     Cassini.Builtins.Define
     Cassini.Builtins.Elementary
+    Cassini.Builtins.Factor
     Cassini.Builtins.Held
     Cassini.Builtins.Integer
     Cassini.Builtins.List
@@ -55,6 +56,7 @@ library
     Cassini.Builtins.Message
     Cassini.Builtins.Pattern
     Cassini.Builtins.Polynomial
+    Cassini.Builtins.Polynomial.RationalTerm
     Cassini.Builtins.Session
     Cassini.Builtins.Simplify
     Cassini.Builtins.Structural
