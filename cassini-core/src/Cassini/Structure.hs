@@ -48,7 +48,7 @@ module Cassini.Structure
   )
 where
 
-import Cassini.Core.Expr (Expr, apply, exprArity, exprHead, mkApp, symbolOf, pattern App, pattern Call, pattern Int_, pattern Num, pattern Str, pattern Sym)
+import Cassini.Core.Expr (Expr, apply, exprArity, exprHead, mkApp, symbolOf, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Str, pattern Sym, pattern Times)
 import Cassini.Core.Symbol
   ( Symbol,
     sFactorial,
@@ -172,7 +172,7 @@ construct = mkApp
 -- | Whether no complete subexpression of @u@, heads included, is @t@.
 --
 -- >>> let a = mkSymbol (globalSymbol "a"); b = mkSymbol (globalSymbol "b"); c = mkSymbol (globalSymbol "c")
--- >>> freeOf (apply sPlus [a, b, c]) (apply sPlus [a, b])
+-- >>> freeOf (Plus [a, b, c]) (Plus [a, b])
 -- True
 freeOf :: Expr -> Expr -> Bool
 freeOf u t
@@ -267,7 +267,7 @@ data Slots = Slots
 --
 -- >>> let x = mkSymbol (globalSymbol "x"); y = mkSymbol (globalSymbol "y")
 -- >>> let fn ps b = apply sFunction [apply sList ps, b]
--- >>> substituteFree Shielding (Map.singleton (globalSymbol "x") (BOne y)) Nothing (fn [y] (apply sPlus [x, y]))
+-- >>> substituteFree Shielding (Map.singleton (globalSymbol "x") (BOne y)) Nothing (fn [y] (Plus [x, y]))
 -- Function[List[y$], Plus[y, y$]]
 substituteFree :: Scoping -> Map Symbol Binding -> Maybe Slots -> Expr -> Expr
 substituteFree scoping vars0 slots0 u0
@@ -431,11 +431,11 @@ patternNames = \case
 -- cannot drift apart.
 --
 -- >>> let x = mkSymbol (globalSymbol "x"); y = mkSymbol (globalSymbol "y")
--- >>> angleTerms (apply sTimes [Int_ 2, apply sPlus [x, apply sTimes [Int_ 3, y]]])
+-- >>> angleTerms (Times [Int_ 2, Plus [x, Times [Int_ 3, y]]])
 -- (2 % 1,x) :| [(6 % 1,y)]
 angleTerms :: Expr -> NonEmpty (Rational, Expr)
 angleTerms = \case
-  Call p (t : ts) | p == sPlus -> sconcat (angleTerms t :| map angleTerms ts)
-  Call t [Num c, Call p (s : ss)] | t == sTimes, p == sPlus -> first (toRational' c *) <$> sconcat (angleTerms s :| map angleTerms ss)
-  Call t (Num c : f : fs) | t == sTimes -> (toRational' c, if null fs then f else apply sTimes (f : fs)) :| []
+  Plus (t : ts) -> sconcat (angleTerms t :| map angleTerms ts)
+  Times [Num c, Plus (s : ss)] -> first (toRational' c *) <$> sconcat (angleTerms s :| map angleTerms ss)
+  Times (Num c : f : fs) -> (toRational' c, if null fs then f else Times (f : fs)) :| []
   a -> (1, a) :| []

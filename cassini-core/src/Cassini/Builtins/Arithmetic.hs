@@ -19,8 +19,8 @@ module Cassini.Builtins.Arithmetic (definitions, fromSimplified) where
 
 import Cassini.Attributes (Attribute (..))
 import Cassini.Builtins.Define (Definition, args, complexInfinity, define, down, message, own)
-import Cassini.Core.Expr (Expr, apply, mkRational, pattern Infinity, pattern Int_, pattern Num, pattern Sym)
-import Cassini.Core.Symbol (sDirectedInfinity, sIndeterminate, sPlus, sPower, sTimes)
+import Cassini.Core.Expr (Expr, apply, mkRational, pattern Infinity, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Sym, pattern Times)
+import Cassini.Core.Symbol (sDirectedInfinity, sIndeterminate)
 import Cassini.Eval.Kernel (Kernel)
 import Cassini.Number (toRational')
 import Cassini.Simplify.Automatic (Undefined (..))
@@ -36,10 +36,10 @@ definitions =
   [ define "Plus" (OneIdentity : flatOrderless) [down (\e -> fromSimplified e (simplifySumE (V.fromList (args e))))],
     define "Times" (OneIdentity : flatOrderless) [down (\e -> fromSimplified e (simplifyProductE (V.fromList (args e))))],
     define "Power" [Listable, NumericFunction, OneIdentity, Protected] [down powerRule],
-    define "Divide" numeric [down (rewrite2 (\a b -> apply sTimes [a, apply sPower [b, Int_ (-1)]]))],
-    define "Subtract" numeric [down (rewrite2 (\a b -> apply sPlus [a, apply sTimes [Int_ (-1), b]]))],
-    define "Minus" numeric [down (rewrite1 (\a -> apply sTimes [Int_ (-1), a]))],
-    define "Sqrt" numeric [down (rewrite1 (\a -> apply sPower [a, mkRational (1 % 2)]))],
+    define "Divide" numeric [down (rewrite2 (\a b -> Times [a, Power b (Int_ (-1))]))],
+    define "Subtract" numeric [down (rewrite2 (\a b -> Plus [a, Times [Int_ (-1), b]]))],
+    define "Minus" numeric [down (rewrite1 (\a -> Times [Int_ (-1), a]))],
+    define "Sqrt" numeric [down (rewrite1 (\a -> Power a (mkRational (1 % 2))))],
     -- The infinities are symbols that evaluate to their FullForm (§4.15).
     define "Infinity" [Constant, Protected, ReadProtected] [own (const (pure (Just Infinity)))],
     define "ComplexInfinity" [Constant, Protected, ReadProtected] [own (const (pure (Just complexInfinity)))],
@@ -52,11 +52,11 @@ definitions =
     -- Power[x, y, z] is Power[x, Power[y, z]]: right-associative, as WL's.
     powerRule e = case args e of
       [v, w] -> fromSimplified e (simplifyPowerE v w)
-      v : w : rest@(_ : _) -> pure (Just (apply sPower [v, nest w rest]))
+      v : w : rest@(_ : _) -> pure (Just (Power v (nest w rest)))
       _ -> pure Nothing
     nest y = \case
       [] -> y
-      z : zs -> apply sPower [y, nest z zs]
+      z : zs -> Power y (nest z zs)
     rewrite1 f e = pure $ case args e of
       [a] -> Just (f a)
       _ -> Nothing

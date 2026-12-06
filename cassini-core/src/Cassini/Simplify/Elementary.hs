@@ -47,7 +47,7 @@ module Cassini.Simplify.Elementary
   )
 where
 
-import Cassini.Core.Expr (Expr, apply, exprArgs, mkApp, mkNumber, pattern App, pattern Call, pattern Infinity, pattern Int_, pattern Num, pattern Str, pattern Sym)
+import Cassini.Core.Expr (Expr, apply, exprArgs, mkApp, mkNumber, pattern App, pattern Call, pattern Infinity, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Str, pattern Sym, pattern Times)
 import Cassini.Core.Order (compareCanonical)
 import Cassini.Core.Symbol (Symbol, sDivide, sE, sFactorial, sIndeterminate, sMinus, sPi, sPlus, sPower, sSubtract, sTimes, systemSymbol)
 import Cassini.Number (Number (NInt), fromRational', normalize, toRational')
@@ -113,7 +113,7 @@ fnTable = HashMap.fromList [(fnSymbol fn, fn) | fn <- universe]
 -- | One elementary-function node whose arguments are already in normal form.
 -- 'Nothing': no rule applies, and the node is in normal form.
 --
--- >>> simplifyElementary (fnSymbol Sin) (V.singleton (apply sTimes [Int_ (-1), x]))
+-- >>> simplifyElementary (fnSymbol Sin) (V.singleton (Times [Int_ (-1), x]))
 -- Just (Right Times[-1, Sin[x]])
 simplifyElementary :: Symbol -> V.Vector Expr -> Maybe (Either Undefined Expr)
 simplifyElementary f vs = do
@@ -151,7 +151,7 @@ simplifyExpPower :: Expr -> Expr -> Maybe (Either Undefined Expr)
 simplifyExpPower b w = case b of
   Sym e | e == sE -> case w of
     Call l [z] | l == sLog -> Just (Right z)
-    Call t [c@(Num _), Call l [z]] | t == sTimes, l == sLog -> Just (nodeE (Sym sPower) (V.fromList [z, c]))
+    Times [c@(Num _), Call l [z]] | l == sLog -> Just (nodeE (Sym sPower) (V.fromList [z, c]))
     _ -> Nothing
   _ -> Nothing
 
@@ -161,8 +161,8 @@ simplifyPowerE :: Expr -> Expr -> Either Undefined Expr
 simplifyPowerE v w = flip fromMaybe (infinityPower v w) $ do
   r <- simplifyPower v w
   case r of
-    Call p [Num a, Num b] | p == sPower -> fromMaybe (Right r) (simplifyRadical a b)
-    Call p [b, e] | p == sPower -> fromMaybe (Right r) (simplifyExpPower b e)
+    Power (Num a) (Num b) -> fromMaybe (Right r) (simplifyRadical a b)
+    Power b e -> fromMaybe (Right r) (simplifyExpPower b e)
     _ -> Right r
 
 -- | One node whose head and arguments are in normal form, to normal form.
@@ -260,7 +260,7 @@ rebuildArgs go h as = do
 -- | Cohen's automatic simplification with the elementary rules and §4.15's
 -- radical normalization at every node, bottom-up.
 --
--- >>> simplifyE (apply (fnSymbol Sin) [apply sPlus [x, apply sTimes [mkNumber (fromRational' (7 / 3)), mkSymbol sPi]]])
+-- >>> simplifyE (apply (fnSymbol Sin) [Plus [x, Times [mkNumber (fromRational' (7 / 3)), mkSymbol sPi]]])
 -- Right Cos[Plus[Times[Rational[1, 6], Pi], Times[-1, x]]]
 simplifyE :: Expr -> Either Undefined Expr
 simplifyE u = case u of
@@ -365,7 +365,7 @@ valueAtQuarter = \case
 
 -- | @c·p^e@, normalized.
 rad :: Rational -> Integer -> Rational -> Either Undefined Expr
-rad c p e = simplifyE (apply sTimes [Num (fromRational' c), apply sPower [Int_ p, Num (fromRational' e)]])
+rad c p e = simplifyE (Times [Num (fromRational' c), Power (Int_ p) (Num (fromRational' e))])
 
 -- | Hyperbolic functions: values at 0, and parity.
 hyperbolic :: Fn -> Expr -> Either Undefined Expr
@@ -422,7 +422,7 @@ logRule x = case x of
   Int_ 1 -> Right (Int_ 0)
   Int_ 0 -> Left LogOfZero
   Sym e | e == sE -> Right (Int_ 1)
-  Call p [Sym e, r@(Num _)] | p == sPower, e == sE -> Right r
+  Power (Sym e) r@(Num _) | e == sE -> Right r
   _ -> Right (call' Log x)
 
 -- | @Log[b, 0]@, for a base other than 0 and 1.
@@ -458,7 +458,7 @@ positiveConstant = \case
 --   or for @-1 < r ≤ 1@: @Log[x, x^2]@ is not 2 at @x = -1@, where
 --   @Log[1]/Log[-1]@ is 0.
 --
--- >>> logBase' (apply sPower [mkNumber (NInt 2), mkNumber (NRat (1 % 2))]) (mkNumber (NInt 8))
+-- >>> logBase' (Power (mkNumber (NInt 2)) (mkNumber (NRat (1 % 2)))) (mkNumber (NInt 8))
 -- Just (6 % 1)
 -- >>> logBase' (mkNumber (NInt 12)) (mkNumber (NInt 18))
 -- Nothing
@@ -479,7 +479,7 @@ logBase' b z
 -- those, which is every positive real number §4.15 normalizes.
 positiveRadical :: Expr -> Maybe [(Integer, Rational)]
 positiveRadical = \case
-  Call t xs | t == sTimes -> concat <$> traverse factor xs
+  Times xs -> concat <$> traverse factor xs
   x -> factor x
   where
     factor = \case
@@ -487,7 +487,7 @@ positiveRadical = \case
         | let q = toRational' n,
           q > 0 ->
             Just ([(numerator q, 1) | numerator q > 1] <> [(denominator q, -1) | denominator q > 1])
-      Call p [Int_ n, Num e] | p == sPower, n > 1 -> Just [(n, toRational' e)]
+      Power (Int_ n) (Num e) | n > 1 -> Just [(n, toRational' e)]
       _ -> Nothing
 
 -- | @r@ with @z = b^r@, for @b@ and @z@ as 'positiveRadical' gives them:
@@ -529,26 +529,26 @@ parity fn x
 -- coefficient.
 leadingNegative :: Expr -> Bool
 leadingNegative x = case x of
-  Call p (t : _) | p == sPlus -> negativeTerm t
+  Plus (t : _) -> negativeTerm t
   _ -> negativeTerm x
   where
     negativeTerm = \case
       Num n -> n < NInt 0
-      Call t (Num n : _ : _) -> t == sTimes && n < NInt 0
+      Times (Num n : _ : _) -> n < NInt 0
       _ -> False
 
 -- | The argument negated term by term, so that the ◁ order of its terms is
 -- kept and its leading sign flips.
 negateArg :: Expr -> Either Undefined Expr
 negateArg x = case x of
-  Call p ts | p == sPlus -> traverse negateE ts >>= plus
+  Plus ts -> traverse negateE ts >>= plus
   _ -> negateE x
 
 -- | A π term in the argument: @r·π@ alone, or among the terms of a sum,
 -- with the other terms.
 piPart :: Expr -> Maybe ([Expr], Rational)
 piPart x = case x of
-  Call p ts | p == sPlus -> case break (isJust . piCoefficient) ts of
+  Plus ts -> case break (isJust . piCoefficient) ts of
     (before, t : after) -> (before <> after,) <$> piCoefficient t
     _ -> Nothing
   _ -> ([],) <$> piCoefficient x
@@ -562,7 +562,7 @@ constantPi = \case
 piCoefficient :: Expr -> Maybe Rational
 piCoefficient = \case
   Sym p | p == sPi -> Just 1
-  Call t [Num r, Sym p] | t == sTimes, p == sPi -> Just (toRational' r)
+  Times [Num r, Sym p] | p == sPi -> Just (toRational' r)
   _ -> Nothing
 
 inverseOf :: Fn -> Fn

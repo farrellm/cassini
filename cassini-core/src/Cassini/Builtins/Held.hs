@@ -13,9 +13,9 @@ module Cassini.Builtins.Held (outsideHeld, unary, overList) where
 import Cassini.Attributes (attributeSet, holdsArgument)
 import Cassini.Builtins.Arithmetic (fromSimplified)
 import Cassini.Builtins.Define (args)
-import Cassini.Core.Expr (Expr, apply, mkApp, mkNumber, pattern App, pattern Call, pattern Int_, pattern Sym)
+import Cassini.Core.Expr (Expr, apply, mkApp, mkNumber, pattern App, pattern Call, pattern Int_, pattern Power, pattern Sym, pattern Times)
 import Cassini.Core.Order (compareCanonical)
-import Cassini.Core.Symbol (Symbol, sList, sPlus, sPower, sTimes, symbol, systemSymbol)
+import Cassini.Core.Symbol (Symbol, sList, sPlus, sTimes, symbol, systemSymbol)
 import Cassini.Eval.Kernel (Kernel, lookupAttributes)
 import Cassini.Number (Number (NInt))
 import Cassini.Simplify.Automatic (Undefined (..))
@@ -37,11 +37,11 @@ unary f e = case args e of
   _ -> pure Nothing
   where
     met = \case
-      ZeroToZero -> apply sPower [Int_ 0, Int_ 0]
-      ZeroOverZero -> apply sTimes [Int_ 0, divZero]
+      ZeroToZero -> Power (Int_ 0) (Int_ 0)
+      ZeroOverZero -> Times [Int_ 0, divZero]
       InfinityIndeterminate -> e
       _ -> divZero
-    divZero = apply sPower [Int_ 0, Int_ (-1)]
+    divZero = Power (Int_ 0) (Int_ (-1))
 
 -- | A builtin that threads over a single argument that is a list, an
 -- equation, an inequality, a rule or a logic connective, as WL's @Expand@,

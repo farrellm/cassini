@@ -15,7 +15,7 @@ module Cassini.Builtins.Integer (definitions) where
 
 import Cassini.Attributes (Attribute (..))
 import Cassini.Builtins.Define (Definition, Extended (..), args, complexInfinity, define, down, extended, extendedOf, infinity, isList, message, rational, truth)
-import Cassini.Core.Expr (Expr, apply, mkRational, mkTimes, pattern Call, pattern Int_, pattern Num, pattern Sym)
+import Cassini.Core.Expr (Expr, apply, mkRational, mkTimes, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Sym, pattern Times)
 import Cassini.Core.Symbol (sE, sIndeterminate, sList, sPi, sPlus, sPower, sTimes, systemSymbol)
 import Cassini.Eval.Kernel (Kernel)
 import Cassini.Number (toRational')
@@ -58,15 +58,15 @@ realSign :: Expr -> Maybe Integer
 realSign = \case
   Num n -> Just (signum (numerator (toRational' n)))
   Sym s | s == sPi || s == sE -> Just 1
-  Call p [b, Num _] | p == sPower, realSign b == Just 1 -> Just 1
-  Call t fs | t == sTimes -> product <$> traverse realSign fs
+  Power b (Num _) | realSign b == Just 1 -> Just 1
+  Times fs -> product <$> traverse realSign fs
   _ -> Nothing
 
 -- | A product's numeric coefficient and the rest, @1@ and the expression
 -- itself for anything else.
 coefficient :: Expr -> (Rational, [Expr])
 coefficient = \case
-  Call t (Num c : fs) | t == sTimes -> (toRational' c, fs)
+  Times (Num c : fs) -> (toRational' c, fs)
   x -> (1, [x])
 
 -- | @Abs@: exact on rationals and on expressions of known sign; @Abs@ of an
@@ -77,9 +77,9 @@ absRule :: Expr -> Eff es (Maybe Expr)
 absRule e = pure $ case args e of
   [x]
     | Just inf <- extendedOf x, inf == PosInf || inf == NegInf -> Just (infinity 1)
-    | Just sg <- realSign x -> Just (apply sTimes [Int_ sg, x])
+    | Just sg <- realSign x -> Just (Times [Int_ sg, x])
     | Call a [_] <- x, a == systemSymbol "Abs" -> Just x
-    | (c, rest@(_ : _)) <- coefficient x, c /= 1 -> Just (apply sTimes [mkRational (abs c), apply (systemSymbol "Abs") [mkTimes rest]])
+    | (c, rest@(_ : _)) <- coefficient x, c /= 1 -> Just (Times [mkRational (abs c), apply (systemSymbol "Abs") [mkTimes rest]])
   _ -> Nothing
 
 -- | @Sign@: exact on rationals and on expressions of known sign, @±1@ for
@@ -91,7 +91,7 @@ signRule e = pure $ case args e of
     | Just NegInf <- extendedOf x -> Just (Int_ (-1))
     | Just sg <- realSign x -> Just (Int_ sg)
     | Call a [_] <- x, a == systemSymbol "Sign" -> Just x
-    | (c, rest@(_ : _)) <- coefficient x, c /= 1 -> Just (apply sTimes [Int_ (signum (numerator c)), apply (systemSymbol "Sign") [mkTimes rest]])
+    | (c, rest@(_ : _)) <- coefficient x, c /= 1 -> Just (Times [Int_ (signum (numerator c)), apply (systemSymbol "Sign") [mkTimes rest]])
   _ -> Nothing
 
 -- | @Floor[x]@, and @Floor[x, a]@, the multiple of @a@ it rounds to; the
@@ -164,7 +164,7 @@ binomialRule e = pure $ case args e of
   -- a symbolic n and an integer 0 ≤ k ≤ 5: n(n-1)…(n-k+1)/k!, as WL
   -- expands it (wolfram/PascalBinomial/BasicExamples/2); WL 15.0.1 leaves
   -- Binomial[n, 6] and beyond
-  [n, Int_ k] | Nothing <- rational n, k >= 0, k <= 5 -> Just (apply sTimes (mkRational (1 / fromInteger (product [1 .. k])) : [apply sPlus [n, Int_ (negate i)] | i <- [0 .. k - 1]]))
+  [n, Int_ k] | Nothing <- rational n, k >= 0, k <= 5 -> Just (Times (mkRational (1 / fromInteger (product [1 .. k])) : [Plus [n, Int_ (negate i)] | i <- [0 .. k - 1]]))
   _ -> Nothing
   where
     binomial n k
@@ -217,13 +217,13 @@ fraction pick e = pure $ case args e of
   _ -> Nothing
   where
     factors = \case
-      Call t fs | t == sTimes -> fs
+      Times fs -> fs
       x -> [x]
     both fs = let sides = map side fs in (mkTimes (mapMaybe fst sides), mkTimes (mapMaybe snd sides))
     -- the factor's part above the line, and its part below
     side f = case f of
       Num n -> let r = toRational' n in (Just (Int_ (numerator r)), Just (Int_ (denominator r)))
-      Call p [b, w] | p == sPower, negative w -> (Nothing, Just (apply sPower [b, apply sTimes [Int_ (-1), w]]))
+      Power b w | negative w -> (Nothing, Just (Power b (Times [Int_ (-1), w])))
       -- a sum in the exponent splits by its terms' signs:
       -- Numerator[E^(x - 1/y)] is E^x (wolfram/Exp/PropertiesAndRelations/5)
       Call p [b, Call s ts]
@@ -231,11 +231,11 @@ fraction pick e = pure $ case args e of
           s == sPlus,
           any negative ts ->
             let (neg, pos) = partition negative ts
-             in (if null pos then Nothing else Just (apply sPower [b, apply sPlus pos]), Just (apply sPower [b, apply sTimes [Int_ (-1), apply sPlus neg]]))
+             in (if null pos then Nothing else Just (Power b (Plus pos)), Just (Power b (Times [Int_ (-1), Plus neg])))
       _ -> (Just f, Nothing)
     negative = \case
       Num n -> toRational' n < 0
-      Call t (Num c : _) | t == sTimes -> toRational' c < 0
+      Times (Num c : _) -> toRational' c < 0
       _ -> False
 
 -- | @PrimeQ[n]@: 'True' for an integer whose absolute value is prime,

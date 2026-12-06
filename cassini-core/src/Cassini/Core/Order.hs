@@ -20,14 +20,15 @@ import Cassini.Structure (Kind (..), exprKind)
 import Data.Vector qualified as V
 
 -- $setup
--- >>> import Cassini.Core.Expr (apply, mkSymbol)
--- >>> import Cassini.Core.Symbol (globalSymbol, sPower, sTimes)
+-- >>> :set -XPatternSynonyms
+-- >>> import Cassini.Core.Expr (mkSymbol, pattern Power, pattern Times)
+-- >>> import Cassini.Core.Symbol (globalSymbol)
 
 -- | Cohen's ◁ as an 'Ordering', total on every 'Expr' and 'EQ' exactly on
 -- equal terms.
 --
 -- >>> let x = mkSymbol (globalSymbol "x"); a = mkSymbol (globalSymbol "a")
--- >>> compareCanonical (apply sTimes [a, apply sPower [x, Int_ 2]]) (apply sPower [x, Int_ 3])
+-- >>> compareCanonical (Times [a, Power x (Int_ 2)]) (Power x (Int_ 3))
 -- LT
 compareCanonical :: Expr -> Expr -> Ordering
 compareCanonical u v

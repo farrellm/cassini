@@ -18,7 +18,7 @@ module Cassini.Builtins.Calculus (definitions) where
 
 import Cassini.Attributes (Attribute (..))
 import Cassini.Builtins.Define (Definition, args, define, down, isList, sub)
-import Cassini.Core.Expr (Expr, apply, exprArgs, mkApp, pattern App, pattern Call, pattern Int_, pattern Num, pattern Sym)
+import Cassini.Core.Expr (Expr, apply, exprArgs, mkApp, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Sym, pattern Times)
 import Cassini.Core.Symbol (Symbol, sDerivative, sFunction, sList, sPlus, sPower, sSlot, sTimes, symbol, systemSymbol)
 import Cassini.Eval.Kernel (Kernel, evaluate, lookupSymbol)
 import Cassini.Rules (Origin (..), Rule (..), ValueKind (..), ruleSetToList, rulesOf)
@@ -133,7 +133,7 @@ sumRule e = do
   (f, x) <- single e
   Call p us <- Just f
   guard (p == sPlus)
-  Just (apply sPlus [dOf u x | u <- us])
+  Just (Plus [dOf u x | u <- us])
 
 -- | The product rule: one term per factor that depends on the variable,
 -- that factor differentiated and the others kept.
@@ -142,7 +142,7 @@ productRule e = do
   (f, x) <- single e
   Call t factors <- Just f
   guard (t == sTimes)
-  Just (apply sPlus [apply sTimes (before <> [dOf u x] <> after) | (before, u, after) <- splits factors, not (freeOf u x)])
+  Just (Plus [Times (before <> [dOf u x] <> after) | (before, u, after) <- splits factors, not (freeOf u x)])
 
 -- | The power rule. For an exponent free of the variable,
 -- @D[u^n, x]@ is @n u^(n-1) D[u, x]@; otherwise
@@ -155,9 +155,9 @@ powerRule e = do
   Call p us <- Just f
   guard (p == sPower)
   [u, n] <- Just us
-  let baseTerm = apply sTimes [n, apply sPower [u, apply sPlus [n, Int_ (-1)]], dOf u x]
-      exponentTerm = apply sTimes [f, apply (fnSymbol Log) [u], dOf n x]
-  Just (if freeOf n x then baseTerm else if freeOf u x then exponentTerm else apply sPlus [baseTerm, exponentTerm])
+  let baseTerm = Times [n, Power u (Plus [n, Int_ (-1)]), dOf u x]
+      exponentTerm = Times [f, apply (fnSymbol Log) [u], dOf n x]
+  Just (if freeOf n x then baseTerm else if freeOf u x then exponentTerm else Plus [baseTerm, exponentTerm])
 
 -- | The chain rule, for any other head @h@:
 -- @D[h[g1, …, gn], x]@ is the sum, over each @gi@ that depends on the
@@ -175,7 +175,7 @@ chainRule e = do
   App h gs <- Just f
   guard (h `notElem` map Sym [sPlus, sTimes, sPower])
   let n = V.length gs
-      term i g = apply sTimes [mkApp (derivativeHead h n i) gs, dOf g x]
+      term i g = Times [mkApp (derivativeHead h n i) gs, dOf g x]
       headTerm = [mkApp (dOf h x) gs | isApp h, dependsOn h]
       dependsOn u =
         u == x || case u of
@@ -184,7 +184,7 @@ chainRule e = do
       isApp = \case
         App _ _ -> True
         _ -> False
-  Just (apply sPlus (headTerm <> [term i g | (i, g) <- zip [0 ..] (V.toList gs), not (freeOf g x)]))
+  Just (Plus (headTerm <> [term i g | (i, g) <- zip [0 ..] (V.toList gs), not (freeOf g x)]))
 
 -- | The head of the derivative of @h@ in its @i@th of @n@ arguments.
 derivativeHead :: Expr -> Int -> Int -> Expr

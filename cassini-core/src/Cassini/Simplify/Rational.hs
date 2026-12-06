@@ -29,8 +29,7 @@ module Cassini.Simplify.Rational
   )
 where
 
-import Cassini.Core.Expr (Expr, pattern Call, pattern Int_, pattern Num)
-import Cassini.Core.Symbol (sPlus, sPower, sTimes)
+import Cassini.Core.Expr (Expr, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Times)
 import Cassini.Number (Number (NInt, NRat))
 import Cassini.Simplify.Automatic (Undefined)
 import Cassini.Simplify.Elementary (everyNode, plus, power, times)
@@ -46,7 +45,7 @@ import Data.HashSet qualified as HashSet
 -- powers over sums, recursively through sums, products and powers. Function
 -- arguments are left alone, as WL's @Expand@ leaves them.
 --
--- >>> algebraicExpand (apply sPower [apply sPlus [Int_ 1, x], Int_ 2])
+-- >>> algebraicExpand (Power (Plus [Int_ 1, x]) (Int_ 2))
 -- Right Plus[1, Times[2, x], Power[x, 2]]
 algebraicExpand :: Expr -> Either Undefined Expr
 algebraicExpand = algebraicExpandFrom HashSet.empty
@@ -61,38 +60,38 @@ algebraicExpandFrom known = go
     go u
       | HashSet.member u known = Right u
       | otherwise = case u of
-          Call p ts | p == sPlus -> traverse go ts >>= plus
-          Call t (f : fs) | t == sTimes -> do
+          Plus ts -> traverse go ts >>= plus
+          Times (f : fs) -> do
             f' <- go f
             fs' <- traverse go fs
             foldlM expandProduct f' fs'
-          Call p [b, Int_ n] | p == sPower, n >= 2 -> go b >>= (`expandPower` n)
+          Power b (Int_ n) | n >= 2 -> go b >>= (`expandPower` n)
           _ -> Right u
 
 -- | Cohen's @Expand_main_op@: distribute with respect to the main operator
 -- only, without expanding the operands first.
 --
--- >>> expandMainOp (apply sTimes [x, apply sPlus [Int_ 2, apply sPower [apply sPlus [Int_ 1, x], Int_ 2]]])
+-- >>> expandMainOp (Times [x, Plus [Int_ 2, Power (Plus [Int_ 1, x]) (Int_ 2)]])
 -- Right Plus[Times[2, x], Times[x, Power[Plus[1, x], 2]]]
 expandMainOp :: Expr -> Either Undefined Expr
 expandMainOp u = case u of
-  Call t (f : fs) | t == sTimes -> foldlM expandProduct f fs
-  Call p [b, Int_ n] | p == sPower, n >= 2 -> expandPower b n
+  Times (f : fs) -> foldlM expandProduct f fs
+  Power b (Int_ n) | n >= 2 -> expandPower b n
   _ -> Right u
 
 -- | Cohen's @Expand_product@: the expanded product of two expanded
 -- expressions.
 expandProduct :: Expr -> Expr -> Either Undefined Expr
 expandProduct r s = case (r, s) of
-  (Call p ts, _) | p == sPlus -> traverse (`expandProduct` s) ts >>= plus
-  (_, Call p _) | p == sPlus -> expandProduct s r
+  (Plus ts, _) -> traverse (`expandProduct` s) ts >>= plus
+  (_, Plus _) -> expandProduct s r
   _ -> times [r, s]
 
 -- | Cohen's @Expand_power@: an expanded expression to a non-negative integer
 -- power, by the binomial theorem on its first term and the rest.
 expandPower :: Expr -> Integer -> Either Undefined Expr
 expandPower u n = case u of
-  Call p (f : rest@(_ : _)) | p == sPlus -> do
+  Plus (f : rest@(_ : _)) -> do
     (fks, rks) <- binomialParts f rest n
     binomial fks rks n
   _ -> power u (Int_ n)
@@ -103,7 +102,7 @@ expandPower u n = case u of
 -- sum's powers are computed once and shared.
 expandPowers :: Expr -> Integer -> Either Undefined [Expr]
 expandPowers u n = case u of
-  Call p (f : rest@(_ : _)) | p == sPlus -> do
+  Plus (f : rest@(_ : _)) -> do
     (fks, rks) <- binomialParts f rest n
     traverse (binomial fks rks) [0 .. n]
   _ -> traverse (power u . Int_) [0 .. n]
@@ -132,14 +131,14 @@ choose n k = product [n - k + 1 .. n] `div` product [1 .. k]
 
 -- | Cohen's @Numerator@ (Definition 6.48).
 --
--- >>> numerator' (apply sTimes [mkNumber (fromRational' (2 / 3)), x, apply sPower [apply sPlus [Int_ 2, x], Int_ (-1)]])
+-- >>> numerator' (Times [mkNumber (fromRational' (2 / 3)), x, Power (Plus [Int_ 2, x]) (Int_ (-1))])
 -- Right Times[2, x]
 numerator' :: Expr -> Either Undefined Expr
 numerator' u = case u of
   Num (NRat r) -> Right (Int_ (numerator r))
   Num (NInt _) -> Right u
-  Call p [_, Num e] | p == sPower, e < NInt 0 -> Right (Int_ 1)
-  Call t fs | t == sTimes -> traverse numerator' fs >>= times
+  Power _ (Num e) | e < NInt 0 -> Right (Int_ 1)
+  Times fs -> traverse numerator' fs >>= times
   _ -> Right u
 
 -- | Cohen's @Denominator@ (Definition 6.48).
@@ -147,20 +146,20 @@ denominator' :: Expr -> Either Undefined Expr
 denominator' u = case u of
   Num (NRat r) -> Right (Int_ (denominator r))
   Num (NInt _) -> Right (Int_ 1)
-  Call p [_, Num e] | p == sPower, e < NInt 0 -> power u (Int_ (-1))
-  Call t fs | t == sTimes -> traverse denominator' fs >>= times
+  Power _ (Num e) | e < NInt 0 -> power u (Int_ (-1))
+  Times fs -> traverse denominator' fs >>= times
   _ -> Right (Int_ 1)
 
 -- | Cohen's @Rationalize_expression@ (Fig. 6.12): combine the terms of every
 -- sum over a common denominator, recursively.
 --
--- >>> rationalizeExpression (apply sPlus [Int_ 1, apply sPower [x, Int_ (-1)]])
+-- >>> rationalizeExpression (Plus [Int_ 1, Power x (Int_ (-1))])
 -- Right Times[Power[x, -1], Plus[1, x]]
 rationalizeExpression :: Expr -> Either Undefined Expr
 rationalizeExpression u = case u of
-  Call p [b, e] | p == sPower -> rationalizeExpression b >>= (`power` e)
-  Call t fs | t == sTimes -> traverse rationalizeExpression fs >>= times
-  Call p (t : ts) | p == sPlus -> traverse rationalizeExpression (t :| ts) >>= sumFromRight
+  Power b e -> rationalizeExpression b >>= (`power` e)
+  Times fs -> traverse rationalizeExpression fs >>= times
+  Plus (t : ts) -> traverse rationalizeExpression (t :| ts) >>= sumFromRight
   _ -> Right u
   where
     -- the terms combined from the right, the last one the seed
@@ -195,10 +194,10 @@ isAlgebraicExpanded = everyNode isAlgebraicExpandedNode
 -- operand and no sum is raised to an integer power of 2 or more.
 isAlgebraicExpandedNode :: Expr -> Bool
 isAlgebraicExpandedNode = \case
-  Call t fs | t == sTimes -> not (any isSum fs)
-  Call p [b, Int_ n] | p == sPower -> not (n >= 2 && isSum b)
+  Times fs -> not (any isSum fs)
+  Power b (Int_ n) -> not (n >= 2 && isSum b)
   _ -> True
   where
     isSum = \case
-      Call p _ -> p == sPlus
+      Plus _ -> True
       _ -> False

@@ -45,8 +45,8 @@ module Cassini.Builtins.Define
 where
 
 import Cassini.Attributes (Attribute)
-import Cassini.Core.Expr (Expr, apply, exprArgs, mkApp, mkRational, pattern App, pattern Call, pattern Infinity, pattern Int_, pattern Num, pattern Sym)
-import Cassini.Core.Symbol (Symbol, sDirectedInfinity, sFalse, sList, sNull, sPlus, sPower, sSettled, sTimes, sTrue, systemSymbol)
+import Cassini.Core.Expr (Expr, apply, exprArgs, mkApp, mkRational, pattern App, pattern Call, pattern Infinity, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Sym, pattern Times)
+import Cassini.Core.Symbol (Symbol, sDirectedInfinity, sFalse, sList, sNull, sSettled, sTrue, systemSymbol)
 import Cassini.Eval.Kernel (BuiltinFn (..), Kernel, emitMessage, evaluate)
 import Cassini.Eval.Message (MessageTag (..))
 import Cassini.Number (toRational')
@@ -148,11 +148,11 @@ complexInfinity = apply sDirectedInfinity []
 -- | The number of steps from @lo@ to @hi@ by @d@, @(hi - lo)/d@, evaluated:
 -- @Range@ and the iterators step when it is a non-negative rational.
 stepCount :: (Kernel :> es) => Expr -> Expr -> Expr -> Eff es Expr
-stepCount lo hi d = evaluate (apply sTimes [apply sPlus [hi, apply sTimes [Int_ (-1), lo]], apply sPower [d, Int_ (-1)]])
+stepCount lo hi d = evaluate (Times [Plus [hi, Times [Int_ (-1), lo]], Power d (Int_ (-1))])
 
 -- | @lo + k·d@ for each @k@, each evaluated.
 steppedFrom :: (Kernel :> es) => Expr -> Expr -> [Integer] -> Eff es [Expr]
-steppedFrom lo d = traverse (\k -> evaluate (apply sPlus [lo, apply sTimes [Int_ k, d]]))
+steppedFrom lo d = traverse (\k -> evaluate (Plus [lo, Times [Int_ k, d]]))
 
 -- | A result the builtin evaluated itself, and which the evaluator is not to
 -- evaluate again: inside @Quiet@, @Check@ or @Catch@, out of their effect

@@ -31,8 +31,8 @@
 module Cassini.Zero (isZero, sTrigZero) where
 
 import Cassini.Attributes (Attribute (Constant, Protected), member)
-import Cassini.Core.Expr (Expr, apply, pattern App, pattern Call, pattern Int_, pattern Num, pattern Sym)
-import Cassini.Core.Symbol (Symbol, sComplexInfinity, sDirectedInfinity, sIndeterminate, sPlus, sPower, sTimes, symbol, systemSymbol)
+import Cassini.Core.Expr (Expr, apply, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Sym, pattern Times)
+import Cassini.Core.Symbol (Symbol, sComplexInfinity, sDirectedInfinity, sIndeterminate, symbol, systemSymbol)
 import Cassini.Eval.Kernel (Kernel, evaluate, lookupSymbol, quietly)
 import Cassini.Number (Number (NInt))
 import Cassini.Poly.Convert (nonZeroAtSample, rationalVariables, toRationalFunction)
@@ -109,9 +109,9 @@ expansionCost e = let (t, d) = go e in t * max 1 d
     cap = min (trigonometricBudget + 1)
     go = \case
       Num _ -> (1, 0)
-      Call p ts | p == sPlus -> let rs = map go ts in (cap (sum (map fst rs)), cap (foldl' max 0 (map snd rs)))
-      Call p fs | p == sTimes -> let rs = map go fs in (cap (product (map fst rs)), cap (sum (map snd rs)))
-      Call p [b, Int_ n] | p == sPower -> let (t, d) = go b in (multisets t (abs n), cap (abs n * d))
+      Plus ts -> let rs = map go ts in (cap (sum (map fst rs)), cap (foldl' max 0 (map snd rs)))
+      Times fs -> let rs = map go fs in (cap (product (map fst rs)), cap (sum (map snd rs)))
+      Power b (Int_ n) -> let (t, d) = go b in (multisets t (abs n), cap (abs n * d))
       Call f [a] | f `elem` circularAndHyperbolic -> let ms = multipliers a in (cap (2 ^ max 0 (length ms - 1) * product (map (\m -> m `div` 2 + 1) ms)), cap (sum ms))
       _ -> (1, 1)
     -- An integer multiple other than 1 is a multiple angle, and any other

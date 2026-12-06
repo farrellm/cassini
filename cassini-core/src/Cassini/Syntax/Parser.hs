@@ -47,8 +47,8 @@ module Cassini.Syntax.Parser
   )
 where
 
-import Cassini.Core.Expr (Expr, apply, mkApp, mkNumber, mkRational, pattern App, pattern Int_, pattern Num, pattern Str, pattern Sym)
-import Cassini.Core.Symbol (Symbol, qualifiedName, sBlank, sBlankNullSequence, sBlankSequence, sDerivative, sList, sNull, sOptional, sPattern, sPlus, sPower, sSlot, sSlotSequence, sTimes, symbol)
+import Cassini.Core.Expr (Expr, apply, mkApp, mkNumber, mkRational, pattern App, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Str, pattern Sym, pattern Times)
+import Cassini.Core.Symbol (Symbol, qualifiedName, sBlank, sBlankNullSequence, sBlankSequence, sDerivative, sList, sNull, sOptional, sPattern, sSlot, sSlotSequence, sTimes, symbol)
 import Cassini.Number (Number (NInt, NRat), fromRational')
 import Cassini.Syntax.Lexer
 import Data.Ratio ((%))
@@ -351,7 +351,7 @@ expr resolve = go
         op <- opIs ["+", "-"]
         t <- go 310
         pure (if op == "-" then (negateTerm t).tExpr else t.tExpr)
-      pure (plain (apply sPlus (left.tExpr : rest)))
+      pure (plain (Plus (left.tExpr : rest)))
 
     -- A product: @*@ or juxtaposition, each operand at Times's precedence,
     -- products written with operators spliced in.
@@ -359,7 +359,7 @@ expr resolve = go
       rest <- some $ do
         void (opIs ["*"]) <|> startsAtom
         go 400
-      pure (Term (apply sTimes (concatMap factors (left : rest))) Written)
+      pure (Term (Times (concatMap factors (left : rest))) Written)
 
     flat h t left = do
       rest <- some (opIs [t] *> go (precedence t InfixFlat))
@@ -406,9 +406,9 @@ negateTerm t = case t.tExpr of
   App (Sym h) as
     | t.tOrigin == Written,
       h == sTimes -> case V.toList as of
-        Num n : rest | positive n -> Term (apply sTimes (mkNumber (negateNumber n) : rest)) Written
-        xs -> Term (apply sTimes (Int_ (-1) : xs)) Written
-  e -> Term (apply sTimes [Int_ (-1), e]) Written
+        Num n : rest | positive n -> Term (Times (mkNumber (negateNumber n) : rest)) Written
+        xs -> Term (Times (Int_ (-1) : xs)) Written
+  e -> Term (Times [Int_ (-1), e]) Written
   where
     negateNumber = \case
       NInt i -> NInt (negate i)
@@ -423,4 +423,4 @@ negateTerm t = case t.tExpr of
 divide :: Term -> Term -> Term
 divide n d = case (n, d) of
   (Term (Int_ p) Literal, Term (Int_ q) Literal) | q > 0 -> Term (mkRational (p % q)) Plain
-  _ -> Term (apply sTimes (factors n <> [apply sPower [d.tExpr, Int_ (-1)]])) Written
+  _ -> Term (Times (factors n <> [Power d.tExpr (Int_ (-1))])) Written
