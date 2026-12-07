@@ -241,6 +241,7 @@ expose the API (the `containers`/`vector` convention).
 | `Cassini.Poly.Uni` | Dense univariate over a coefficient ring; over a field, the monic GCD, squarefree part and lowest terms that the summation algorithms share (§6.3), from 3a. |
 | `Cassini.Poly.Multi` | Sparse distributed multivariate carrying its variables; operations align them (§5.2). Monomial order a type parameter. Evaluation at a point, a variable the point omits zero (from 3a). `.Internal` is the positional core for aligned inputs, with `Vars`, `Monomial` and the orders; the `Multi` record and its instances are here (§5.2). |
 | `Cassini.Poly.Convert` | The `Expr` ↔ polynomial bridge (§5.1). |
+| `Cassini.Poly.Dispersion` | Integer roots over ℚ and the dispersion set: over ℚ from the factors over ℤ, over any field from the resultant given its integer roots (§6.3). From 3a. |
 | `Cassini.Poly.GCD` | The GCD ladder (§5.4), and the dispatcher's choice of rung. |
 | `Cassini.Poly.GCD.Modular` | Rungs 4–5 over ℤ: Brown's dense modular GCD and Zippel's sparse interpolation, one CRT driver with two strategies for the image in 𝔽ₚ (§5.4). From 2b. |
 | `Cassini.Poly.Factor` | Squarefree, finite-field, Hensel, recombination, Kronecker substitution (§5.5). Squarefree (Yun) from 2a; the rest is 2b's. |
@@ -3727,7 +3728,7 @@ writing `y(n) t(n)` as a closed form is the `Sum` builtin's, and waits on D21.
 class (Eq k, Field k, UnitNormal k) => SummationField k where
   integerRoots  :: Uni k -> [Integer]            -- distinct, ascending
   asInteger     :: k -> Maybe Integer
-  dispersionSet :: Uni k -> Uni k -> [Integer]   -- Step 2.1; default resultantShifts
+  dispersionSet :: Uni k -> Uni k -> [Integer]   -- Step 2.1; default resultantShifts integerRoots
 
 gosperForm         :: SummationField k => Uni k -> Uni k -> GosperForm k   -- Step 2
 degreeCandidates   :: SummationField k => GosperForm k -> [Integer]        -- Step 3.1
@@ -3747,10 +3748,13 @@ gosper             :: SummationField k => Uni k -> Uni k -> Maybe (Uni k, Uni k)
   has least degree (Corollary 5.3.2), and `b`, `c` are monic: the canonical form of Theorem 5.3.1,
   which the unit tests compare exactly. As §5.3 gives it, the set is the non-negative integer roots
   of `Resultantₙ(f(n), g(n+h))` over `Uni (Uni k)`, with `f` and `g` replaced by their squarefree
-  parts (`resultantShifts`, the class's default). Over ℚ that is slow: the resultant has degree
+  parts (`resultantShifts`, which takes the field's integer roots, and with them is the class's
+  default). Over ℚ that is slow: the resultant has degree
   `deg f · deg g`, and finding its integer roots factors it, so degree 18 took 92 s. `Q` takes
   §5.3's end's alternative instead. It factors `f` and `g` over ℤ, and an irreducible `u` of degree
   `m` is `v(n+h)` only if `h = (u_{m−1} − v_{m−1})/(m v_m)`, one shift to check per pair: 0.04 s.
+  Both, and ℚ's integer roots, are in `Cassini.Poly.Dispersion`, not in Gosper, for the summation
+  algorithms after it.
   A property test holds the two to the same answer. Over ℚ(v₁, …, vₖ) that alternative would need
   a factorizer, and there is none, but the resultant there is slower still: 2 s of Giambruno and
   Regev's sum over ℚ(n). So `Frac v` gives the parameters rational values, at a point where no

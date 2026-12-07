@@ -12,13 +12,14 @@ module Test.Cassini.Summation (tests) where
 import Cassini.Algebra.Rational (Q (..))
 import Cassini.Core.Expr (Expr)
 import Cassini.Poly.Convert (toPolynomial, variables)
+import Cassini.Poly.Dispersion qualified as Dispersion
 import Cassini.Poly.Fraction (Frac)
 import Cassini.Poly.Fraction qualified as Frac
 import Cassini.Poly.Multi (Lex, Multi)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Uni (Uni)
 import Cassini.Poly.Uni qualified as Uni
-import Cassini.Summation.Gosper (GosperForm (..), SummationField (..), degreeCandidates, gosper, gosperForm, polynomialSolution, resultantShifts, solveUpTo)
+import Cassini.Summation.Gosper (GosperForm (..), SummationField (..), degreeCandidates, gosper, gosperForm, polynomialSolution, solveUpTo)
 import Data.Ratio ((%))
 import Data.Semiring qualified as S
 import Test.Kernel (eval, parseInfix, std)
@@ -110,24 +111,24 @@ tests =
         "Step 2: the dispersion set"
         [ testProperty "over ℚ, from the factors, it is the resultant's" $
             forAll ((,) <$> genFactored <*> genFactored) $ \(f, g) ->
-              let found = dispersionSet f g
-               in cover 20 (not (null found)) "a shift" (found == resultantShifts f g),
+              let found = Dispersion.dispersion f g
+               in cover 20 (not (null found)) "a shift" (found == Dispersion.resultantShifts Dispersion.integerRoots f g),
           testProperty "over ℚ(a), at two points, it holds the resultant's" $
             forAll ((,) <$> genFactoredF <*> genFactoredF) $ \(f, g) ->
               let found = dispersionSet f g
-                  exact = resultantShifts f g
+                  exact = Dispersion.resultantShifts integerRoots f g
                in counterexample (show (found, exact)) $
                     cover 20 (not (null exact)) "a shift" (all (`elem` found) exact),
           -- the first point is a = 2, where the leading coefficients vanish
           testCase "over ℚ(a), a point where a leading coefficient vanishes is skipped" $ do
             let (f, g) = ratioF "n" "(a - 2) n + 1" "(a - 2) (n - 3) + 1"
             assertBool "the ratio is non-zero" (not (Uni.isZero f || Uni.isZero g))
-            (dispersionSet f g, resultantShifts f g) @?= ([3], [3]),
+            (dispersionSet f g, Dispersion.resultantShifts integerRoots f g) @?= ([3], [3]),
           -- the resultant has degree 324, and factoring it took 92 s
           localOption (mkTimeout 10_000_000) $
             testCase "nine irreducible quadratics against themselves shifted by 7" $
               let f = S.product [uq [fromInteger (j * j + 3 * j + 1), fromInteger j, 1] | j <- [1 .. 9]]
-               in dispersionSet f (Uni.translate (-7) f) @?= [7]
+               in Dispersion.dispersion f (Uni.translate (-7) f) @?= [7]
         ],
       testGroup
         "Step 3: the triangular solve"

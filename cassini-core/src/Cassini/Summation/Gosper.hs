@@ -24,7 +24,6 @@
 -- builtin's job, and needs @Pochhammer@ and @Gamma@ (D21).
 module Cassini.Summation.Gosper
   ( SummationField (..),
-    resultantShifts,
     GosperForm (..),
     gosperForm,
     degreeCandidates,
@@ -36,11 +35,10 @@ where
 
 import Cassini.Algebra.Class (UnitNormal (..), divideExactly)
 import Cassini.Algebra.Rational (Q (..))
-import Cassini.Poly.Factor (factorUni)
+import Cassini.Poly.Dispersion qualified as Dispersion
 import Cassini.Poly.Fraction (Frac, constantValue, denominatorOf, numeratorOf)
 import Cassini.Poly.Fraction qualified as Frac
 import Cassini.Poly.Multi qualified as Multi
-import Cassini.Poly.Resultant (resultant)
 import Cassini.Poly.Uni (Uni)
 import Cassini.Poly.Uni qualified as Uni
 import Data.Euclidean (Field)
@@ -64,49 +62,17 @@ class (Eq k, Field k, UnitNormal k) => SummationField k where
 
   -- | Step 2.1, the dispersion set: the @h ∈ ℕ@ at which @f(n)@ and
   -- @g(n+h)@ have a common factor, ascending, for @f@ and @g@ non-zero. By
-  -- default 'resultantShifts'.
+  -- default §5.3's, from the resultant ('Dispersion.resultantShifts').
   dispersionSet :: Uni k -> Uni k -> [Integer]
-  dispersionSet = resultantShifts
+  dispersionSet = Dispersion.resultantShifts integerRoots
 
--- | The integer roots are the linear factors over ℤ with a root in ℤ. The
--- dispersion set is found from the factors of @f@ and @g@ over ℤ, not their
--- resultant (§5.3's end): an irreducible @u@ of degree @m@ is @v(n+h)@ only
--- if their leading coefficients agree and
--- @h = (u_{m−1} − v_{m−1})/(m v_m)@, which leaves one shift to check per
--- pair. Over ℤ, primitive with positive leading coefficients, the two are
--- then equal.
---
--- >>> integerRoots (fromCoefficients [6, -5, 1 :: Q])
--- [2,3]
---
--- >>> dispersionSet (fromCoefficients [0, 1 :: Q]) (fromCoefficients [-3, 0, 1])
--- []
---
--- >>> dispersionSet (fromCoefficients [2, 3, 1 :: Q]) (fromCoefficients [-2, 1])
--- [3,4]
+-- | By factoring over ℤ ("Cassini.Poly.Dispersion"): the integer roots are
+-- the linear factors with a root in ℤ, and the dispersion set comes from
+-- the factors of @f@ and @g@, not their resultant (§5.3's end).
 instance SummationField Q where
-  integerRoots p =
-    sortNub [r | f <- factorsOverZ p, [b, a] <- [Uni.coefficients f], (r, 0) <- [negate b `divMod` a]]
+  integerRoots = Dispersion.integerRoots
   asInteger (Q r) = if denominator r == 1 then Just (numerator r) else Nothing
-  dispersionSet f g =
-    let fs = factorsOverZ f
-        gs = factorsOverZ g
-     in sortNub [h | u <- fs, v <- gs, Just h <- [shiftBetween u v]]
-    where
-      shiftBetween u v = do
-        m <- toInteger <$> Uni.degree u
-        guard (m > 0 && Uni.degree u == Uni.degree v && Uni.leadingCoefficient u == Uni.leadingCoefficient v)
-        let (h, r) = (coefficientAt (m - 1) u - coefficientAt (m - 1) v) `divMod` (m * Uni.leadingCoefficient v)
-        guard (r == 0 && h >= 0 && Uni.translate h v == u)
-        pure h
-
--- | The irreducible factors over ℤ, without multiplicities, of the
--- polynomial with the same roots: scaled by the LCM of the denominators.
-factorsOverZ :: Uni Q -> [Uni Integer]
-factorsOverZ p =
-  let cs = Uni.coefficients p
-      d = foldl' lcm 1 [denominator c | Q c <- cs]
-   in map fst (snd (factorUni (Uni.fromCoefficients [numerator (c * fromInteger d) | Q c <- cs])))
+  dispersionSet = Dispersion.dispersion
 
 -- | An integer root of @Σᵢ cᵢ hⁱ@, with the @cᵢ@ rational functions of the
 -- parameters, is a root of the numerator over their common denominator,
@@ -126,7 +92,7 @@ factorsOverZ p =
 instance (Ord v) => SummationField (Frac v) where
   dispersionSet f g = case mapMaybe atPoint points of
     (f1, g1) : (f2, g2) : _ -> let s2 = dispersionSet f2 g2 in filter (`elem` s2) (dispersionSet f1 g1)
-    _ -> resultantShifts f g
+    _ -> Dispersion.resultantShifts integerRoots f g
     where
       parameters = sortNub (concatMap Frac.parameters (Uni.coefficients f <> Uni.coefficients g))
       points = [Map.fromList (zip parameters [fromInteger (2 + 37 * j + 101 * m) | m <- [0 ..]]) | j <- [0 .. 19]]
@@ -177,22 +143,6 @@ gosperForm num den =
          in (E.quot pj s, E.quot qj (Uni.translate (S.fromIntegral (negate h)) s), (s, h) : acc)
       c = S.product [Uni.translate (S.fromIntegral (negate j)) s | (s, h) <- ss, j <- [1 .. h]]
    in GosperForm (Uni.scale z p) q c
-
--- | Step 2.1 as §5.3 gives it, the default 'dispersionSet': the
--- non-negative integer roots of @Resultantₙ(f(n), g(n+h))@, ascending, with
--- @f@ and @g@ replaced by their squarefree parts, which have the same
--- irreducible factors.
---
--- >>> resultantShifts (fromCoefficients [2, 3, 1 :: Q]) (fromCoefficients [-2, 1])
--- [3,4]
-resultantShifts :: (SummationField k) => Uni k -> Uni k -> [Integer]
-resultantShifts f g
-  | degree f == 0 || degree g == 0 = []
-  | otherwise =
-      let overH = Uni.mapCoefficients Uni.constant
-          h = Uni.monomial 1 S.one
-          r = resultant (overH (Uni.squarefreePart f)) (Uni.translate h (overH (Uni.squarefreePart g)))
-       in filter (>= 0) (integerRoots r)
 
 -- | Step 3.1: the candidates for the degree of a polynomial solution of
 -- (5.2.6), @a(n) x(n+1) − b(n−1) x(n) = c(n)@, that are in ℕ, ascending.
