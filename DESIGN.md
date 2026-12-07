@@ -3732,6 +3732,7 @@ class (Eq k, Field k, UnitNormal k) => SummationField k where
 gosperForm         :: SummationField k => Uni k -> Uni k -> GosperForm k   -- Step 2
 degreeCandidates   :: SummationField k => GosperForm k -> [Integer]        -- Step 3.1
 polynomialSolution :: SummationField k => GosperForm k -> Maybe (Uni k)    -- Step 3.2
+solveUpTo          :: SummationField k => GosperForm k -> Integer -> Maybe (Uni k)
 gosper             :: SummationField k => Uni k -> Uni k -> Maybe (Uni k, Uni k)
 ```
 
@@ -3763,7 +3764,11 @@ gosper             :: SummationField k => Uni k -> Uni k -> Maybe (Uni k, Uni k)
   pivot either fix it or leave it free. Left free, it is zero, which is the column Gauss–Jordan
   left without a pivot, so the answers are the same. The cost is `O(d²)` operations, on
   coefficients that grow with `d`: 0.1 s at `d = 299`, 1 s at `d = 1000`. Each step's residual is
-  forced; left as thunks, each held the one before, 470 MB at `d = 1000`.
+  forced; left as thunks, each held the one before, 470 MB at `d = 1000`. The candidates are tried
+  ascending (`solveUpTo`), the first solution taken. Under the largest bound the unknowns above a
+  smaller one have non-zero pivots, and a solution within it is the one that sets them to zero, so
+  this answer is the same too, which a property test checks. A large `(B − A)/λ` then costs only
+  when the solution needs its degree: `Σ 1/((k + 1)⋯(k + K))` takes 6 ms at any `K`.
 
 Difference-field summation (Karr, and Schneider's Sigma extending it) is a separate track of
 comparable size to Risch, reaching nested sums and products Gosper–Zeilberger cannot. Sources:

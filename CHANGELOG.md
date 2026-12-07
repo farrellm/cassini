@@ -13,7 +13,8 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 * Faster Gosper, Step 3: the polynomial equation is solved as the triangular system it is, from the
   top degree down, not by Gauss–Jordan elimination, so a large degree bound with a small solution
-  is cheap: `Σ 1/((k + 1)⋯(k + 300))` takes 0.1 s, from 24.5 s.
+  is cheap: `Σ 1/((k + 1)⋯(k + 300))` takes 0.1 s, from 24.5 s. The degree candidates are then
+  tried smallest first, so it takes 6 ms, at 300 factors or 100 000.
 
 * Faster Gosper, Step 2 over ℚ: the shifts at which the ratio's numerator and denominator share a
   factor come from factoring the two over ℤ, not from the integer roots of their resultant, whose

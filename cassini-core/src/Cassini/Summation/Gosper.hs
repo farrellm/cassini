@@ -28,6 +28,7 @@ module Cassini.Summation.Gosper
     gosperForm,
     degreeCandidates,
     polynomialSolution,
+    solveUpTo,
     gosper,
     shift,
   )
@@ -200,6 +201,13 @@ degreeCandidates (GosperForm a b c)
 -- free is zero. 'Nothing' when there is none. Any solution is non-zero,
 -- since @c@ is.
 --
+-- The candidates are tried ascending, the first solution taken: Case 2b's
+-- @(B − A)/λ@ can be large when the solution's degree is the other
+-- candidate. The answer is the one the largest bound gives: with that bound,
+-- the unknowns above a smaller one have non-zero pivots, so a solution
+-- within the smaller bound is the one that forces them to zero, and the
+-- free unknown, if within it, is treated alike.
+--
 -- The system is triangular, so it is solved from the top degree down, in
 -- @O(d²)@ operations rather than Gauss–Jordan's @O(d³)@. With
 -- @L(x) = a(n) x(n+1) − b(n−1) x(n)@, every @L(nⁱ)@ has its top coefficient
@@ -210,8 +218,12 @@ degreeCandidates (GosperForm a b c)
 -- it after the last column is the rows no column has a pivot in, and must
 -- vanish, which fixes @t@ or leaves it free, and then zero.
 polynomialSolution :: (SummationField k) => GosperForm k -> Maybe (Uni k)
-polynomialSolution form@(GosperForm a b c) = do
-  d <- viaNonEmpty last (degreeCandidates form)
+polynomialSolution form = asum [solveUpTo form d | d <- degreeCandidates form]
+
+-- | A solution of (5.2.6) of degree at most @d@, by the triangular solve
+-- 'polynomialSolution' describes; 'Nothing' when there is none.
+solveUpTo :: (SummationField k) => GosperForm k -> Integer -> Maybe (Uni k)
+solveUpTo (GosperForm a b c) d = do
   let b1 = shift (S.negate S.one) b
       s
         | degree a /= degree b || Uni.leadingCoefficient a /= Uni.leadingCoefficient b = max (degree a) (degree b)

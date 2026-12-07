@@ -18,11 +18,11 @@ import Cassini.Poly.Multi (Lex, Multi)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Uni (Uni)
 import Cassini.Poly.Uni qualified as Uni
-import Cassini.Summation.Gosper (GosperForm (..), SummationField (..), degreeCandidates, gosper, gosperForm, polynomialSolution, resultantShifts, shift)
+import Cassini.Summation.Gosper (GosperForm (..), SummationField (..), degreeCandidates, gosper, gosperForm, polynomialSolution, resultantShifts, shift, solveUpTo)
 import Data.Ratio ((%))
 import Data.Semiring qualified as S
 import Test.Kernel (eval, parseInfix, std)
-import Test.QuickCheck (Gen, Property, chooseInt, chooseInteger, counterexample, cover, forAll, property, vectorOf)
+import Test.QuickCheck (Gen, Property, chooseInt, chooseInteger, counterexample, cover, forAll, oneof, property, vectorOf)
 import Test.Tasty (TestTree, localOption, mkTimeout, testGroup)
 import Test.Tasty.HUnit (Assertion, assertBool, assertFailure, testCase, (@?=))
 import Test.Tasty.QuickCheck (testProperty)
@@ -124,13 +124,23 @@ tests =
         ],
       testGroup
         "Step 3: the triangular solve"
-        [ -- a = n² + 1 and b(n − 1) = n² + n + 1 are Case 2b with (B − A)/λ = 1,
+        [ testProperty "the candidates ascending give the largest bound's answer" $
+            forAll (oneof [genRatio, genWideGap]) $ \(num, den) ->
+              let form = gosperForm num den
+                  candidates = degreeCandidates form
+                  full = viaNonEmpty last candidates >>= solveUpTo form
+                  early = case candidates of
+                    e : _ : _ -> isJust (solveUpTo form e)
+                    _ -> False
+               in cover 5 early "solved within the smaller candidate" (polynomialSolution form == full),
+          -- a = n² + 1 and b(n − 1) = n² + n + 1 are Case 2b with (B − A)/λ = 1,
           -- so x₁'s pivot vanishes, and L(x) = 0 has no solution of degree 1:
           -- the rows below fix x₁, which is not left free.
           testCase "a vanishing pivot whose unknown the lower rows fix" $
             polynomialSolution (GosperForm (uq [1, 0, 1]) (uq [3, 3, 1]) (uq [1, -5])) @?= Just (uq [5, 1]),
           -- Σ 1/((k + 1)⋯(k + 300)): Case 2b with candidates 0 and 299, and
-          -- x = −1/299 a constant. Gauss–Jordan took 24.5 s.
+          -- x = −1/299 a constant. Gauss–Jordan took 24.5 s, the triangular
+          -- solve to 299 0.1 s; the smaller candidate first, 6 ms.
           localOption (mkTimeout 10_000_000) $
             testCase "Σ 1/((k + 1)⋯(k + 300)) with a degree bound of 299, y = −(n + 300)/299" $
               answer (uq [1, 1], uq [301, 1]) (uq [-300, -1], uq [299])
@@ -217,6 +227,19 @@ summableFrom most linear = do
   if Uni.isZero s || Uni.isZero p
     then summableFrom most linear
     else pure (p S.* shift one s, shift one d S.* s)
+
+-- | As 'genSummable', with @ρ = (n + u)/(n + u + K)@: Case 2b, its
+-- @(B − A)/λ@ about @K@, while the constructed solution's degree is about
+-- @R@'s, so the smaller candidate often suffices. A zero @S@ is replaced.
+genWideGap :: Gen (Uni Q, Uni Q)
+genWideGap = do
+  u <- chooseInteger (-3, 3)
+  k <- chooseInteger (2, 12)
+  r <- S.product <$> (chooseInt (0, 2) >>= (`vectorOf` genLinearQ))
+  let p = uq [fromInteger u, 1]
+      d = uq [fromInteger (u + k), 1]
+      s = p S.* shift S.one r S.- d S.* r
+  if Uni.isZero s then genWideGap else pure (p S.* shift S.one s, shift S.one d S.* s)
 
 -- | A product of up to three factors over ℚ, linear or an irreducible
 -- quadratic, with small coefficients so that shifts are common.
