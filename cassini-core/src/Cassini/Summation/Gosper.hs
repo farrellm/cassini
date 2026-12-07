@@ -147,7 +147,7 @@ instance (Ord v) => SummationField (Frac v) where
           Map.fromListWith
             (<>)
             [(Map.fromList m, [(i, q)]) | (i, n) <- zip [0 :: Word ..] numerators, (m, q) <- Multi.toTerms n]
-     in integerRoots (foldl' gcdField S.zero [Uni.fromTerms ts | ts <- Map.elems byMonomial])
+     in integerRoots (foldl' Uni.gcdMonic S.zero [Uni.fromTerms ts | ts <- Map.elems byMonomial])
   asInteger x = constantValue x >>= asInteger
 
 -- | The canonical factorization (5.2.3) of a ratio, @r(n) = a(n) c(n+1) /
@@ -169,7 +169,7 @@ data GosperForm k = GosperForm
 -- [[1 % 1],[0 % 1,1 % 1],[2 % 1,3 % 1,1 % 1]]
 gosperForm :: (SummationField k) => Uni k -> Uni k -> GosperForm k
 gosperForm num den =
-  let g = gcdField num den
+  let g = Uni.gcdMonic num den
       f0 = E.quot num g
       g0 = E.quot den g
       f1 = normal f0
@@ -177,7 +177,7 @@ gosperForm num den =
       z = Uni.leadingCoefficient f0 `E.quot` Uni.leadingCoefficient g0
       (p, q, ss) = foldl' step (f1, g1, []) (dispersionSet f1 g1)
       step (pj, qj, acc) h =
-        let s = gcdField pj (Uni.translate (S.fromIntegral h) qj)
+        let s = Uni.gcdMonic pj (Uni.translate (S.fromIntegral h) qj)
          in (E.quot pj s, E.quot qj (Uni.translate (S.fromIntegral (negate h)) s), (s, h) : acc)
       c = S.product [Uni.translate (S.fromIntegral (negate j)) s | (s, h) <- ss, j <- [1 .. h]]
    in GosperForm (Uni.scale z p) q c
@@ -195,7 +195,7 @@ resultantShifts f g
   | otherwise =
       let overH = Uni.mapCoefficients Uni.constant
           h = Uni.monomial 1 S.one
-          r = resultant (overH (squarefreePart f)) (Uni.translate h (overH (squarefreePart g)))
+          r = resultant (overH (Uni.squarefreePart f)) (Uni.translate h (overH (Uni.squarefreePart g)))
        in filter (>= 0) (integerRoots r)
 
 -- | Step 3.1: the candidates for the degree of a polynomial solution of
@@ -304,28 +304,9 @@ gosper num den
   | otherwise = do
       let form = gosperForm num den
       x <- polynomialSolution form
-      pure (lowestTerms (Uni.translate (S.negate S.one) form.formB S.* x) form.formC)
+      pure (Uni.lowestTerms (Uni.translate (S.negate S.one) form.formB S.* x) form.formC)
 
--- * Over a field
-
--- | @n / d@ with the GCD divided out and @d@ monic.
-lowestTerms :: (Eq k, Field k, UnitNormal k) => Uni k -> Uni k -> (Uni k, Uni k)
-lowestTerms n d =
-  let g = gcdField n d
-      n' = E.quot n g
-      d' = E.quot d g
-      inv = S.one `E.quot` Uni.leadingCoefficient d'
-   in (Uni.scale inv n', Uni.scale inv d')
-
--- | The monic GCD, by Euclid's algorithm; zero for two zeros.
-gcdField :: (Eq k, Field k, UnitNormal k) => Uni k -> Uni k -> Uni k
-gcdField a b
-  | Uni.isZero b = normal a
-  | otherwise = gcdField b (E.rem a b)
-
--- | @f / gcd(f, f′)@, with the same irreducible factors as @f@.
-squarefreePart :: (Eq k, Field k, UnitNormal k) => Uni k -> Uni k
-squarefreePart f = E.quot f (gcdField f (Uni.derivative f))
+-- * Degrees and coefficients
 
 -- | The degree, @−1@ for zero, which no caller passes.
 degree :: Uni k -> Integer

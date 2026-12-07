@@ -22,6 +22,9 @@ module Cassini.Poly.Uni
     evaluate,
     derivative,
     extendedGcd,
+    gcdMonic,
+    squarefreePart,
+    lowestTerms,
     scale,
     shifted,
     translate,
@@ -155,6 +158,55 @@ extendedGcd a0 b0 = go a0 b0 S.one S.zero S.zero S.one
       | otherwise =
           let (q, r2) = E.quotRem r0 r1
            in go r1 r2 s1 (s0 S.- q S.* s1) t1 (t0 S.- q S.* t1)
+
+-- | The monic GCD over a field, by Euclid's algorithm; zero for two zeros.
+-- 'extendedGcd' runs the same loop, carrying the cofactors this does not
+-- build.
+--
+-- >>> import Cassini.Algebra.Rational (Q)
+-- >>> coefficients (gcdMonic (fromCoefficients [-2, 0, 2 :: Q]) (fromCoefficients [3, 3]))
+-- [1 % 1,1 % 1]
+gcdMonic :: (Eq a, Field a) => Uni a -> Uni a -> Uni a
+gcdMonic a b
+  | isZero b = monic a
+  | otherwise = gcdMonic b (E.rem a b)
+
+-- | @f / gcd(f, f′)@ over a field of characteristic zero: the product of
+-- @f@'s distinct irreducible factors. Not "Cassini.Poly.Factor"'s
+-- @squarefree@, which is Yun's algorithm on a 'Cassini.Poly.Multi.Multi'
+-- and returns each factor with its multiplicity.
+--
+-- >>> import Cassini.Algebra.Rational (Q)
+-- >>> coefficients (squarefreePart (fromCoefficients [1, 2, 1 :: Q]))
+-- [1 % 1,1 % 1]
+squarefreePart :: (Eq a, Field a) => Uni a -> Uni a
+squarefreePart f = E.quot f (gcdMonic f (derivative f))
+
+-- | @n / d@ over a field in lowest terms, @d@ non-zero: their GCD divided
+-- out and @d@ made monic.
+--
+-- >>> import Cassini.Algebra.Rational (Q)
+-- >>> let (n, d) = lowestTerms (fromCoefficients [-1, 0, 1 :: Q]) (fromCoefficients [2, 2])
+-- >>> map coefficients [n, d]
+-- [[(-1) % 2,1 % 2],[1 % 1]]
+lowestTerms :: (Eq a, Field a) => Uni a -> Uni a -> (Uni a, Uni a)
+lowestTerms n d =
+  let g = gcdMonic n d
+      n' = E.quot n g
+      d' = E.quot d g
+      c = leadingCoefficient d'
+   in (dividedBy c n', dividedBy c d')
+
+-- | Divided by its leading coefficient; zero stays zero.
+monic :: (Eq a, Field a) => Uni a -> Uni a
+monic p
+  | isZero p = p
+  | otherwise = dividedBy (leadingCoefficient p) p
+
+-- | Every coefficient divided by @c@, non-zero. Not 'scale' by its inverse:
+-- over rational functions each product would reduce larger operands.
+dividedBy :: (Eq a, Field a) => a -> Uni a -> Uni a
+dividedBy c = mapCoefficients (`E.quot` c)
 
 -- | Every coefficient times @c@.
 scale :: (Eq a, Semiring a) => a -> Uni a -> Uni a
