@@ -4470,6 +4470,14 @@ default, so a baseline from one setting fails the gate under the other. Under th
 allocation also varies by a few percent from run to run, with garbage-collection timing, which the
 10% threshold absorbs.
 
+**Runs hide tasty's progress display (`--hide-progress`).** The runtime's `allocated_bytes` counts
+every thread, and the display allocates on its own thread while a benchmark runs, more the longer
+it runs and the slower the machine, so a benchmark of a few milliseconds that allocates little
+reads kilobytes more on some runs. canopy's gate, which copies this one, failed on it (2026-12-07):
+hiding the display took two such benchmarks' spread over ten runs from 1.2–2.1 KB to about
+300 bytes. The end-to-end workload allocates far too much for it to reach the gate, but the
+nightly's microbenchmarks, reported against the 1 KiB slack, are where it shows.
+
 ### 8.2 Core (Stage 0)
 
 The suite that decides interning (§3.4), and so the first written:

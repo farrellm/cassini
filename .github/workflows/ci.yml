@@ -136,12 +136,12 @@ jobs:
 
       - name: Allocation gate
         run: |
-          cabal bench cassini-bench $CABAL_FLAGS --benchmark-options="-p EndToEnd --csv $RUNNER_TEMP/out-hash.csv"
+          cabal bench cassini-bench $CABAL_FLAGS --benchmark-options="-p EndToEnd --hide-progress --csv $RUNNER_TEMP/out-hash.csv"
           python3 cassini-core/bench/check-allocation.py --only All.EndToEnd cassini-core/bench/baseline/ghc-9.12.4-hash.csv "$RUNNER_TEMP/out-hash.csv"
 
       - name: Allocation gate with the intern flag
         run: |
-          cabal bench cassini-bench $CABAL_FLAGS -f intern --benchmark-options="-p EndToEnd --csv $RUNNER_TEMP/out-intern.csv"
+          cabal bench cassini-bench $CABAL_FLAGS -f intern --benchmark-options="-p EndToEnd --hide-progress --csv $RUNNER_TEMP/out-intern.csv"
           python3 cassini-core/bench/check-allocation.py --only All.EndToEnd cassini-core/bench/baseline/ghc-9.12.4-intern.csv "$RUNNER_TEMP/out-intern.csv"
 
   lint:
