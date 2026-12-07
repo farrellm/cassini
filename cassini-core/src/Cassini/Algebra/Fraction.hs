@@ -1,0 +1,122 @@
+-- | ℚ(v₁, …, vₖ), rational functions in named variables as a coefficient
+-- field (DESIGN.md §5.3, §6.3).
+--
+-- Source: @references/papers/textbooks/geddes_czapor_labahn1992_*.pdf@
+-- §2.3 (the field of quotients of an integral domain, and the canonical
+-- form of its elements by a unit normal GCD).
+--
+-- A 'Frac' is a numerator and a denominator in @'Multi' v 'Lex' 'Q'@,
+-- reduced by their GCD and scaled so that the denominator's leading
+-- coefficient is one. Which term leads depends on the layout (§5.2), so two
+-- layouts of one function can be stored as different associates; 'Eq'
+-- compares by cross-multiplication for that reason, and is exact.
+--
+-- Every operation reduces by a multivariate GCD, so this is a field for
+-- the parameters of an algorithm, not for heavy arithmetic: it is what
+-- Gosper's algorithm (§6.3) needs for a summand such as @Binomial[n, k]@,
+-- hypergeometric in @k@ over ℚ(n).
+module Cassini.Algebra.Fraction
+  ( Frac,
+    fraction,
+    fromPolynomial,
+    variable,
+    numeratorOf,
+    denominatorOf,
+    constantValue,
+  )
+where
+
+import Cassini.Algebra.Class (UnitNormal (..), divideExactly)
+import Cassini.Algebra.Rational (Q)
+import Cassini.Poly.GCD (Rung (..), gcdRational)
+import Cassini.Poly.Multi (Lex, Multi)
+import Cassini.Poly.Multi qualified as Multi
+import Data.Euclidean (Euclidean (..), Field, GcdDomain (..))
+import Data.Semiring (Ring (..), Semiring (..))
+import Data.Semiring qualified as S
+import Text.Show (Show (showsPrec), showParen, showString)
+
+-- | A rational function over ℚ: numerator and denominator coprime, the
+-- denominator non-zero with leading coefficient one, and zero as @0/1@.
+data Frac v = Frac !(Multi v Lex Q) !(Multi v Lex Q)
+  deriving stock (Generic)
+
+instance (NFData v) => NFData (Frac v)
+
+-- | @n / d@ in lowest terms; zero when @d@ is, so that the function is total.
+-- Nothing here divides by zero: 'divide' refuses it first.
+fraction :: (Ord v) => Multi v Lex Q -> Multi v Lex Q -> Frac v
+fraction n d
+  | Multi.isZero n || Multi.isZero d = Frac S.zero S.one
+  | otherwise =
+      let g = gcdRational Subresultant n d
+          n' = divideExactly n g
+          d' = divideExactly d g
+          u = recip (Multi.leadingCoefficient d')
+       in Frac (Multi.scale u n') (Multi.scale u d')
+
+-- | A polynomial as a rational function.
+fromPolynomial :: (Ord v) => Multi v Lex Q -> Frac v
+fromPolynomial p = Frac p S.one
+
+-- | One variable.
+variable :: (Ord v) => v -> Frac v
+variable v = Frac (Multi.variable v) S.one
+
+-- | The numerator.
+numeratorOf :: Frac v -> Multi v Lex Q
+numeratorOf (Frac n _) = n
+
+-- | The denominator, never zero.
+denominatorOf :: Frac v -> Multi v Lex Q
+denominatorOf (Frac _ d) = d
+
+-- | The value, if the function is a constant.
+constantValue :: Frac v -> Maybe Q
+constantValue (Frac n d) = (/) <$> Multi.constantValue n <*> Multi.constantValue d
+
+-- | Equal as functions: @n₁ d₂ = n₂ d₁@.
+instance (Ord v) => Eq (Frac v) where
+  Frac n1 d1 == Frac n2 d2 = n1 S.* d2 == n2 S.* d1
+
+instance (Show v) => Show (Frac v) where
+  showsPrec d (Frac n m) =
+    showParen (d > 10) (showString "fraction " . showsPrec 11 n . showString " " . showsPrec 11 m)
+
+instance (Ord v) => Semiring (Frac v) where
+  zero = Frac S.zero S.one
+  one = Frac S.one S.one
+  plus (Frac n1 d1) (Frac n2 d2)
+    | d1 == d2 = fraction (n1 S.+ n2) d1
+    | otherwise = fraction (n1 S.* d2 S.+ n2 S.* d1) (d1 S.* d2)
+  times (Frac n1 d1) (Frac n2 d2) = fraction (n1 S.* n2) (d1 S.* d2)
+  fromNatural k = Frac (Multi.constant (S.fromNatural k)) S.one
+
+instance (Ord v) => Ring (Frac v) where
+  negate (Frac n d) = Frac (S.negate n) d
+
+-- | A field: 'divide' by zero is 'Nothing', and every 'gcd' is one.
+instance (Ord v) => GcdDomain (Frac v) where
+  divide (Frac n1 d1) (Frac n2 d2)
+    | Multi.isZero n2 = Nothing
+    | otherwise = Just (fraction (n1 S.* d2) (d1 S.* n2))
+  gcd _ _ = S.one
+  lcm _ _ = S.one
+  coprime _ _ = True
+
+-- | Total, as 'Q''s is: by zero the quotient is zero and the remainder the
+-- dividend.
+instance (Ord v) => Euclidean (Frac v) where
+  degree _ = 0
+  quotRem a b = case divide a b of
+    Nothing -> (S.zero, a)
+    Just q -> (q, S.zero)
+  quot a b = fromMaybe S.zero (divide a b)
+  rem a b = maybe a (const S.zero) (divide a b)
+
+instance (Ord v) => Field (Frac v)
+
+-- | Every non-zero element is a unit, so its normal is one.
+instance (Ord v) => UnitNormal (Frac v) where
+  unit x = if x == S.zero then S.one else x
+  normal x = if x == S.zero then S.zero else S.one

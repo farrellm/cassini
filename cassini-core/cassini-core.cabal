@@ -38,6 +38,7 @@ library
   import:           warnings, extensions
   exposed-modules:
     Cassini.Algebra.Class
+    Cassini.Algebra.Fraction
     Cassini.Algebra.Modular
     Cassini.Algebra.Rational
     Cassini.Attributes
@@ -93,6 +94,7 @@ library
     Cassini.Simplify.Rational
     Cassini.Simplify.Trig
     Cassini.Structure
+    Cassini.Summation.Gosper
     Cassini.Syntax.FullForm
     Cassini.Syntax.Lexer
     Cassini.Syntax.Parser
@@ -162,6 +164,7 @@ test-suite cassini-test
     Test.Cassini.Simplify.Infinity
     Test.Cassini.Simplify.Trig
     Test.Cassini.Structure
+    Test.Cassini.Summation
     Test.Cassini.Syntax
     Test.Cassini.Zero
     Test.Gen

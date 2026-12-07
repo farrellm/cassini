@@ -6,6 +6,8 @@
 module Test.Cassini.Poly (tests) where
 
 import Cassini.Algebra.Class (UnitNormal (..))
+import Cassini.Algebra.Fraction (Frac)
+import Cassini.Algebra.Fraction qualified as Frac
 import Cassini.Algebra.Modular (Fp, residue, toFp)
 import Cassini.Algebra.Rational (Q (..))
 import Cassini.Core.Expr (Expr)
@@ -22,7 +24,7 @@ import Data.Ratio ((%))
 import Data.Semiring (Ring)
 import Data.Semiring qualified as S
 import Test.Kernel (eval, ff, parseInfix, std)
-import Test.QuickCheck (Gen, Property, chooseInt, chooseInteger, conjoin, counterexample, cover, elements, forAll, oneof, property, shuffle, sublistOf, vectorOf, (.&&.), (===), (==>))
+import Test.QuickCheck (Gen, Property, chooseInt, chooseInteger, conjoin, counterexample, cover, elements, forAll, oneof, property, shuffle, sublistOf, suchThat, vectorOf, (.&&.), (===), (==>))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
 import Test.Tasty.QuickCheck (testProperty)
@@ -43,12 +45,17 @@ tests =
           ringLaws "Multi" genMulti,
           ringLaws "Fp 7" (genFp @7),
           ringLaws "Uni (Fp 2)" (genUni (genFp @2)),
+          ringLaws "Frac" genFrac,
           unitLaws "Integer" (chooseInteger (-20, 20)),
           unitLaws "Q" genRational,
           unitLaws "Uni Integer" (genUni (chooseInteger (-5, 5))),
           unitLaws "Multi" genMulti,
           unitLaws "Fp 7" (genFp @7),
           unitLaws "Uni (Fp 3)" (genUni (genFp @3)),
+          unitLaws "Frac" genFrac,
+          testProperty "Frac: a non-zero element times its inverse is one" $
+            forAll genFrac $
+              \a -> a /= S.zero ==> fmap (S.* a) (E.divide S.one a) === Just S.one,
           testCase "Q's division by zero is total: a = 0 · 0 + a" $
             (E.quotRem (Q (3 % 4)) (Q 0), E.quot (Q (3 % 4)) (Q 0), E.rem (Q (3 % 4)) (Q 0))
               @?= ((Q 0, Q (3 % 4)), Q 0, Q (3 % 4))
@@ -350,6 +357,13 @@ genSparseX = do
 -- | The variable the resultant laws eliminate.
 x :: Expr
 x = expr "x"
+
+-- | A rational function, numerator and denominator from 'genMulti'.
+genFrac :: Gen (Frac Expr)
+genFrac = do
+  n <- genMulti
+  d <- genMulti `suchThat` (not . Multi.isZero)
+  pure (Frac.fraction n d)
 
 genMulti :: Gen P
 genMulti = do

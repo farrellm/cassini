@@ -1,0 +1,250 @@
+-- | Gosper's algorithm: indefinite hypergeometric summation (DESIGN.md
+-- §6.3).
+--
+-- Source: @references/papers/textbooks/petkovsek_wilf_zeilberger1996_*.pdf@
+-- ch. 5: §5.2 (the reduction of @z(n+1) − z(n) = t(n)@ to
+-- @r(n) y(n+1) − y(n) = 1@ (5.2.2) and to the polynomial equation (5.2.6),
+-- Theorem 5.2.1), §5.3 (Step 2, the factorization (5.2.3) under (5.2.4), by
+-- resultant, Theorem 5.3.1) and §5.4 (Step 3, the degree candidates and
+-- undetermined coefficients).
+--
+-- A hypergeometric term @t(n)@ enters as its ratio @r(n) = t(n+1)/t(n)@, a
+-- rational function of @n@ over a field @k@ of characteristic zero, given by
+-- numerator and denominator. The answer is the rational function
+-- @y(n) = b(n−1) x(n) / c(n)@, so that @z(n) = y(n) t(n)@ satisfies
+-- @z(n+1) − z(n) = t(n)@; 'Nothing' proves that no hypergeometric @z@ does.
+-- The algorithm needs one thing of @k@ beyond its field operations, the
+-- integer roots of a polynomial over it ('SummationField'): ℚ has them by
+-- factoring over ℤ, and ℚ(v₁, …, vₖ) as the common roots of the
+-- coefficients of each monomial in the vᵢ (§5.3, after Example 5.3.1's
+-- argument, for a transcendental α).
+--
+-- No 'Expr' here (§1.2): writing @y(n) t(n)@ as a closed form is the
+-- builtin's job, and needs @Pochhammer@ and @Gamma@ (D21).
+module Cassini.Summation.Gosper
+  ( SummationField (..),
+    GosperForm (..),
+    gosperForm,
+    degreeCandidates,
+    polynomialSolution,
+    gosper,
+    shift,
+  )
+where
+
+import Cassini.Algebra.Class (UnitNormal (..), divideExactly)
+import Cassini.Algebra.Fraction (Frac, constantValue, denominatorOf, numeratorOf)
+import Cassini.Algebra.Rational (Q (..))
+import Cassini.Poly.Factor (factorUni)
+import Cassini.Poly.Multi qualified as Multi
+import Cassini.Poly.Resultant (resultant)
+import Cassini.Poly.Uni (Uni)
+import Cassini.Poly.Uni qualified as Uni
+import Data.Euclidean (Field)
+import Data.Euclidean qualified as E
+import Data.Map.Strict qualified as Map
+import Data.Semiring qualified as S
+
+-- $setup
+-- >>> import Cassini.Poly.Uni (fromCoefficients, coefficients)
+-- >>> import Cassini.Algebra.Rational (Q)
+
+-- | A coefficient field Gosper's algorithm can run over: a field of
+-- characteristic zero in which the integer roots of a polynomial can be
+-- found.
+class (Eq k, Field k, UnitNormal k) => SummationField k where
+  -- | The distinct integer roots of a non-zero polynomial, ascending.
+  integerRoots :: Uni k -> [Integer]
+
+  -- | The element, if it is an integer.
+  asInteger :: k -> Maybe Integer
+
+-- | The integer roots are the linear factors over ℤ with a root in ℤ.
+--
+-- >>> integerRoots (fromCoefficients [6, -5, 1 :: Q])
+-- [2,3]
+instance SummationField Q where
+  integerRoots p =
+    let cs = Uni.coefficients p
+        d = foldl' lcm 1 [denominator c | Q c <- cs]
+        z = Uni.fromCoefficients [numerator (c * fromInteger d) | Q c <- cs]
+     in sortNub [r | (f, _) <- snd (factorUni z), [b, a] <- [Uni.coefficients f], (r, 0) <- [negate b `divMod` a]]
+  asInteger (Q r) = if denominator r == 1 then Just (numerator r) else Nothing
+
+-- | An integer root of @Σᵢ cᵢ hⁱ@, with the @cᵢ@ rational functions of the
+-- parameters, is a root of the numerator over their common denominator,
+-- a polynomial in the parameters with coefficients in ℚ[h]; and a rational
+-- @h@ makes it vanish identically only if it is a root of every one of
+-- those coefficients, so of their GCD.
+instance (Ord v) => SummationField (Frac v) where
+  integerRoots p =
+    let cs = Uni.coefficients p
+        l = foldl' (\acc c -> E.lcm acc (denominatorOf c)) S.one cs
+        numerators = [numeratorOf c S.* divideExactly l (denominatorOf c) | c <- cs]
+        byMonomial =
+          Map.fromListWith
+            (<>)
+            [(Map.fromList m, [(i, q)]) | (i, n) <- zip [0 :: Word ..] numerators, (m, q) <- Multi.toTerms n]
+     in integerRoots (foldl' gcdField S.zero [Uni.fromTerms ts | ts <- Map.elems byMonomial])
+  asInteger x = constantValue x >>= asInteger
+
+-- | The canonical factorization (5.2.3) of a ratio, @r(n) = a(n) c(n+1) /
+-- (b(n) c(n))@, with @gcd(a(n), b(n+h)) = 1@ for every @h ∈ ℕ@ and @b@, @c@
+-- monic (Theorem 5.3.1).
+data GosperForm k = GosperForm
+  { formA :: Uni k,
+    formB :: Uni k,
+    formC :: Uni k
+  }
+  deriving stock (Eq, Show)
+
+-- | @p(n + s)@, by Horner's rule.
+--
+-- >>> coefficients (shift 1 (fromCoefficients [0, 0, 1 :: Q]))
+-- [1 % 1,2 % 1,1 % 1]
+shift :: (Eq k, S.Ring k) => k -> Uni k -> Uni k
+shift s p = foldr (\c acc -> Uni.constant c S.+ acc S.* linear) S.zero (Uni.coefficients p)
+  where
+    linear = Uni.fromCoefficients [s, S.one]
+
+-- | Step 2: the factorization of the ratio @num / den@, both non-zero.
+--
+-- Example 5.3.2:
+--
+-- >>> let GosperForm a b c = gosperForm (fromCoefficients [3, 1 :: Q]) (fromCoefficients [0, 1, 1])
+-- >>> map coefficients [a, b, c]
+-- [[1 % 1],[0 % 1,1 % 1],[2 % 1,3 % 1,1 % 1]]
+gosperForm :: (SummationField k) => Uni k -> Uni k -> GosperForm k
+gosperForm num den =
+  let g = gcdField num den
+      f0 = E.quot num g
+      g0 = E.quot den g
+      z = Uni.leadingCoefficient f0 `E.quot` Uni.leadingCoefficient g0
+      (p, q, ss) = foldl' step (normal f0, normal g0, []) (shifts (normal f0) (normal g0))
+      step (pj, qj, acc) h =
+        let s = gcdField pj (shift (fromInteger' h) qj)
+         in (E.quot pj s, E.quot qj (shift (fromInteger' (negate h)) s), (s, h) : acc)
+      c = S.product [shift (fromInteger' (negate j)) s | (s, h) <- ss, j <- [1 .. h]]
+   in GosperForm (Uni.scale z p) q c
+
+-- | Step 2.1: the non-negative integer roots of @Resultantₙ(f(n), g(n+h))@,
+-- ascending, with @f@ and @g@ replaced by their squarefree parts, which have
+-- the same irreducible factors.
+shifts :: (SummationField k) => Uni k -> Uni k -> [Integer]
+shifts f g
+  | degree f == 0 || degree g == 0 = []
+  | otherwise =
+      let overH = Uni.mapCoefficients Uni.constant
+          h = Uni.monomial 1 S.one
+          r = resultant (overH (squarefreePart f)) (shift h (overH (squarefreePart g)))
+       in filter (>= 0) (integerRoots r)
+
+-- | Step 3.1: the candidates for the degree of a polynomial solution of
+-- (5.2.6), @a(n) x(n+1) − b(n−1) x(n) = c(n)@, that are in ℕ, ascending.
+--
+-- Example 5.4.1, @a = n@, @b = n + 2@, @c = 1@: both of Case 2's.
+--
+-- >>> degreeCandidates (GosperForm (fromCoefficients [0, 1 :: Q]) (fromCoefficients [2, 1]) (fromCoefficients [1]))
+-- [0,1]
+degreeCandidates :: (SummationField k) => GosperForm k -> [Integer]
+degreeCandidates (GosperForm a b c)
+  | degree a /= degree b || Uni.leadingCoefficient a /= Uni.leadingCoefficient b =
+      [d | let d = degree c - max (degree a) (degree b), d >= 0]
+  | otherwise =
+      let k = degree a
+          lambda = Uni.leadingCoefficient a
+          bigA = coefficientAt (k - 1) a
+          bigB = coefficientAt (k - 1) (shift (S.negate S.one) b)
+       in sortNub (filter (>= 0) (degree c - k + 1 : maybeToList (asInteger ((bigB S.- bigA) `E.quot` lambda))))
+
+-- | Step 3.2: a polynomial solution of (5.2.6) of degree at most the largest
+-- candidate, by undetermined coefficients; the unknowns a solution leaves
+-- free are zero. 'Nothing' when there is none. Any solution is non-zero,
+-- since @c@ is.
+polynomialSolution :: (SummationField k) => GosperForm k -> Maybe (Uni k)
+polynomialSolution form@(GosperForm a b c) = do
+  d <- viaNonEmpty last (degreeCandidates form)
+  let b1 = shift (S.negate S.one) b
+      columns = [a S.* shift S.one (Uni.monomial i S.one) S.- b1 S.* Uni.monomial i S.one | i <- [0 .. fromInteger d]]
+      height = 1 + foldl' max (degree c) (map degree columns)
+      rows = [[coefficientAt j col | col <- columns] <> [coefficientAt j c] | j <- [0 .. height - 1]]
+  Uni.fromCoefficients <$> solveLinear (length columns) rows
+
+-- | Gosper's algorithm: for the ratio @r(n) = num / den@ of a hypergeometric
+-- term @t(n)@, the rational function @y(n) = b(n−1) x(n) / c(n)@ as
+-- numerator and monic denominator, coprime, such that @z(n) = y(n) t(n)@
+-- satisfies @z(n+1) − z(n) = t(n)@; 'Nothing' if no hypergeometric term
+-- does, or if @num@ or @den@ is zero.
+--
+-- Example 5.5.2, @t(n) = n · n!@ with @r(n) = (n + 1)² / n@: @y(n) = 1/n@,
+-- so @z(n) = n!@.
+--
+-- >>> fmap (\(p, q) -> (coefficients p, coefficients q)) (gosper (fromCoefficients [1, 2, 1 :: Q]) (fromCoefficients [0, 1]))
+-- Just ([1 % 1],[0 % 1,1 % 1])
+--
+-- Example 5.5.1, @t(n) = n!@: no hypergeometric antidifference.
+--
+-- >>> gosper (fromCoefficients [1, 1 :: Q]) (fromCoefficients [1])
+-- Nothing
+gosper :: (SummationField k) => Uni k -> Uni k -> Maybe (Uni k, Uni k)
+gosper num den
+  | Uni.isZero num || Uni.isZero den = Nothing
+  | otherwise = do
+      let form = gosperForm num den
+      x <- polynomialSolution form
+      pure (lowestTerms (shift (S.negate S.one) (formB form) S.* x) (formC form))
+
+-- * Over a field
+
+-- | @n / d@ with the GCD divided out and @d@ monic.
+lowestTerms :: (Eq k, Field k, UnitNormal k) => Uni k -> Uni k -> (Uni k, Uni k)
+lowestTerms n d =
+  let g = gcdField n d
+      n' = E.quot n g
+      d' = E.quot d g
+      u = Uni.leadingCoefficient d'
+   in (Uni.scale (S.one `E.quot` u) n', Uni.scale (S.one `E.quot` u) d')
+
+-- | The monic GCD, by Euclid's algorithm; zero for two zeros.
+gcdField :: (Eq k, Field k, UnitNormal k) => Uni k -> Uni k -> Uni k
+gcdField a b
+  | Uni.isZero b = normal a
+  | otherwise = gcdField b (E.rem a b)
+
+-- | @f / gcd(f, f′)@, with the same irreducible factors as @f@.
+squarefreePart :: (Eq k, Field k, UnitNormal k) => Uni k -> Uni k
+squarefreePart f = E.quot f (gcdField f (Uni.derivative f))
+
+-- | The degree, @−1@ for zero, which no caller passes.
+degree :: Uni k -> Integer
+degree = maybe (-1) toInteger . Uni.degree
+
+-- | The coefficient of @nʲ@; zero below zero and above the degree.
+coefficientAt :: (S.Semiring k) => Integer -> Uni k -> k
+coefficientAt j p
+  | j < 0 = S.zero
+  | otherwise = fromMaybe S.zero (listToMaybe (drop (fromInteger j) (Uni.coefficients p)))
+
+-- | An integer in the field.
+fromInteger' :: (S.Ring k) => Integer -> k
+fromInteger' = S.fromIntegral
+
+-- | A solution of the linear system whose rows are @n@ coefficients and a
+-- right-hand side, by Gauss–Jordan elimination; the unknowns without a
+-- pivot are zero. 'Nothing' if the system is inconsistent.
+solveLinear :: (Eq k, Field k) => Int -> [[k]] -> Maybe [k]
+solveLinear n = go 0 []
+  where
+    entry i row = fromMaybe S.zero (listToMaybe (drop i row))
+    go col pivots rows
+      | col == n =
+          if all (\r -> entry n r == S.zero) rows
+            then Just [maybe S.zero (entry n) (Map.lookup i (Map.fromList pivots)) | i <- [0 .. n - 1]]
+            else Nothing
+      | otherwise = case break (\r -> entry col r /= S.zero) rows of
+          (_, []) -> go (col + 1) pivots rows
+          (before, p : after) ->
+            let lead = entry col p
+                p' = map (`E.quot` lead) p
+                eliminate r = let f = entry col r in zipWith (\x y -> x S.- f S.* y) r p'
+             in go (col + 1) ((col, p') : map (second eliminate) pivots) (map eliminate (before <> after))

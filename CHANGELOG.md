@@ -4,6 +4,13 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* Gosper's algorithm (DESIGN.md §6.3, milestone 3a), as a library: `Cassini.Summation.Gosper` decides
+  whether a hypergeometric term, given by its term ratio, has a hypergeometric antidifference, and
+  returns it as a rational multiple of the term. It runs over ℚ and over ℚ(v₁, …, vₖ), so a summand
+  may have parameters, as `Binomial[n, k]` summed over `k` does. The second field is new, as
+  `Cassini.Algebra.Fraction`. No builtin reaches it yet: the `Sum` surface form waits on `Pochhammer`
+  and `Gamma` (D21).
+
 * Refactored for clarity, with no change in behaviour: pattern synonyms `Plus`, `Times` and `Power`
   for the arithmetic forms (DESIGN.md §3.3), in place of about 200 head guards; the factoring
   builtins in their own module, `Cassini.Builtins.Factor`, and the rational term they share with
