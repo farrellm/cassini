@@ -18,12 +18,12 @@ import Cassini.Poly.Multi (Lex, Multi)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Uni (Uni)
 import Cassini.Poly.Uni qualified as Uni
-import Cassini.Summation.Gosper (GosperForm (..), SummationField, degreeCandidates, gosper, gosperForm, shift)
+import Cassini.Summation.Gosper (GosperForm (..), SummationField, degreeCandidates, gosper, gosperForm, polynomialSolution, shift)
 import Data.Ratio ((%))
 import Data.Semiring qualified as S
 import Test.Kernel (eval, parseInfix, std)
 import Test.QuickCheck (Gen, Property, chooseInt, chooseInteger, counterexample, cover, forAll, property, vectorOf)
-import Test.Tasty (TestTree, testGroup)
+import Test.Tasty (TestTree, localOption, mkTimeout, testGroup)
 import Test.Tasty.HUnit (Assertion, assertBool, assertFailure, testCase, (@?=))
 import Test.Tasty.QuickCheck (testProperty)
 
@@ -109,6 +109,19 @@ tests =
             case uncurry gosper r of
               Nothing -> assertFailure "not summable"
               Just y -> assertBool "(5.2.2) fails" (solvesRecurrence r y)
+        ],
+      testGroup
+        "Step 3: the triangular solve"
+        [ -- a = n² + 1 and b(n − 1) = n² + n + 1 are Case 2b with (B − A)/λ = 1,
+          -- so x₁'s pivot vanishes, and L(x) = 0 has no solution of degree 1:
+          -- the rows below fix x₁, which is not left free.
+          testCase "a vanishing pivot whose unknown the lower rows fix" $
+            polynomialSolution (GosperForm (uq [1, 0, 1]) (uq [3, 3, 1]) (uq [1, -5])) @?= Just (uq [5, 1]),
+          -- Σ 1/((k + 1)⋯(k + 300)): Case 2b with candidates 0 and 299, and
+          -- x = −1/299 a constant. Gauss–Jordan took 24.5 s.
+          localOption (mkTimeout 10_000_000) $
+            testCase "Σ 1/((k + 1)⋯(k + 300)) with a degree bound of 299, y = −(n + 300)/299" $
+              answer (uq [1, 1], uq [301, 1]) (uq [-300, -1], uq [299])
         ],
       testCase "shift: p(n + s) by Horner's rule" $
         shift 2 (uq [1, 0, 1]) @?= uq [5, 4, 1]

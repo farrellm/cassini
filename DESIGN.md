@@ -3745,9 +3745,18 @@ gosper             :: SummationField k => Uni k -> Uni k -> Maybe (Uni k, Uni k)
   that `c` has least degree (Corollary 5.3.2), and `b`, `c` monic: the canonical form of
   Theorem 5.3.1, which the unit tests compare exactly. The factorization alternative of §5.3's end
   needs a factorizer over ℚ(v₁, …, vₖ), which there is not.
-- **Step 3 by undetermined coefficients** over `k`, Gauss–Jordan elimination, up to the largest of
-  §5.4's candidates; unknowns left free are zero. A rational summand's antidifference is not
-  unique: for Example 5.4.1 it is `x(n) = −1`, `y(n) = −(n + 1)`.
+- **Step 3 by undetermined coefficients** over `k`, up to the largest of §5.4's candidates `d`;
+  the unknown left free is zero. A rational summand's antidifference is not unique: for
+  Example 5.4.1 it is `x(n) = −1`, `y(n) = −(n + 1)`. The system is triangular, so it is solved from
+  the top degree down, not by Gauss–Jordan elimination, which 3a first used and which is `O(d³)`
+  for a candidate that can be large when `x` is not: `Σ 1/((k + 1)⋯(k + 300))` has `d = 299` and a
+  constant `x`, and took 24.5 s. `L(nⁱ)`, for `L(x) = a(n) x(n+1) − b(n−1) x(n)`, has its top
+  coefficient in row `i + s`, never zero in Cases 1 and 2a, and in Case 2b `λ(i − (B − A)/λ)`,
+  zero at one `i` at most. That unknown is carried as a parameter, and the rows left without a
+  pivot either fix it or leave it free. Left free, it is zero, which is the column Gauss–Jordan
+  left without a pivot, so the answers are the same. The cost is `O(d²)` operations, on
+  coefficients that grow with `d`: 0.1 s at `d = 299`, 1 s at `d = 1000`. Each step's residual is
+  forced; left as thunks, each held the one before, 470 MB at `d = 1000`.
 
 Difference-field summation (Karr, and Schneider's Sigma extending it) is a separate track of
 comparable size to Risch, reaching nested sums and products Gosper–Zeilberger cannot. Sources:

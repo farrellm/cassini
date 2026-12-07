@@ -158,17 +158,54 @@ degreeCandidates (GosperForm a b c)
        in sortNub (filter (>= 0) (degree c - k + 1 : maybeToList (asInteger ((bigB S.- bigA) `E.quot` lambda))))
 
 -- | Step 3.2: a polynomial solution of (5.2.6) of degree at most the largest
--- candidate, by undetermined coefficients; the unknowns a solution leaves
--- free are zero. 'Nothing' when there is none. Any solution is non-zero,
+-- candidate, by undetermined coefficients; the unknown a solution leaves
+-- free is zero. 'Nothing' when there is none. Any solution is non-zero,
 -- since @c@ is.
+--
+-- The system is triangular, so it is solved from the top degree down, in
+-- @O(d²)@ operations rather than Gauss–Jordan's @O(d³)@. With
+-- @L(x) = a(n) x(n+1) − b(n−1) x(n)@, every @L(nⁱ)@ has its top coefficient
+-- in row @i + s@: @s = max(deg a, deg b)@ in Cases 1 and 2a, where that
+-- coefficient is never zero, and @s = k − 1@ in Case 2b, where it is
+-- @λ(i − (B − A)/λ)@ and vanishes at one @i@ at most. That unknown is carried
+-- as a parameter @t@, the residual @c − L(x)@ as @R₀ + t R₁@; what is left of
+-- it after the last column is the rows no column has a pivot in, and must
+-- vanish, which fixes @t@ or leaves it free, and then zero.
 polynomialSolution :: (SummationField k) => GosperForm k -> Maybe (Uni k)
 polynomialSolution form@(GosperForm a b c) = do
   d <- viaNonEmpty last (degreeCandidates form)
   let b1 = shift (S.negate S.one) b
-      columns = [a S.* shift S.one (Uni.monomial i S.one) S.- b1 S.* Uni.monomial i S.one | i <- [0 .. fromInteger d]]
-      height = 1 + foldl' max (degree c) (map degree columns)
-      rows = [[coefficientAt j col | col <- columns] <> [coefficientAt j c] | j <- [0 .. height - 1]]
-  Uni.fromCoefficients <$> solveLinear (length columns) rows
+      s
+        | degree a /= degree b || Uni.leadingCoefficient a /= Uni.leadingCoefficient b = max (degree a) (degree b)
+        | otherwise = degree a - 1
+      column i = a S.* binomialRow i S.- b1 S.* Uni.monomial (fromInteger i) S.one
+      step (!r0, !r1, xs, free) i
+        | pivot /= S.zero =
+            let !u0 = coefficientAt (i + s) r0 `E.quot` pivot
+                !u1 = coefficientAt (i + s) r1 `E.quot` pivot
+             in (strict (r0 S.- Uni.scale u0 col), strict (r1 S.- Uni.scale u1 col), (u0, u1) : xs, free)
+        | free = (r0, r1, (S.zero, S.zero) : xs, free)
+        | otherwise = (r0, strict (r1 S.- col), (S.zero, S.one) : xs, True)
+        where
+          col = column i
+          pivot = coefficientAt (i + s) col
+      (rest0, rest1, unknowns, _) = foldl' step (c, S.zero, [], False) [d, d - 1 .. 0]
+  t <-
+    if Uni.isZero rest1
+      then S.zero <$ guard (Uni.isZero rest0)
+      else
+        let t = S.negate (coefficientAt (degree rest1) rest0) `E.quot` Uni.leadingCoefficient rest1
+         in t <$ guard (Uni.isZero (rest0 S.+ Uni.scale t rest1))
+  pure (Uni.fromCoefficients [u0 S.+ t S.* u1 | (u0, u1) <- unknowns])
+
+-- | The polynomial with every coefficient evaluated, so that a residual
+-- built step by step does not hold each earlier one through a thunk.
+strict :: Uni k -> Uni k
+strict p = foldr seq () (Uni.coefficients p) `seq` p
+
+-- | @(n + 1)ⁱ@, its coefficients the binomial coefficients.
+binomialRow :: (Eq k, S.Ring k) => Integer -> Uni k
+binomialRow i = Uni.fromCoefficients (map fromInteger' (scanl (\acc j -> acc * (i - j) `div` (j + 1)) 1 [0 .. i - 1]))
 
 -- | Gosper's algorithm: for the ratio @r(n) = num / den@ of a hypergeometric
 -- term @t(n)@, the rational function @y(n) = b(n−1) x(n) / c(n)@ as
@@ -228,23 +265,3 @@ coefficientAt j p
 -- | An integer in the field.
 fromInteger' :: (S.Ring k) => Integer -> k
 fromInteger' = S.fromIntegral
-
--- | A solution of the linear system whose rows are @n@ coefficients and a
--- right-hand side, by Gauss–Jordan elimination; the unknowns without a
--- pivot are zero. 'Nothing' if the system is inconsistent.
-solveLinear :: (Eq k, Field k) => Int -> [[k]] -> Maybe [k]
-solveLinear n = go 0 []
-  where
-    entry i row = fromMaybe S.zero (listToMaybe (drop i row))
-    go col pivots rows
-      | col == n =
-          if all (\r -> entry n r == S.zero) rows
-            then Just [maybe S.zero (entry n) (Map.lookup i (Map.fromList pivots)) | i <- [0 .. n - 1]]
-            else Nothing
-      | otherwise = case break (\r -> entry col r /= S.zero) rows of
-          (_, []) -> go (col + 1) pivots rows
-          (before, p : after) ->
-            let lead = entry col p
-                p' = map (`E.quot` lead) p
-                eliminate r = let f = entry col r in zipWith (\x y -> x S.- f S.* y) r p'
-             in go (col + 1) ((col, p') : map (second eliminate) pivots) (map eliminate (before <> after))

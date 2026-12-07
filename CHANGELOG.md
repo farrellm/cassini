@@ -11,6 +11,10 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   `Cassini.Algebra.Fraction`. No builtin reaches it yet: the `Sum` surface form waits on `Pochhammer`
   and `Gamma` (D21).
 
+* Faster Gosper, Step 3: the polynomial equation is solved as the triangular system it is, from the
+  top degree down, not by Gauss–Jordan elimination, so a large degree bound with a small solution
+  is cheap: `Σ 1/((k + 1)⋯(k + 300))` takes 0.1 s, from 24.5 s.
+
 * Refactored for clarity, with no change in behaviour: pattern synonyms `Plus`, `Times` and `Power`
   for the arithmetic forms (DESIGN.md §3.3), in place of about 200 head guards; the factoring
   builtins in their own module, `Cassini.Builtins.Factor`, and the rational term they share with
