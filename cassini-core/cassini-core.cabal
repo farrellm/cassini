@@ -38,7 +38,6 @@ library
   import:           warnings, extensions
   exposed-modules:
     Cassini.Algebra.Class
-    Cassini.Algebra.Fraction
     Cassini.Algebra.Modular
     Cassini.Algebra.Rational
     Cassini.Attributes
@@ -80,6 +79,7 @@ library
     Cassini.Poly.Convert
     Cassini.Poly.Factor
     Cassini.Poly.Fp
+    Cassini.Poly.Fraction
     Cassini.Poly.GCD
     Cassini.Poly.GCD.Modular
     Cassini.Poly.Multi

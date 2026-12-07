@@ -15,7 +15,7 @@
 -- the parameters of an algorithm, not for heavy arithmetic: it is what
 -- Gosper's algorithm (§6.3) needs for a summand such as @Binomial[n, k]@,
 -- hypergeometric in @k@ over ℚ(n).
-module Cassini.Algebra.Fraction
+module Cassini.Poly.Fraction
   ( Frac,
     fraction,
     fromPolynomial,

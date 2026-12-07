@@ -5,9 +5,9 @@
 -- the benchmark suite has no kernel.
 module Bench.Summation (benchmarks) where
 
-import Cassini.Algebra.Fraction (Frac)
-import Cassini.Algebra.Fraction qualified as Frac
 import Cassini.Algebra.Rational (Q (..))
+import Cassini.Poly.Fraction (Frac)
+import Cassini.Poly.Fraction qualified as Frac
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Uni (Uni)
 import Cassini.Poly.Uni qualified as Uni

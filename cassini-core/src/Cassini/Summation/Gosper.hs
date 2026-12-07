@@ -35,9 +35,9 @@ module Cassini.Summation.Gosper
 where
 
 import Cassini.Algebra.Class (UnitNormal (..), divideExactly)
-import Cassini.Algebra.Fraction (Frac, constantValue, denominatorOf, numeratorOf)
 import Cassini.Algebra.Rational (Q (..))
 import Cassini.Poly.Factor (factorUni)
+import Cassini.Poly.Fraction (Frac, constantValue, denominatorOf, numeratorOf)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Resultant (resultant)
 import Cassini.Poly.Uni (Uni)

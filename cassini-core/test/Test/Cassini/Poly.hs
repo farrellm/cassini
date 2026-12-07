@@ -6,13 +6,13 @@
 module Test.Cassini.Poly (tests) where
 
 import Cassini.Algebra.Class (UnitNormal (..))
-import Cassini.Algebra.Fraction (Frac)
-import Cassini.Algebra.Fraction qualified as Frac
 import Cassini.Algebra.Modular (Fp, residue, toFp)
 import Cassini.Algebra.Rational (Q (..))
 import Cassini.Core.Expr (Expr)
 import Cassini.Poly.Convert (fromPolynomial, toPolynomial, variables)
 import Cassini.Poly.Factor (distinctDegree, equalDegree, factorFp, factorModularMulti, factorRational, factorUni, henselLift, recombine, squarefree, squarefreeFp, squarefreeRational)
+import Cassini.Poly.Fraction (Frac)
+import Cassini.Poly.Fraction qualified as Frac
 import Cassini.Poly.GCD (Rung (..), gcdRational, gcdUni, gcdWith, prsEuclidean, prsPrimitive, prsSubresultant, rungs)
 import Cassini.Poly.Multi (Lex, Multi)
 import Cassini.Poly.Multi qualified as Multi
