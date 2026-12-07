@@ -4691,6 +4691,15 @@ far ahead at 5 (45 ms and 42 against 3.2 s and 8 GB allocated). That crossover i
 (§5.4): one variable, subresultant; more, Zippel. Factorization at size is `cassini-slow`'s: each
 case there checks its answer and fails past its timeout, at two minutes.
 
+**Gosper's algorithm** (§6.3, `bench/Bench/Summation.hs`), added after 3a so that the changes to
+its substrate are measured: one row for each step that has had a cost worth guarding, each input a
+case `Test.Cassini.Summation` checks the answer of. Over ℚ, Step 3 is `Σ 1/((k + 1)⋯(k + 300))`
+(70 μs, Case 2b with candidates 0 and 299) and a wide gap, `ρ = (n + 1)/(n + 41)` with a solution
+of degree 3 (0.63 ms); Step 2 is the dispersion set of nine irreducible quadratics against
+themselves shifted by 7 (13 ms, where their resultant has degree 324). Over ℚ(v), every operation
+reducing by a multivariate GCD (§5.3), Giambruno and Regev's sum over ℚ(n) takes 42 ms and a
+constructed summable ratio over ℚ(a), with two linear factors in each of `P`, `D` and `R`, 0.10 s.
+
 Gröbner bases live in `cassini-slow`, benchmarked on a small fixed set of ideals **with a timeout** —
 a double-exponential benchmark without one eventually becomes a hang. The number to watch is the
 Buchberger/F4 ratio on the same inputs, not absolute time.
@@ -5373,8 +5382,8 @@ common stanzas, the Haddock floor and the doctests.
   about 16% of those are summable. The `Algebra` row gains `Frac`. The ℚ(a) property draws at most
   one linear factor each where the ℚ one draws two: with two it took 35 s a run, every operation in
   ℚ(a) reducing by a multivariate GCD (§5.3).
-- **No benchmark, oracle or corpus work**: the milestone names none, and nothing a user types
-  reaches Gosper until the `Sum` builtin does.
+- **No oracle or corpus work**: the milestone names none, and nothing a user types reaches Gosper
+  until the `Sum` builtin does. Benchmarks came after it, to measure its follow-ups (§8.5).
 
 The departures it found are recorded in their sections:
 

@@ -135,4 +135,9 @@ All.Poly.multiply ℤ[x].degree 64.Multi,690895426,29031172,2586433,9860,6501171
 All.Poly.toPolynomial.expanded (a + b + c + d + 1)^6,887732790,82118324,2874794,28783,65011712
 All.Poly.toPolynomial.expanded (a + b + c + d + 1)^10,6636348406,270723404,17962035,1649638,65011712
 All.Poly.toPolynomial.(a + b)^4 (b + c)^4 (c + d + 1)^4,208717481,18610800,741897,6158,65011712
+All.Summation.Gosper over ℚ.Σ 1/((k + 1)⋯(k + 300)),66397627,1708738,115476,467,6291456
+"All.Summation.Gosper over ℚ.wide gap, K = 40",636864306,50290650,1176250,1900,6291456
+"All.Summation.dispersion over ℚ, nine quadratics shifted by 7",14630905350,806712728,27801895,123221,6291456
+All.Summation.Gosper over ℚ(v).Giambruno and Regev's sum over ℚ(n),42247512000,2930917156,77916440,551661,7340032
+All.Summation.Gosper over ℚ(v).two factors each over ℚ(a),107094087850,5441963414,97576778,1445914,7340032
 All.EndToEnd.workload,49551169900,3447543668,136429446,3761092,65011712

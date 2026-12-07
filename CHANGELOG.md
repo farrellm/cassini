@@ -14,6 +14,9 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   its degree candidates smallest first. So `Σ 1/((k + 1)⋯(k + 300))` takes 6 ms, two polynomials of
   degree 18 sharing shifted factors 0.04 s, and Giambruno and Regev's sum over ℚ(n) 0.05 s.
 
+* Benchmarks of Gosper's algorithm (`bench/Bench/Summation.hs`, DESIGN.md §8.5): Step 3 and Step 2
+  over ℚ, and the whole algorithm over ℚ(n) and ℚ(a), with rows added to both baselines.
+
 * Refactored for clarity, with no change in behaviour: pattern synonyms `Plus`, `Times` and `Power`
   for the arithmetic forms (DESIGN.md §3.3), in place of about 200 head guards; the factoring
   builtins in their own module, `Cassini.Builtins.Factor`, and the rational term they share with

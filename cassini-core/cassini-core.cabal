@@ -290,6 +290,7 @@ benchmark cassini-bench
     Bench.Pattern
     Bench.Poly
     Bench.Simplify
+    Bench.Summation
     Bench.Trig
     Test.Inputs
 
