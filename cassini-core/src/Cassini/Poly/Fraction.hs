@@ -23,6 +23,8 @@ module Cassini.Poly.Fraction
     numeratorOf,
     denominatorOf,
     constantValue,
+    parameters,
+    evaluate,
   )
 where
 
@@ -75,6 +77,18 @@ denominatorOf (Frac _ d) = d
 -- | The value, if the function is a constant.
 constantValue :: Frac v -> Maybe Q
 constantValue (Frac n d) = (/) <$> Multi.constantValue n <*> Multi.constantValue d
+
+-- | The variables that occur in the numerator or the denominator,
+-- ascending.
+parameters :: (Ord v) => Frac v -> [v]
+parameters (Frac n d) = sortNub (Multi.occurring n <> Multi.occurring d)
+
+-- | The value at a point, each variable given a rational value, one the map
+-- omits zero; 'Nothing' where the denominator vanishes.
+evaluate :: (Ord v) => Map v Q -> Frac v -> Maybe Q
+evaluate pt (Frac n d) =
+  let dv = Multi.evaluate pt d
+   in if dv == S.zero then Nothing else Just (Multi.evaluate pt n / dv)
 
 -- | Equal as functions: @n₁ d₂ = n₂ d₁@, multiplied out only when neither
 -- is zero and the denominators differ.

@@ -239,13 +239,13 @@ expose the API (the `containers`/`vector` convention).
 | `Cassini.Algebra.Rational` | `Q`, ℚ as a coefficient: `Rational` with `semirings` instances of its own (§5.3). |
 | `Cassini.Algebra.Modular` | `Fp p`, the integers modulo a type-level prime, with its field instances and `UnitNormal`; `withPrime` brings a prime chosen at run time to the type, and the two lists of primes the modular algorithms draw from (§5.3, §5.4, §5.5). From 2b. |
 | `Cassini.Poly.Uni` | Dense univariate over a coefficient ring; over a field, the monic GCD, squarefree part and lowest terms that the summation algorithms share (§6.3), from 3a. |
-| `Cassini.Poly.Multi` | Sparse distributed multivariate carrying its variables; operations align them (§5.2). Monomial order a type parameter. `.Internal` is the positional core for aligned inputs, with `Vars`, `Monomial` and the orders; the `Multi` record and its instances are here (§5.2). |
+| `Cassini.Poly.Multi` | Sparse distributed multivariate carrying its variables; operations align them (§5.2). Monomial order a type parameter. Evaluation at a point, a variable the point omits zero (from 3a). `.Internal` is the positional core for aligned inputs, with `Vars`, `Monomial` and the orders; the `Multi` record and its instances are here (§5.2). |
 | `Cassini.Poly.Convert` | The `Expr` ↔ polynomial bridge (§5.1). |
 | `Cassini.Poly.GCD` | The GCD ladder (§5.4), and the dispatcher's choice of rung. |
 | `Cassini.Poly.GCD.Modular` | Rungs 4–5 over ℤ: Brown's dense modular GCD and Zippel's sparse interpolation, one CRT driver with two strategies for the image in 𝔽ₚ (§5.4). From 2b. |
 | `Cassini.Poly.Factor` | Squarefree, finite-field, Hensel, recombination, Kronecker substitution (§5.5). Squarefree (Yun) from 2a; the rest is 2b's. |
 | `Cassini.Poly.Fp` | Univariate polynomials over 𝔽ₚ on the residues: remainder, product and the Euclidean algorithms that `Factor` and `GCD.Modular` share, and their seeded generator (§5.4–§5.5). From 2b. |
-| `Cassini.Poly.Fraction` | `Frac v`, ℚ(v₁, …, vₖ): rational functions in named variables as a coefficient field, numerator and denominator in `Multi v Lex Q`, for the parameters of Gosper's algorithm (§5.3, §6.3). Under `Poly`, not `Algebra`, because it is built on `Poly.Multi` and `Poly.GCD`: every `Algebra` module sits below `Poly`. From 3a. |
+| `Cassini.Poly.Fraction` | `Frac v`, ℚ(v₁, …, vₖ): rational functions in named variables as a coefficient field, numerator and denominator in `Multi v Lex Q`, for the parameters of Gosper's algorithm (§5.3, §6.3), with its parameters and its value at a point, `Nothing` where the denominator vanishes. Under `Poly`, not `Algebra`, because it is built on `Poly.Multi` and `Poly.GCD`: every `Algebra` module sits below `Poly`. From 3a. |
 | `Cassini.Poly.Resultant` | Resultants and subresultant PRS. |
 | `Cassini.Zero` | The layered zero test (§5.6). The other bridge. Layers 1–2, rational only (§4.8), from the control-flow track, for `Equal`; layers 3 and 3′ from 2a. |
 | `Cassini.Groebner` | Buchberger, then F4 (§6.1). |

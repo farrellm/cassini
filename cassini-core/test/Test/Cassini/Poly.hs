@@ -20,6 +20,7 @@ import Cassini.Poly.Resultant (discriminantIn, resultant, resultantIn, resultant
 import Cassini.Poly.Uni (Uni)
 import Cassini.Poly.Uni qualified as Uni
 import Data.Euclidean qualified as E
+import Data.Map.Strict qualified as Map
 import Data.Ratio ((%))
 import Data.Semiring (Ring)
 import Data.Semiring qualified as S
@@ -53,6 +54,15 @@ tests =
           unitLaws "Fp 7" (genFp @7),
           unitLaws "Uni (Fp 3)" (genUni (genFp @3)),
           unitLaws "Frac" genFrac,
+          testProperty "Multi: evaluating at a point is a ring homomorphism" $
+            forAll ((,,) <$> genPoint <*> genMulti <*> genMulti) $ \(pt, p, q) ->
+              Multi.evaluate pt (p S.+ q) === Multi.evaluate pt p S.+ Multi.evaluate pt q
+                .&&. Multi.evaluate pt (p S.* q) === Multi.evaluate pt p S.* Multi.evaluate pt q,
+          testProperty "Frac: evaluating at a point agrees with its numerator and denominator" $
+            forAll ((,) <$> genPoint <*> genFrac) $ \(pt, a) ->
+              let d = Multi.evaluate pt (Frac.denominatorOf a)
+               in Frac.evaluate pt a
+                    === if d == S.zero then Nothing else Just (Multi.evaluate pt (Frac.numeratorOf a) / d),
           testProperty "Frac: a non-zero element times its inverse is one" $
             forAll genFrac $
               \a -> a /= S.zero ==> fmap (S.* a) (E.divide S.one a) === Just S.one,
@@ -364,6 +374,13 @@ genFrac = do
   n <- genMulti
   d <- genMulti `suchThat` (not . Multi.isZero)
   pure (Frac.fraction n d)
+
+-- | Values for some of 'pool', so that a variable the point omits, and is
+-- zero at, is common.
+genPoint :: Gen (Map Expr Q)
+genPoint = do
+  vs <- sublistOf pool
+  Map.fromList <$> traverse (\v -> (v,) <$> genRational) vs
 
 genMulti :: Gen P
 genMulti = do

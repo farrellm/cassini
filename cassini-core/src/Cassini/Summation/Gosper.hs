@@ -38,6 +38,7 @@ import Cassini.Algebra.Class (UnitNormal (..), divideExactly)
 import Cassini.Algebra.Rational (Q (..))
 import Cassini.Poly.Factor (factorUni)
 import Cassini.Poly.Fraction (Frac, constantValue, denominatorOf, numeratorOf)
+import Cassini.Poly.Fraction qualified as Frac
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Resultant (resultant)
 import Cassini.Poly.Uni (Uni)
@@ -127,18 +128,13 @@ instance (Ord v) => SummationField (Frac v) where
     (f1, g1) : (f2, g2) : _ -> let s2 = dispersionSet f2 g2 in filter (`elem` s2) (dispersionSet f1 g1)
     _ -> resultantShifts f g
     where
-      parameters = sortNub [x | c <- Uni.coefficients f <> Uni.coefficients g, m <- [numeratorOf c, denominatorOf c], x <- Multi.occurring m]
+      parameters = sortNub (concatMap Frac.parameters (Uni.coefficients f <> Uni.coefficients g))
       points = [Map.fromList (zip parameters [fromInteger (2 + 37 * j + 101 * m) | m <- [0 ..]]) | j <- [0 .. 19]]
       atPoint pt = (,) <$> valueAt pt f <*> valueAt pt g
       valueAt pt p = do
-        cs <- traverse (fractionAt pt) (Uni.coefficients p)
+        cs <- traverse (Frac.evaluate pt) (Uni.coefficients p)
         let q = Uni.fromCoefficients cs
         q <$ guard (Uni.degree q == Uni.degree p)
-      fractionAt pt c = do
-        let d = polynomialAt pt (denominatorOf c)
-        guard (d /= 0)
-        pure (polynomialAt pt (numeratorOf c) / d)
-      polynomialAt pt m = sum [q * product [Map.findWithDefault 0 x pt ^ e | (x, e) <- xs] | (xs, q) <- Multi.toTerms m]
   integerRoots p =
     let cs = Uni.coefficients p
         l = foldl' (\acc c -> E.lcm acc (denominatorOf c)) S.one cs
