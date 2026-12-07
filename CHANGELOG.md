@@ -19,6 +19,8 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 * Faster Gosper, Step 2 over ℚ: the shifts at which the ratio's numerator and denominator share a
   factor come from factoring the two over ℤ, not from the integer roots of their resultant, whose
   degree is the product of theirs. Two polynomials of degree 18 take 0.04 s, from 92 s.
+  With parameters, over ℚ(v₁, …, vₖ), the same shifts are found with the parameters given values at
+  two points, so Giambruno and Regev's sum takes 0.05 s, from 2.1 s.
 
 * Refactored for clarity, with no change in behaviour: pattern synonyms `Plus`, `Times` and `Power`
   for the arithmetic forms (DESIGN.md §3.3), in place of about 200 head guards; the factoring

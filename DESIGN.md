@@ -3742,7 +3742,7 @@ gosper             :: SummationField k => Uni k -> Uni k -> Maybe (Uni k, Uni k)
   where a rational `h` is a root of the numerator only if it is a root of every coefficient of a
   monomial in the parameters, so of their GCD in ℚ[h] — §5.3's argument for a transcendental `α`.
   Its algebraic case, Example 5.3.1's ℚ(√2), has no field here and is not built.
-- **Step 2's shifts by factorization over ℚ, by resultant over ℚ(v₁, …, vₖ).** The shifts `h ∈ ℕ`
+- **Step 2's shifts by factorization over ℚ, and over ℚ(v₁, …, vₖ) at points.** The shifts `h ∈ ℕ`
   at which `f(n)` and `g(n+h)` share a factor, the dispersion set, are taken ascending, so that `c`
   has least degree (Corollary 5.3.2), and `b`, `c` are monic: the canonical form of Theorem 5.3.1,
   which the unit tests compare exactly. As §5.3 gives it, the set is the non-negative integer roots
@@ -3751,8 +3751,16 @@ gosper             :: SummationField k => Uni k -> Uni k -> Maybe (Uni k, Uni k)
   `deg f · deg g`, and finding its integer roots factors it, so degree 18 took 92 s. `Q` takes
   §5.3's end's alternative instead. It factors `f` and `g` over ℤ, and an irreducible `u` of degree
   `m` is `v(n+h)` only if `h = (u_{m−1} − v_{m−1})/(m v_m)`, one shift to check per pair: 0.04 s.
-  A property test holds the two to the same answer. `Frac v` keeps the resultant, because the
-  alternative needs a factorizer over ℚ(v₁, …, vₖ), and there is none.
+  A property test holds the two to the same answer. Over ℚ(v₁, …, vₖ) that alternative would need
+  a factorizer, and there is none, but the resultant there is slower still: 2 s of Giambruno and
+  Regev's sum over ℚ(n). So `Frac v` gives the parameters rational values, at a point where no
+  denominator and neither leading coefficient in `n` vanishes. There the resultant's value is the
+  resultant of the values, so `Q`'s dispersion set of the values contains every true shift. It may
+  hold others, but they are harmless: Step 2 takes `gcd(p(n), q(n+h))` at each shift, and at one
+  of those it is 1. The sets at two points are intersected, which drops most of them. The points
+  are a fixed sequence, so the result is deterministic. If twenty points fail, the resultant is the
+  fallback. Giambruno and Regev's sum takes 0.05 s. A property test checks that the resultant's set
+  is contained in it.
 - **Step 3 by undetermined coefficients** over `k`, up to the largest of §5.4's candidates `d`;
   the unknown left free is zero. A rational summand's antidifference is not unique: for
   Example 5.4.1 it is `x(n) = −1`, `y(n) = −(n + 1)`. The system is triangular, so it is solved from

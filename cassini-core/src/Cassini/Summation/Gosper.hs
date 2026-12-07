@@ -5,7 +5,8 @@
 -- ch. 5: §5.2 (the reduction of @z(n+1) − z(n) = t(n)@ to
 -- @r(n) y(n+1) − y(n) = 1@ (5.2.2) and to the polynomial equation (5.2.6),
 -- Theorem 5.2.1), §5.3 (Step 2, the factorization (5.2.3) under (5.2.4), by
--- resultant, Theorem 5.3.1, and over ℚ by the factorization of §5.3's end)
+-- resultant, Theorem 5.3.1, and over ℚ by the factorization of §5.3's end,
+-- which ℚ(v₁, …, vₖ) reaches at points)
 -- and §5.4 (Step 3, the degree candidates and undetermined coefficients).
 --
 -- A hypergeometric term @t(n)@ enters as its ratio @r(n) = t(n+1)/t(n)@, a
@@ -111,7 +112,33 @@ clearDenominators p =
 -- a polynomial in the parameters with coefficients in ℚ[h]; and a rational
 -- @h@ makes it vanish identically only if it is a root of every one of
 -- those coefficients, so of their GCD.
+--
+-- The dispersion set is not taken from the resultant over ℚ(v₁, …, vₖ),
+-- which is slow, but from @f@ and @g@ with the parameters given rational
+-- values, at a point where no denominator and neither leading coefficient
+-- in @n@ vanishes. There the resultant's value is the resultant of the
+-- values, so a shift of @f@ and @g@ is a shift of theirs, and 'Q''s
+-- dispersion set is a superset of theirs. A shift it adds is harmless:
+-- 'gosperForm' takes the GCD at each shift, and at that one it is 1. The
+-- sets at two points are intersected, which drops most of those. The points
+-- are a fixed sequence; if twenty fail, the resultant is used.
 instance (Ord v) => SummationField (Frac v) where
+  dispersionSet f g = case mapMaybe atPoint points of
+    (f1, g1) : (f2, g2) : _ -> let s2 = dispersionSet f2 g2 in filter (`elem` s2) (dispersionSet f1 g1)
+    _ -> resultantShifts f g
+    where
+      parameters = sortNub [x | c <- Uni.coefficients f <> Uni.coefficients g, m <- [numeratorOf c, denominatorOf c], (xs, _) <- Multi.toTerms m, (x, _) <- xs]
+      points = [Map.fromList (zip parameters [fromInteger (2 + 37 * j + 101 * m) | m <- [0 ..]]) | j <- [0 .. 19]]
+      atPoint pt = (,) <$> valueAt pt f <*> valueAt pt g
+      valueAt pt p = do
+        cs <- traverse (fractionAt pt) (Uni.coefficients p)
+        let q = Uni.fromCoefficients cs
+        q <$ guard (Uni.degree q == Uni.degree p)
+      fractionAt pt c = do
+        let d = polynomialAt pt (denominatorOf c)
+        guard (d /= 0)
+        pure (polynomialAt pt (numeratorOf c) / d)
+      polynomialAt pt m = sum [q * product [Map.findWithDefault 0 x pt ^ e | (x, e) <- xs] | (xs, q) <- Multi.toTerms m]
   integerRoots p =
     let cs = Uni.coefficients p
         l = foldl' (\acc c -> E.lcm acc (denominatorOf c)) S.one cs

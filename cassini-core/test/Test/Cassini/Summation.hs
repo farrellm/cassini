@@ -116,6 +116,17 @@ tests =
             forAll ((,) <$> genFactored <*> genFactored) $ \(f, g) ->
               let found = dispersionSet f g
                in cover 20 (not (null found)) "a shift" (found == resultantShifts f g),
+          testProperty "over ℚ(a), at two points, it holds the resultant's" $
+            forAll ((,) <$> genFactoredF <*> genFactoredF) $ \(f, g) ->
+              let found = dispersionSet f g
+                  exact = resultantShifts f g
+               in counterexample (show (found, exact)) $
+                    cover 20 (not (null exact)) "a shift" (all (`elem` found) exact),
+          -- the first point is a = 2, where the leading coefficients vanish
+          testCase "over ℚ(a), a point where a leading coefficient vanishes is skipped" $ do
+            let (f, g) = ratioF "n" "(a - 2) n + 1" "(a - 2) (n - 3) + 1"
+            assertBool "the ratio is non-zero" (not (Uni.isZero f || Uni.isZero g))
+            (dispersionSet f g, resultantShifts f g) @?= ([3], [3]),
           -- the resultant has degree 324, and factoring it took 92 s
           localOption (mkTimeout 10_000_000) $
             testCase "nine irreducible quadratics against themselves shifted by 7" $
@@ -254,6 +265,10 @@ genFactored = S.product <$> (chooseInt (1, 3) >>= (`vectorOf` factor))
           c <- chooseInteger (1, 4)
           pure (uq [fromInteger (b * b + c), fromInteger (2 * b), 1])
         else genLinearQ
+
+-- | A product of one to three linear factors over ℚ(a).
+genFactoredF :: Gen (Uni F)
+genFactoredF = S.product <$> (chooseInt (1, 3) >>= (`vectorOf` genLinearF))
 
 -- | A random ratio of products of linear factors over ℚ, summable or not.
 genRatio :: Gen (Uni Q, Uni Q)
