@@ -83,12 +83,12 @@ Run them from the repository root, which is no package's directory: name the tar
   This is not a test suite, because an executable cannot see the `mixins` renaming (§7.6), and
   `--with-compiler=doctest` does not work either.
 - Haddock floor: `cabal haddock lib:cassini-core 2>&1 | python3 scripts/check-haddock.py`
-- Benchmarks: `cabal bench cassini-bench --benchmark-options='--csv /abs/out.csv'`. tasty-bench
+- Benchmarks: `cabal bench cassini-bench --benchmark-options='--hide-progress --csv /abs/out.csv'`. tasty-bench
   writes a relative `--csv` path into this directory, the suite's cwd, so give an absolute path.
   Compare allocation with
   `python3 cassini-core/bench/check-allocation.py cassini-core/bench/baseline/ghc-9.12.4-hash.csv /abs/out.csv`,
   or against `-intern.csv` after a `-f intern` run. CI's step 8 gates only the end-to-end workload:
-  `--benchmark-options='-p EndToEnd --csv …'`, then `check-allocation.py --only All.EndToEnd`.
+  `--benchmark-options='-p EndToEnd --hide-progress --csv …'`, then `check-allocation.py --only All.EndToEnd`.
 - The corpus ratchet: `cabal test cassini-corpus`, over four sources, skipping any that is absent:
   `wolfram` (`corpus/wolfram-docs/`), `expreduce` and `sympy` (vendored, always present) and
   `mathics` (`corpus/fetched/mathics/`). For triage, run its binary (`cabal list-bin cassini-corpus
