@@ -3777,6 +3777,17 @@ gosper             :: SummationField k => Uni k -> Uni k -> Maybe (Uni k, Uni k)
   smaller one have non-zero pivots, and a solution within it is the one that sets them to zero, so
   this answer is the same too, which a property test checks. A large `(B − A)/λ` then costs only
   when the solution needs its degree: `Σ 1/((k + 1)⋯(k + K))` takes 6 ms at any `K`.
+- **What is left of Step 3's cost is the answer's size.** When `x(n)` needs degree `d`, it has
+  `d + 1` coefficients of about `d log d` bits each, and the solve is `O(d²)` operations on numbers
+  that size, a factor of `d` above its output. A different representation might close that gap,
+  but a better solver would not. Such inputs need Case 2b, a wide gap, and a solution that needs
+  it. The usual large-degree sums, such as `Σ (k + 1)⋯(k + K)`, get their degree through `c`
+  instead, which is cheap. Where one does arise, the compact closed form is a `Pochhammer` symbol,
+  which is the `Sum` builtin's (D21), not the solver's. **For that builtin:** `$RecursionLimit` and
+  `$IterationLimit` (§4.3) count evaluation steps, and a call into this library is one step, so
+  nothing bounds its time. A ratio such as `(n + 1)/(n + 10⁶ + 1)`, with a solution that needs that
+  degree, would run unbounded. The builtin decides what bounds it, for example a cap on `d` past
+  which `Sum` stays unevaluated, or `TimeConstrained` if it exists by then.
 
 Difference-field summation (Karr, and Schneider's Sigma extending it) is a separate track of
 comparable size to Risch, reaching nested sums and products Gosper–Zeilberger cannot. Sources:
@@ -3803,7 +3814,7 @@ converts at the boundary, in L4.
 | `Resultant[p, q, x]`, `Discriminant[p, x]` | §5.4's `Cassini.Poly.Resultant` | a polynomial in the remaining variables |
 | `Collect`, `Cancel`, `ExpandAll` | §4.12's `Cassini.Simplify.Rational`; `Cancel` needs §5.4 | expressions; `Cancel` removes only the common factors the GCD finds |
 | `Solve[eqns, vars]` | §6.4, in `Cassini.Solve` | `{{x -> a, …}, …}`, one rule list per solution. Degenerate and parametric systems (a coefficient that may be zero) are not split into cases: that needs conditional results (D22) |
-| `Sum`, `Product` | §4.13's iterators; §6.3 when a bound is symbolic | a closed form, or the input unevaluated; Gosper's closed forms are hypergeometric terms, which need `Pochhammer`/`Gamma` (D21) |
+| `Sum`, `Product` | §4.13's iterators; §6.3 when a bound is symbolic | a closed form, or the input unevaluated; Gosper's closed forms are hypergeometric terms, which need `Pochhammer`/`Gamma` (D21); and nothing bounds Gosper's time, which the builtin must (§6.3, "What is left of Step 3's cost") |
 | `Series[f, {x, x0, n}]` | §6.4 | `SeriesData[x, x0, coeffs, nmin, nmax, den]`, printed with `O[x]^n`; `Normal` drops the order term. Arithmetic on two `SeriesData` truncates to the smaller order |
 | `Limit[f, x -> a]` | §6.4 | a value, a `DirectedInfinity` (§4.15), or the input unevaluated — never a guess |
 | `Integrate` (tier 2) | §6.2's `integrateRational` | its log part is `RootSum[Function[t, R(t)], Function[t, t·Log[S(t, x)]]]`, which evaluates to explicit logarithms when `R` factors into linear factors over ℚ and stays symbolic otherwise; `D` of a `RootSum` distributes over its second argument |
