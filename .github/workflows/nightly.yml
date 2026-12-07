@@ -131,7 +131,7 @@ jobs:
 
       - name: Benchmarks
         run: |
-          cabal bench cassini-bench $CABAL_FLAGS ${{ matrix.flag }} --benchmark-options="--csv $RUNNER_TEMP/out.csv"
+          cabal bench cassini-bench $CABAL_FLAGS ${{ matrix.flag }} --benchmark-options="--hide-progress --csv $RUNNER_TEMP/out.csv"
           python3 cassini-core/bench/check-allocation.py --advisory \
             cassini-core/bench/baseline/ghc-9.12.4-${{ matrix.intern }}.csv "$RUNNER_TEMP/out.csv"
 

@@ -17,6 +17,10 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 * Benchmarks of Gosper's algorithm (`bench/Bench/Summation.hs`, DESIGN.md §8.5): Step 3 and Step 2
   over ℚ, and the whole algorithm over ℚ(n) and ℚ(a), with rows added to both baselines.
 
+* CI and the nightly run the benchmarks with `--hide-progress` (DESIGN.md §8.1): tasty's progress
+  display allocates on its own thread while a benchmark runs, and the runtime counts it as the
+  benchmark's, so a small, slow benchmark's figure moved by kilobytes between runs.
+
 * Refactored for clarity, with no change in behaviour: pattern synonyms `Plus`, `Times` and `Power`
   for the arithmetic forms (DESIGN.md §3.3), in place of about 200 head guards; the factoring
   builtins in their own module, `Cassini.Builtins.Factor`, and the rational term they share with
