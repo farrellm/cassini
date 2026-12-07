@@ -192,7 +192,7 @@ gosper num den
   | otherwise = do
       let form = gosperForm num den
       x <- polynomialSolution form
-      pure (lowestTerms (shift (S.negate S.one) (formB form) S.* x) (formC form))
+      pure (lowestTerms (shift (S.negate S.one) form.formB S.* x) form.formC)
 
 -- * Over a field
 

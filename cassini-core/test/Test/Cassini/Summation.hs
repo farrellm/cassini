@@ -74,8 +74,12 @@ tests =
             let r = ratioQ "n" "(n + 1)^2" "n"
             uncurry gosperForm r @?= GosperForm (uq [1, 1]) (uq [1]) (uq [0, 1])
             answer r (ratioQ "n" "1" "n"),
-          testCase "§5.5 Out[4]: Σ Binomial[n, k] over ℚ(n) has none" $
-            uncurry gosper (ratioF "k" "n - k" "k + 1") @?= Nothing,
+          testCase "§5.5 Out[4]: Σ Binomial[n, k] over ℚ(n) has none" $ do
+            let r = ratioF "k" "n - k" "k + 1"
+            -- 'poly' reads a failed conversion as zero, for which 'gosper' is
+            -- also 'Nothing': rule that out, so the case cannot pass vacuously
+            assertBool "the ratio is non-zero" (not (Uni.isZero (fst r) || Uni.isZero (snd r)))
+            uncurry gosper r @?= Nothing,
           testCase "§5.5 Out[6]: Σ (−1)^k Binomial[n, k] over ℚ(n), y = −k/n" $
             answer (ratioF "k" "k - n" "k + 1") (ratioF "k" "-k" "n"),
           testCase "§5.5 Out[7]: AMM problem 10229 over ℚ(m), y = −2 (j − 1)(j − m − 1/2)(j + m)/(m (2m + 1))" $
