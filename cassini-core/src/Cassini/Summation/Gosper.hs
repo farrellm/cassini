@@ -31,7 +31,6 @@ module Cassini.Summation.Gosper
     polynomialSolution,
     solveUpTo,
     gosper,
-    shift,
   )
 where
 
@@ -86,26 +85,27 @@ class (Eq k, Field k, UnitNormal k) => SummationField k where
 -- [3,4]
 instance SummationField Q where
   integerRoots p =
-    sortNub [r | (f, _) <- snd (factorUni (clearDenominators p)), [b, a] <- [Uni.coefficients f], (r, 0) <- [negate b `divMod` a]]
+    sortNub [r | f <- factorsOverZ p, [b, a] <- [Uni.coefficients f], (r, 0) <- [negate b `divMod` a]]
   asInteger (Q r) = if denominator r == 1 then Just (numerator r) else Nothing
   dispersionSet f g =
-    let factors p = [u | (u, _) <- snd (factorUni (clearDenominators p))]
-     in sortNub [h | u <- factors f, v <- factors g, Just h <- [shiftBetween u v]]
+    let fs = factorsOverZ f
+        gs = factorsOverZ g
+     in sortNub [h | u <- fs, v <- gs, Just h <- [shiftBetween u v]]
     where
       shiftBetween u v = do
         m <- toInteger <$> Uni.degree u
         guard (m > 0 && Uni.degree u == Uni.degree v && Uni.leadingCoefficient u == Uni.leadingCoefficient v)
         let (h, r) = (coefficientAt (m - 1) u - coefficientAt (m - 1) v) `divMod` (m * Uni.leadingCoefficient v)
-        guard (r == 0 && h >= 0 && shift h v == u)
+        guard (r == 0 && h >= 0 && Uni.translate h v == u)
         pure h
 
--- | The polynomial over ℤ with the same roots: scaled by the LCM of the
--- denominators.
-clearDenominators :: Uni Q -> Uni Integer
-clearDenominators p =
+-- | The irreducible factors over ℤ, without multiplicities, of the
+-- polynomial with the same roots: scaled by the LCM of the denominators.
+factorsOverZ :: Uni Q -> [Uni Integer]
+factorsOverZ p =
   let cs = Uni.coefficients p
       d = foldl' lcm 1 [denominator c | Q c <- cs]
-   in Uni.fromCoefficients [numerator (c * fromInteger d) | Q c <- cs]
+   in map fst (snd (factorUni (Uni.fromCoefficients [numerator (c * fromInteger d) | Q c <- cs])))
 
 -- | An integer root of @Σᵢ cᵢ hⁱ@, with the @cᵢ@ rational functions of the
 -- parameters, is a root of the numerator over their common denominator,
@@ -127,7 +127,7 @@ instance (Ord v) => SummationField (Frac v) where
     (f1, g1) : (f2, g2) : _ -> let s2 = dispersionSet f2 g2 in filter (`elem` s2) (dispersionSet f1 g1)
     _ -> resultantShifts f g
     where
-      parameters = sortNub [x | c <- Uni.coefficients f <> Uni.coefficients g, m <- [numeratorOf c, denominatorOf c], (xs, _) <- Multi.toTerms m, (x, _) <- xs]
+      parameters = sortNub [x | c <- Uni.coefficients f <> Uni.coefficients g, m <- [numeratorOf c, denominatorOf c], x <- Multi.occurring m]
       points = [Map.fromList (zip parameters [fromInteger (2 + 37 * j + 101 * m) | m <- [0 ..]]) | j <- [0 .. 19]]
       atPoint pt = (,) <$> valueAt pt f <*> valueAt pt g
       valueAt pt p = do
@@ -160,15 +160,6 @@ data GosperForm k = GosperForm
   }
   deriving stock (Eq, Show)
 
--- | @p(n + s)@, by Horner's rule.
---
--- >>> coefficients (shift 1 (fromCoefficients [0, 0, 1 :: Q]))
--- [1 % 1,2 % 1,1 % 1]
-shift :: (Eq k, S.Ring k) => k -> Uni k -> Uni k
-shift s p = foldr (\c acc -> Uni.constant c S.+ acc S.* linear) S.zero (Uni.coefficients p)
-  where
-    linear = Uni.fromCoefficients [s, S.one]
-
 -- | Step 2: the factorization of the ratio @num / den@, both non-zero.
 --
 -- Example 5.3.2:
@@ -181,12 +172,14 @@ gosperForm num den =
   let g = gcdField num den
       f0 = E.quot num g
       g0 = E.quot den g
+      f1 = normal f0
+      g1 = normal g0
       z = Uni.leadingCoefficient f0 `E.quot` Uni.leadingCoefficient g0
-      (p, q, ss) = foldl' step (normal f0, normal g0, []) (dispersionSet (normal f0) (normal g0))
+      (p, q, ss) = foldl' step (f1, g1, []) (dispersionSet f1 g1)
       step (pj, qj, acc) h =
-        let s = gcdField pj (shift (fromInteger' h) qj)
-         in (E.quot pj s, E.quot qj (shift (fromInteger' (negate h)) s), (s, h) : acc)
-      c = S.product [shift (fromInteger' (negate j)) s | (s, h) <- ss, j <- [1 .. h]]
+        let s = gcdField pj (Uni.translate (S.fromIntegral h) qj)
+         in (E.quot pj s, E.quot qj (Uni.translate (S.fromIntegral (negate h)) s), (s, h) : acc)
+      c = S.product [Uni.translate (S.fromIntegral (negate j)) s | (s, h) <- ss, j <- [1 .. h]]
    in GosperForm (Uni.scale z p) q c
 
 -- | Step 2.1 as §5.3 gives it, the default 'dispersionSet': the
@@ -202,7 +195,7 @@ resultantShifts f g
   | otherwise =
       let overH = Uni.mapCoefficients Uni.constant
           h = Uni.monomial 1 S.one
-          r = resultant (overH (squarefreePart f)) (shift h (overH (squarefreePart g)))
+          r = resultant (overH (squarefreePart f)) (Uni.translate h (overH (squarefreePart g)))
        in filter (>= 0) (integerRoots r)
 
 -- | Step 3.1: the candidates for the degree of a polynomial solution of
@@ -214,14 +207,19 @@ resultantShifts f g
 -- [0,1]
 degreeCandidates :: (SummationField k) => GosperForm k -> [Integer]
 degreeCandidates (GosperForm a b c)
-  | degree a /= degree b || Uni.leadingCoefficient a /= Uni.leadingCoefficient b =
+  | not (caseTwo a b) =
       [d | let d = degree c - max (degree a) (degree b), d >= 0]
   | otherwise =
       let k = degree a
           lambda = Uni.leadingCoefficient a
           bigA = coefficientAt (k - 1) a
-          bigB = coefficientAt (k - 1) (shift (S.negate S.one) b)
+          -- the coefficient of nᵏ⁻¹ in b(n − 1)
+          bigB = coefficientAt (k - 1) b S.- S.fromIntegral k S.* lambda
        in sortNub (filter (>= 0) (degree c - k + 1 : maybeToList (asInteger ((bigB S.- bigA) `E.quot` lambda))))
+
+-- | Case 2 of §5.4: @a@ and @b@ of one degree with one leading coefficient.
+caseTwo :: (Eq k, S.Semiring k) => Uni k -> Uni k -> Bool
+caseTwo a b = degree a == degree b && Uni.leadingCoefficient a == Uni.leadingCoefficient b
 
 -- | Step 3.2: a polynomial solution of (5.2.6) of degree at most the largest
 -- candidate, by undetermined coefficients; the unknown a solution leaves
@@ -236,7 +234,7 @@ degreeCandidates (GosperForm a b c)
 -- free unknown, if within it, is treated alike.
 --
 -- The system is triangular, so it is solved from the top degree down, in
--- @O(d²)@ operations rather than Gauss–Jordan's @O(d³)@. With
+-- @O(d²)@ operations. With
 -- @L(x) = a(n) x(n+1) − b(n−1) x(n)@, every @L(nⁱ)@ has its top coefficient
 -- in row @i + s@: @s = max(deg a, deg b)@ in Cases 1 and 2a, where that
 -- coefficient is never zero, and @s = k − 1@ in Case 2b, where it is
@@ -251,11 +249,11 @@ polynomialSolution form = asum [solveUpTo form d | d <- degreeCandidates form]
 -- 'polynomialSolution' describes; 'Nothing' when there is none.
 solveUpTo :: (SummationField k) => GosperForm k -> Integer -> Maybe (Uni k)
 solveUpTo (GosperForm a b c) d = do
-  let b1 = shift (S.negate S.one) b
+  let b1 = Uni.translate (S.negate S.one) b
       s
-        | degree a /= degree b || Uni.leadingCoefficient a /= Uni.leadingCoefficient b = max (degree a) (degree b)
-        | otherwise = degree a - 1
-      column i = a S.* binomialRow i S.- b1 S.* Uni.monomial (fromInteger i) S.one
+        | caseTwo a b = degree a - 1
+        | otherwise = max (degree a) (degree b)
+      column i = a S.* binomialRow i S.- Uni.shifted (fromInteger i) S.one b1
       step (!r0, !r1, xs, free) i
         | pivot /= S.zero =
             let !u0 = coefficientAt (i + s) r0 `E.quot` pivot
@@ -282,7 +280,7 @@ strict p = foldr seq () (Uni.coefficients p) `seq` p
 
 -- | @(n + 1)ⁱ@, its coefficients the binomial coefficients.
 binomialRow :: (Eq k, S.Ring k) => Integer -> Uni k
-binomialRow i = Uni.fromCoefficients (map fromInteger' (scanl (\acc j -> acc * (i - j) `div` (j + 1)) 1 [0 .. i - 1]))
+binomialRow i = Uni.fromCoefficients (map S.fromIntegral (scanl (\acc j -> acc * (i - j) `div` (j + 1)) 1 [0 .. i - 1]))
 
 -- | Gosper's algorithm: for the ratio @r(n) = num / den@ of a hypergeometric
 -- term @t(n)@, the rational function @y(n) = b(n−1) x(n) / c(n)@ as
@@ -306,7 +304,7 @@ gosper num den
   | otherwise = do
       let form = gosperForm num den
       x <- polynomialSolution form
-      pure (lowestTerms (shift (S.negate S.one) form.formB S.* x) form.formC)
+      pure (lowestTerms (Uni.translate (S.negate S.one) form.formB S.* x) form.formC)
 
 -- * Over a field
 
@@ -316,8 +314,8 @@ lowestTerms n d =
   let g = gcdField n d
       n' = E.quot n g
       d' = E.quot d g
-      u = Uni.leadingCoefficient d'
-   in (Uni.scale (S.one `E.quot` u) n', Uni.scale (S.one `E.quot` u) d')
+      inv = S.one `E.quot` Uni.leadingCoefficient d'
+   in (Uni.scale inv n', Uni.scale inv d')
 
 -- | The monic GCD, by Euclid's algorithm; zero for two zeros.
 gcdField :: (Eq k, Field k, UnitNormal k) => Uni k -> Uni k -> Uni k
@@ -337,8 +335,4 @@ degree = maybe (-1) toInteger . Uni.degree
 coefficientAt :: (S.Semiring k) => Integer -> Uni k -> k
 coefficientAt j p
   | j < 0 = S.zero
-  | otherwise = fromMaybe S.zero (listToMaybe (drop (fromInteger j) (Uni.coefficients p)))
-
--- | An integer in the field.
-fromInteger' :: (S.Ring k) => Integer -> k
-fromInteger' = S.fromIntegral
+  | otherwise = Uni.coefficient (fromInteger j) p

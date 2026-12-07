@@ -18,7 +18,7 @@ import Cassini.Poly.Multi (Lex, Multi)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Uni (Uni)
 import Cassini.Poly.Uni qualified as Uni
-import Cassini.Summation.Gosper (GosperForm (..), SummationField (..), degreeCandidates, gosper, gosperForm, polynomialSolution, resultantShifts, shift, solveUpTo)
+import Cassini.Summation.Gosper (GosperForm (..), SummationField (..), degreeCandidates, gosper, gosperForm, polynomialSolution, resultantShifts, solveUpTo)
 import Data.Ratio ((%))
 import Data.Semiring qualified as S
 import Test.Kernel (eval, parseInfix, std)
@@ -37,17 +37,13 @@ tests =
     [ testGroup
         "Summation (§7.3)"
         [ testProperty "a constructed antidifference is found, and satisfies (5.2.2)" $
-            forAll genSummable $ \(num, den) -> case gosper num den of
-              Nothing -> counterexample "no antidifference found" False
-              Just y -> satisfies (num, den) y,
+            findsAntidifference genSummable,
           testProperty "any antidifference found satisfies (5.2.2)" $
             forAll genRatio $ \(num, den) -> case gosper num den of
               Nothing -> cover 10 True "not summable" (property True)
               Just y -> cover 5 True "summable" (satisfies (num, den) y),
           testProperty "over ℚ(a): a constructed antidifference is found, and satisfies (5.2.2)" $
-            forAll genSummableParametric $ \(num, den) -> case gosper num den of
-              Nothing -> counterexample "no antidifference found" False
-              Just y -> satisfies (num, den) y,
+            findsAntidifference genSummableParametric,
           testCase "a zero ratio has no answer" $
             gosper (uq [] :: Uni Q) (uq [1]) @?= Nothing
         ],
@@ -131,7 +127,7 @@ tests =
           localOption (mkTimeout 10_000_000) $
             testCase "nine irreducible quadratics against themselves shifted by 7" $
               let f = S.product [uq [fromInteger (j * j + 3 * j + 1), fromInteger j, 1] | j <- [1 .. 9]]
-               in dispersionSet f (shift (-7) f) @?= [7]
+               in dispersionSet f (Uni.translate (-7) f) @?= [7]
         ],
       testGroup
         "Step 3: the triangular solve"
@@ -150,17 +146,23 @@ tests =
           testCase "a vanishing pivot whose unknown the lower rows fix" $
             polynomialSolution (GosperForm (uq [1, 0, 1]) (uq [3, 3, 1]) (uq [1, -5])) @?= Just (uq [5, 1]),
           -- Σ 1/((k + 1)⋯(k + 300)): Case 2b with candidates 0 and 299, and
-          -- x = −1/299 a constant. Gauss–Jordan took 24.5 s, the triangular
-          -- solve to 299 0.1 s; the smaller candidate first, 6 ms.
+          -- x = −1/299 a constant: the smaller candidate suffices, 6 ms, where
+          -- solving to 299 takes 0.1 s.
           localOption (mkTimeout 10_000_000) $
             testCase "Σ 1/((k + 1)⋯(k + 300)) with a degree bound of 299, y = −(n + 300)/299" $
               answer (uq [1, 1], uq [301, 1]) (uq [-300, -1], uq [299])
         ],
-      testCase "shift: p(n + s) by Horner's rule" $
-        shift 2 (uq [1, 0, 1]) @?= uq [5, 4, 1]
+      testCase "translate: p(n + s) by Horner's rule" $
+        Uni.translate 2 (uq [1, 0, 1]) @?= uq [5, 4, 1]
     ]
 
 -- * Checks
+
+-- | Every ratio drawn is summable, and the answer satisfies (5.2.2).
+findsAntidifference :: (SummationField k, Show k) => Gen (Uni k, Uni k) -> Property
+findsAntidifference gen = forAll gen $ \(num, den) -> case gosper num den of
+  Nothing -> counterexample "no antidifference found" False
+  Just y -> satisfies (num, den) y
 
 -- | The answer is found, satisfies (5.2.2), and is the expected function.
 answer :: (SummationField k, Show k) => (Uni k, Uni k) -> (Uni k, Uni k) -> Assertion
@@ -173,9 +175,8 @@ answer r expected = case uncurry gosper r of
 -- | @r(n) y(n+1) − y(n) = 1@, cleared of denominators.
 solvesRecurrence :: (SummationField k) => (Uni k, Uni k) -> (Uni k, Uni k) -> Bool
 solvesRecurrence (rn, rd) (yn, yd) =
-  let one = S.one
-      yn1 = shift one yn
-      yd1 = shift one yd
+  let yn1 = Uni.translate S.one yn
+      yd1 = Uni.translate S.one yd
    in rn S.* yn1 S.* yd S.- rd S.* yd1 S.* yn == rd S.* yd1 S.* yd
 
 satisfies :: (SummationField k, Show k) => (Uni k, Uni k) -> (Uni k, Uni k) -> Property
@@ -230,14 +231,23 @@ genSummableParametric = summableFrom 1 genLinearF
 
 summableFrom :: (SummationField k) => Int -> Gen (Uni k) -> Gen (Uni k, Uni k)
 summableFrom most linear = do
-  p <- S.product <$> (chooseInt (0, most) >>= (`vectorOf` linear))
-  d <- S.product <$> (chooseInt (0, most) >>= (`vectorOf` linear))
-  r <- S.product <$> (chooseInt (0, most) >>= (`vectorOf` linear))
-  let one = S.one
-      s = p S.* shift one r S.- d S.* r
-  if Uni.isZero s || Uni.isZero p
-    then summableFrom most linear
-    else pure (p S.* shift one s, shift one d S.* s)
+  p <- productOf (0, most) linear
+  d <- productOf (0, most) linear
+  r <- productOf (0, most) linear
+  maybe (summableFrom most linear) pure (summable p d r)
+
+-- | The ratio @P(n) S(n+1) / (D(n+1) S(n))@ of 'genSummable', 'Nothing' when
+-- @S@ or @P@ is zero.
+summable :: (SummationField k) => Uni k -> Uni k -> Uni k -> Maybe (Uni k, Uni k)
+summable p d r =
+  let s = p S.* Uni.translate S.one r S.- d S.* r
+   in if Uni.isZero s || Uni.isZero p
+        then Nothing
+        else Just (p S.* Uni.translate S.one s, Uni.translate S.one d S.* s)
+
+-- | A product of a number of factors in the range.
+productOf :: (S.Semiring a) => (Int, Int) -> Gen a -> Gen a
+productOf range factor = S.product <$> (chooseInt range >>= (`vectorOf` factor))
 
 -- | As 'genSummable', with @ρ = (n + u)/(n + u + K)@: Case 2b, its
 -- @(B − A)/λ@ about @K@, while the constructed solution's degree is about
@@ -246,16 +256,13 @@ genWideGap :: Gen (Uni Q, Uni Q)
 genWideGap = do
   u <- chooseInteger (-3, 3)
   k <- chooseInteger (2, 12)
-  r <- S.product <$> (chooseInt (0, 2) >>= (`vectorOf` genLinearQ))
-  let p = uq [fromInteger u, 1]
-      d = uq [fromInteger (u + k), 1]
-      s = p S.* shift S.one r S.- d S.* r
-  if Uni.isZero s then genWideGap else pure (p S.* shift S.one s, shift S.one d S.* s)
+  r <- productOf (0, 2) genLinearQ
+  maybe genWideGap pure (summable (uq [fromInteger u, 1]) (uq [fromInteger (u + k), 1]) r)
 
 -- | A product of up to three factors over ℚ, linear or an irreducible
 -- quadratic, with small coefficients so that shifts are common.
 genFactored :: Gen (Uni Q)
-genFactored = S.product <$> (chooseInt (1, 3) >>= (`vectorOf` factor))
+genFactored = productOf (1, 3) factor
   where
     factor = do
       quadratic <- chooseInt (0, 2)
@@ -268,14 +275,11 @@ genFactored = S.product <$> (chooseInt (1, 3) >>= (`vectorOf` factor))
 
 -- | A product of one to three linear factors over ℚ(a).
 genFactoredF :: Gen (Uni F)
-genFactoredF = S.product <$> (chooseInt (1, 3) >>= (`vectorOf` genLinearF))
+genFactoredF = productOf (1, 3) genLinearF
 
 -- | A random ratio of products of linear factors over ℚ, summable or not.
 genRatio :: Gen (Uni Q, Uni Q)
-genRatio = do
-  p <- S.product <$> (chooseInt (0, 3) >>= (`vectorOf` genLinearQ))
-  d <- S.product <$> (chooseInt (0, 3) >>= (`vectorOf` genLinearQ))
-  pure (p, d)
+genRatio = (,) <$> productOf (0, 3) genLinearQ <*> productOf (0, 3) genLinearQ
 
 -- | @α n + β@, @α@ non-zero, with small integer and half-integer
 -- coefficients, so that factors often differ by an integer shift.
@@ -291,6 +295,6 @@ genLinearF :: Gen (Uni F)
 genLinearF = do
   l <- genLinearQ
   k <- chooseInteger (0, 1)
-  let toF = Uni.mapCoefficients (\(Q c) -> Frac.fromPolynomial (Multi.constant (Q c)))
+  let toF = Uni.mapCoefficients (Frac.fromPolynomial . Multi.constant)
       a = Frac.variable (expr "a")
   pure (toF l S.+ Uni.constant (S.fromIntegral k S.* a))

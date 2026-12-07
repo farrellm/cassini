@@ -9,18 +9,10 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   returns it as a rational multiple of the term. It runs over ℚ and over ℚ(v₁, …, vₖ), so a summand
   may have parameters, as `Binomial[n, k]` summed over `k` does. The second field is new, as
   `Cassini.Algebra.Fraction`. No builtin reaches it yet: the `Sum` surface form waits on `Pochhammer`
-  and `Gamma` (D21).
-
-* Faster Gosper, Step 3: the polynomial equation is solved as the triangular system it is, from the
-  top degree down, not by Gauss–Jordan elimination, so a large degree bound with a small solution
-  is cheap: `Σ 1/((k + 1)⋯(k + 300))` takes 0.1 s, from 24.5 s. The degree candidates are then
-  tried smallest first, so it takes 6 ms, at 300 factors or 100 000.
-
-* Faster Gosper, Step 2 over ℚ: the shifts at which the ratio's numerator and denominator share a
-  factor come from factoring the two over ℤ, not from the integer roots of their resultant, whose
-  degree is the product of theirs. Two polynomials of degree 18 take 0.04 s, from 92 s.
-  With parameters, over ℚ(v₁, …, vₖ), the same shifts are found with the parameters given values at
-  two points, so Giambruno and Regev's sum takes 0.05 s, from 2.1 s.
+  and `Gamma` (D21). Step 2's shifts come from factoring over ℤ, not from a resultant, and over
+  ℚ(v₁, …, vₖ) from the parameters' values at two points; Step 3 is solved as a triangular system,
+  its degree candidates smallest first. So `Σ 1/((k + 1)⋯(k + 300))` takes 6 ms, two polynomials of
+  degree 18 sharing shifted factors 0.04 s, and Giambruno and Regev's sum over ℚ(n) 0.05 s.
 
 * Refactored for clarity, with no change in behaviour: pattern synonyms `Plus`, `Times` and `Power`
   for the arithmetic forms (DESIGN.md §3.3), in place of about 200 head guards; the factoring

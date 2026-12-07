@@ -48,6 +48,7 @@ instance (NFData v) => NFData (Frac v)
 fraction :: (Ord v) => Multi v Lex Q -> Multi v Lex Q -> Frac v
 fraction n d
   | Multi.isZero n || Multi.isZero d = Frac S.zero S.one
+  | Just c <- Multi.constantValue d = Frac (Multi.scale (recip c) n) S.one
   | otherwise =
       let g = gcdRational Subresultant n d
           n' = divideExactly n g
@@ -75,9 +76,13 @@ denominatorOf (Frac _ d) = d
 constantValue :: Frac v -> Maybe Q
 constantValue (Frac n d) = (/) <$> Multi.constantValue n <*> Multi.constantValue d
 
--- | Equal as functions: @n₁ d₂ = n₂ d₁@.
+-- | Equal as functions: @n₁ d₂ = n₂ d₁@, multiplied out only when neither
+-- is zero and the denominators differ.
 instance (Ord v) => Eq (Frac v) where
-  Frac n1 d1 == Frac n2 d2 = n1 S.* d2 == n2 S.* d1
+  Frac n1 d1 == Frac n2 d2
+    | Multi.isZero n1 || Multi.isZero n2 = Multi.isZero n1 && Multi.isZero n2
+    | d1 == d2 = n1 == n2
+    | otherwise = n1 S.* d2 == n2 S.* d1
 
 instance (Show v) => Show (Frac v) where
   showsPrec d (Frac n m) =
@@ -118,5 +123,5 @@ instance (Ord v) => Field (Frac v)
 
 -- | Every non-zero element is a unit, so its normal is one.
 instance (Ord v) => UnitNormal (Frac v) where
-  unit x = if x == S.zero then S.one else x
-  normal x = if x == S.zero then S.zero else S.one
+  unit x = if Multi.isZero (numeratorOf x) then S.one else x
+  normal x = if Multi.isZero (numeratorOf x) then S.zero else S.one

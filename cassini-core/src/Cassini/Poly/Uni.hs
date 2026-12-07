@@ -13,6 +13,7 @@ module Cassini.Poly.Uni
     fromCoefficients,
     fromTerms,
     coefficients,
+    coefficient,
     constant,
     monomial,
     isZero,
@@ -22,6 +23,8 @@ module Cassini.Poly.Uni
     derivative,
     extendedGcd,
     scale,
+    shifted,
+    translate,
     mapCoefficients,
     pseudoQuotRem,
     pseudoRemainder,
@@ -91,6 +94,13 @@ fromTerms ts =
 -- | The coefficients, lowest degree first, with no trailing zeros.
 coefficients :: Uni a -> [a]
 coefficients (Uni p) = V.toList (P.unPoly p)
+
+-- | The coefficient of @x^i@; zero above the degree.
+--
+-- >>> coefficient 1 (fromCoefficients [1, 2 :: Integer])
+-- 2
+coefficient :: (Semiring a) => Word -> Uni a -> a
+coefficient i (Uni p) = fromMaybe S.zero (P.unPoly p V.!? fromIntegral i)
 
 -- | A constant.
 constant :: (Eq a, Semiring a) => a -> Uni a
@@ -231,6 +241,15 @@ pseudoRemainder a@(Uni pa) b@(Uni pb) = case (degree a, degree b) of
             MU.write stamp j (t + 1)
       -- the m - n + 1 steps applied to what is left, below deg b
       V.fromList <$> forM [0 .. n - 1] (at (m - n + 1))
+
+-- | @p(x + s)@, by Horner's rule: a Taylor shift, not 'shifted'.
+--
+-- >>> coefficients (translate 1 (fromCoefficients [0, 0, 1 :: Integer]))
+-- [1,2,1]
+translate :: (Eq a, Ring a) => a -> Uni a -> Uni a
+translate s p = foldr (\c acc -> constant c S.+ acc S.* linear) S.zero (coefficients p)
+  where
+    linear = fromCoefficients [s, S.one]
 
 -- | @c x^k b@, by shifting and scaling @b@: a product with the dense
 -- monomial would multiply its @k@ zeros too.

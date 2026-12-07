@@ -3761,22 +3761,19 @@ gosper             :: SummationField k => Uni k -> Uni k -> Maybe (Uni k, Uni k)
   are a fixed sequence, so the result is deterministic. If twenty points fail, the resultant is the
   fallback. Giambruno and Regev's sum takes 0.05 s. A property test checks that the resultant's set
   is contained in it.
-- **Step 3 by undetermined coefficients** over `k`, up to the largest of §5.4's candidates `d`;
-  the unknown left free is zero. A rational summand's antidifference is not unique: for
-  Example 5.4.1 it is `x(n) = −1`, `y(n) = −(n + 1)`. The system is triangular, so it is solved from
-  the top degree down, not by Gauss–Jordan elimination, which 3a first used and which is `O(d³)`
-  for a candidate that can be large when `x` is not: `Σ 1/((k + 1)⋯(k + 300))` has `d = 299` and a
-  constant `x`, and took 24.5 s. `L(nⁱ)`, for `L(x) = a(n) x(n+1) − b(n−1) x(n)`, has its top
-  coefficient in row `i + s`, never zero in Cases 1 and 2a, and in Case 2b `λ(i − (B − A)/λ)`,
-  zero at one `i` at most. That unknown is carried as a parameter, and the rows left without a
-  pivot either fix it or leave it free. Left free, it is zero, which is the column Gauss–Jordan
-  left without a pivot, so the answers are the same. The cost is `O(d²)` operations, on
-  coefficients that grow with `d`: 0.1 s at `d = 299`, 1 s at `d = 1000`. Each step's residual is
-  forced; left as thunks, each held the one before, 470 MB at `d = 1000`. The candidates are tried
-  ascending (`solveUpTo`), the first solution taken. Under the largest bound the unknowns above a
+- **Step 3 by undetermined coefficients** over `k`, as a triangular system. A rational summand's
+  antidifference is not unique: for Example 5.4.1 it is `x(n) = −1`, `y(n) = −(n + 1)`; the unknown
+  a solution leaves free is zero. `L(nⁱ)`, for `L(x) = a(n) x(n+1) − b(n−1) x(n)`, has its top
+  coefficient in row `i + s`, never zero in Cases 1 and 2a, and in Case 2b `λ(i − (B − A)/λ)`, zero
+  at one `i` at most. So the system is solved from the top degree down, in `O(d²)` operations: that
+  unknown is carried as a parameter, and the rows left without a pivot either fix it or leave it
+  free. Each step's residual is forced; left as thunks, each would hold the one before, 470 MB at
+  `d = 1000`. The candidates are tried ascending (`solveUpTo`), the first solution taken, because
+  Case 2b's `(B − A)/λ` can be large when `x` is not. Under the largest bound the unknowns above a
   smaller one have non-zero pivots, and a solution within it is the one that sets them to zero, so
-  this answer is the same too, which a property test checks. A large `(B − A)/λ` then costs only
-  when the solution needs its degree: `Σ 1/((k + 1)⋯(k + K))` takes 6 ms at any `K`.
+  the answer is the largest bound's, which a property test checks. A large `(B − A)/λ` costs only
+  when the solution needs that degree: `Σ 1/((k + 1)⋯(k + K))` takes 6 ms at any `K`, and a
+  solution of degree 1000 takes 1 s.
 - **What is left of Step 3's cost is the answer's size.** When `x(n)` needs degree `d`, it has
   `d + 1` coefficients of about `d log d` bits each, and the solve is `O(d²)` operations on numbers
   that size, a factor of `d` above its output. A different representation might close that gap,
@@ -5382,8 +5379,8 @@ common stanzas, the Haddock floor and the doctests.
 The departures it found are recorded in their sections:
 
 - `Frac`, ℚ(v₁, …, vₖ) as a coefficient field (§2.2, §5.3);
-- Gosper over a `SummationField`, Step 2 by resultant, Step 3's free unknowns, and the algebraic
-  case not built (§6.3);
+- Gosper over a `SummationField`, Step 2 by factorization over ℚ and at points over
+  ℚ(v₁, …, vₖ), Step 3's free unknowns, and the algebraic case not built (§6.3);
 - the `Summation` row checked as (5.2.2), exactly (§7.3);
 - D21 answered and deferred again.
 
