@@ -18,7 +18,7 @@ import Cassini.Poly.Multi (Lex, Multi)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Uni (Uni)
 import Cassini.Poly.Uni qualified as Uni
-import Cassini.Summation.Gosper (GosperForm (..), SummationField, degreeCandidates, gosper, gosperForm, polynomialSolution, shift)
+import Cassini.Summation.Gosper (GosperForm (..), SummationField (..), degreeCandidates, gosper, gosperForm, polynomialSolution, resultantShifts, shift)
 import Data.Ratio ((%))
 import Data.Semiring qualified as S
 import Test.Kernel (eval, parseInfix, std)
@@ -109,6 +109,18 @@ tests =
             case uncurry gosper r of
               Nothing -> assertFailure "not summable"
               Just y -> assertBool "(5.2.2) fails" (solvesRecurrence r y)
+        ],
+      testGroup
+        "Step 2: the dispersion set"
+        [ testProperty "over ℚ, from the factors, it is the resultant's" $
+            forAll ((,) <$> genFactored <*> genFactored) $ \(f, g) ->
+              let found = dispersionSet f g
+               in cover 20 (not (null found)) "a shift" (found == resultantShifts f g),
+          -- the resultant has degree 324, and factoring it took 92 s
+          localOption (mkTimeout 10_000_000) $
+            testCase "nine irreducible quadratics against themselves shifted by 7" $
+              let f = S.product [uq [fromInteger (j * j + 3 * j + 1), fromInteger j, 1] | j <- [1 .. 9]]
+               in dispersionSet f (shift (-7) f) @?= [7]
         ],
       testGroup
         "Step 3: the triangular solve"
@@ -205,6 +217,20 @@ summableFrom most linear = do
   if Uni.isZero s || Uni.isZero p
     then summableFrom most linear
     else pure (p S.* shift one s, shift one d S.* s)
+
+-- | A product of up to three factors over ℚ, linear or an irreducible
+-- quadratic, with small coefficients so that shifts are common.
+genFactored :: Gen (Uni Q)
+genFactored = S.product <$> (chooseInt (1, 3) >>= (`vectorOf` factor))
+  where
+    factor = do
+      quadratic <- chooseInt (0, 2)
+      if quadratic == 0
+        then do
+          b <- chooseInteger (-3, 3)
+          c <- chooseInteger (1, 4)
+          pure (uq [fromInteger (b * b + c), fromInteger (2 * b), 1])
+        else genLinearQ
 
 -- | A random ratio of products of linear factors over ℚ, summable or not.
 genRatio :: Gen (Uni Q, Uni Q)

@@ -15,6 +15,10 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   top degree down, not by Gauss–Jordan elimination, so a large degree bound with a small solution
   is cheap: `Σ 1/((k + 1)⋯(k + 300))` takes 0.1 s, from 24.5 s.
 
+* Faster Gosper, Step 2 over ℚ: the shifts at which the ratio's numerator and denominator share a
+  factor come from factoring the two over ℤ, not from the integer roots of their resultant, whose
+  degree is the product of theirs. Two polynomials of degree 18 take 0.04 s, from 92 s.
+
 * Refactored for clarity, with no change in behaviour: pattern synonyms `Plus`, `Times` and `Power`
   for the arithmetic forms (DESIGN.md §3.3), in place of about 200 head guards; the factoring
   builtins in their own module, `Cassini.Builtins.Factor`, and the rational term they share with

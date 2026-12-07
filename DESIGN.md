@@ -3725,8 +3725,9 @@ writing `y(n) t(n)` as a closed form is the `Sum` builtin's, and waits on D21.
 
 ```haskell
 class (Eq k, Field k, UnitNormal k) => SummationField k where
-  integerRoots :: Uni k -> [Integer]   -- distinct, ascending
-  asInteger    :: k -> Maybe Integer
+  integerRoots  :: Uni k -> [Integer]            -- distinct, ascending
+  asInteger     :: k -> Maybe Integer
+  dispersionSet :: Uni k -> Uni k -> [Integer]   -- Step 2.1; default resultantShifts
 
 gosperForm         :: SummationField k => Uni k -> Uni k -> GosperForm k   -- Step 2
 degreeCandidates   :: SummationField k => GosperForm k -> [Integer]        -- Step 3.1
@@ -3740,11 +3741,17 @@ gosper             :: SummationField k => Uni k -> Uni k -> Maybe (Uni k, Uni k)
   where a rational `h` is a root of the numerator only if it is a root of every coefficient of a
   monomial in the parameters, so of their GCD in ℚ[h] — §5.3's argument for a transcendental `α`.
   Its algebraic case, Example 5.3.1's ℚ(√2), has no field here and is not built.
-- **Step 2 by resultant**, as §5.3 gives it: `Resultantₙ(f(n), g(n+h))` over `Uni (Uni k)`, with `f`
-  and `g` replaced by their squarefree parts, its non-negative integer roots taken ascending, so
-  that `c` has least degree (Corollary 5.3.2), and `b`, `c` monic: the canonical form of
-  Theorem 5.3.1, which the unit tests compare exactly. The factorization alternative of §5.3's end
-  needs a factorizer over ℚ(v₁, …, vₖ), which there is not.
+- **Step 2's shifts by factorization over ℚ, by resultant over ℚ(v₁, …, vₖ).** The shifts `h ∈ ℕ`
+  at which `f(n)` and `g(n+h)` share a factor, the dispersion set, are taken ascending, so that `c`
+  has least degree (Corollary 5.3.2), and `b`, `c` are monic: the canonical form of Theorem 5.3.1,
+  which the unit tests compare exactly. As §5.3 gives it, the set is the non-negative integer roots
+  of `Resultantₙ(f(n), g(n+h))` over `Uni (Uni k)`, with `f` and `g` replaced by their squarefree
+  parts (`resultantShifts`, the class's default). Over ℚ that is slow: the resultant has degree
+  `deg f · deg g`, and finding its integer roots factors it, so degree 18 took 92 s. `Q` takes
+  §5.3's end's alternative instead. It factors `f` and `g` over ℤ, and an irreducible `u` of degree
+  `m` is `v(n+h)` only if `h = (u_{m−1} − v_{m−1})/(m v_m)`, one shift to check per pair: 0.04 s.
+  A property test holds the two to the same answer. `Frac v` keeps the resultant, because the
+  alternative needs a factorizer over ℚ(v₁, …, vₖ), and there is none.
 - **Step 3 by undetermined coefficients** over `k`, up to the largest of §5.4's candidates `d`;
   the unknown left free is zero. A rational summand's antidifference is not unique: for
   Example 5.4.1 it is `x(n) = −1`, `y(n) = −(n + 1)`. The system is triangular, so it is solved from
