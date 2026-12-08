@@ -117,15 +117,18 @@ factorsOverZ p =
 -- | The dispersion set as §5.3 gives it, over any field given its integer
 -- roots: the non-negative integer roots of @Resultantₙ(f(n), g(n+h))@,
 -- ascending, with @f@ and @g@ replaced by their squarefree parts, which have
--- the same irreducible factors. Empty when either is constant.
+-- the same irreducible factors. Empty when either is constant, zero
+-- included.
 --
 -- >>> resultantShifts integerRoots (fromCoefficients [2, 3, 1]) (fromCoefficients [-2, 1])
 -- [3,4]
 resultantShifts :: (Eq k, Field k, UnitNormal k) => (Uni k -> [Integer]) -> Uni k -> Uni k -> [Integer]
 resultantShifts roots f g
-  | Uni.degree f == Just 0 || Uni.degree g == Just 0 = []
+  | constantOrZero f || constantOrZero g = []
   | otherwise =
       let overH = Uni.mapCoefficients Uni.constant
           h = Uni.monomial 1 S.one
           r = resultant (overH (Uni.squarefreePart f)) (Uni.translate h (overH (Uni.squarefreePart g)))
        in filter (>= 0) (roots r)
+  where
+    constantOrZero p = maybe True (== 0) (Uni.degree p)

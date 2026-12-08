@@ -132,6 +132,13 @@ tests =
             let (f, g) = ratioF "n" "(a - 2) n + 1" "(a - 2) (n - 3) + 1"
             assertBool "the ratio is non-zero" (not (Uni.isZero f || Uni.isZero g))
             (dispersionSet f g, Dispersion.resultantShifts integerRoots f g) @?= ([3], [3]),
+          -- squarefreePart 0 divided by zero
+          testCase "the resultant's dispersion set is empty when either polynomial is zero" $
+            ( Dispersion.resultantShifts Dispersion.integerRoots S.zero (uq [1, 1]),
+              Dispersion.resultantShifts Dispersion.integerRoots (uq [1, 1]) S.zero,
+              Uni.squarefreePart (S.zero :: Uni Q)
+            )
+              @?= ([], [], S.zero),
           -- the resultant has degree 324, and factoring it took 92 s
           localOption (mkTimeout 10_000_000) $
             testCase "nine irreducible quadratics against themselves shifted by 7" $
@@ -155,7 +162,7 @@ tests =
           testCase "a vanishing pivot whose unknown the lower rows fix" $
             polynomialSolution (GosperForm (uq [1, 0, 1]) (uq [3, 3, 1]) (uq [1, -5])) @?= Just (uq [5, 1]),
           -- Σ 1/((k + 1)⋯(k + 300)): Case 2b with candidates 0 and 299, and
-          -- x = −1/299 a constant: the smaller candidate suffices, 6 ms, where
+          -- x = −1/299 a constant: the smaller candidate suffices, 70 μs, where
           -- solving to 299 takes 0.1 s.
           localOption (mkTimeout 10_000_000) $
             testCase "Σ 1/((k + 1)⋯(k + 300)) with a degree bound of 299, y = −(n + 300)/299" $

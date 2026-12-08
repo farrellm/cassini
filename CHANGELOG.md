@@ -12,10 +12,13 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   `Cassini.Poly.Fraction`. No builtin reaches it yet: the `Sum` surface form waits on `Pochhammer`
   and `Gamma` (D21). Step 2's shifts come from factoring over ℤ, not from a resultant, and over
   ℚ(v₁, …, vₖ) from the parameters' values at two points; Step 3 is solved as a triangular system,
-  its degree candidates smallest first. So `Σ 1/((k + 1)⋯(k + 300))` takes 6 ms, two polynomials of
+  its degree candidates smallest first. So `Σ 1/((k + 1)⋯(k + 300))` takes 70 μs, two polynomials of
   degree 18 sharing shifted factors 0.04 s, and Giambruno and Regev's sum over ℚ(n) 0.05 s. Over
   two or more parameters a large reduction in ℚ(v₁, …, vₖ) takes Zippel's GCD: a constructed sum
   over ℚ(a, b) that took over 120 s takes 0.5 s.
+
+* Fixed: `Uni.squarefreePart` of zero divided by zero, so `Dispersion.resultantShifts` threw when
+  either polynomial was zero; it is zero, and the dispersion set is empty.
 
 * Benchmarks of Gosper's algorithm (`bench/Bench/Summation.hs`, DESIGN.md §8.5): Step 3 and Step 2
   over ℚ, and the whole algorithm over ℚ(n), ℚ(a), ℚ(a, b) and ℚ(b, c, d, e), with rows added to

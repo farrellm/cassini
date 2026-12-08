@@ -3804,7 +3804,7 @@ gosper             :: SummationField k => Uni k -> Uni k -> Maybe (Uni k, Uni k)
   Case 2b's `(B − A)/λ` can be large when `x` is not. Under the largest bound the unknowns above a
   smaller one have non-zero pivots, and a solution within it is the one that sets them to zero, so
   the answer is the largest bound's, which a property test checks. A large `(B − A)/λ` costs only
-  when the solution needs that degree: `Σ 1/((k + 1)⋯(k + K))` takes 6 ms at any `K`, and a
+  when the solution needs that degree: `Σ 1/((k + 1)⋯(k + K))` takes 70 μs at any `K`, and a
   solution of degree 1000 takes 1 s. `b(n−1)` is shifted once, for every candidate and for the
   answer, which saves 8% of Gosper's sum over ℚ(b, c, d, e). The columns `L(nⁱ)` are not shared
   between candidates, and `(n + 1)ⁱ` is not built from `(n + 1)ⁱ⁻¹`: at degree 60, keeping the
@@ -4744,7 +4744,7 @@ themselves shifted by 7 (13 ms, where their resultant has degree 324). Over ℚ(
 reducing by a multivariate GCD (§5.3), Giambruno and Regev's sum over ℚ(n) takes 42 ms and a
 constructed summable ratio over ℚ(a), with two linear factors in each of `P`, `D` and `R`, 0.10 s.
 Two rows guard the choice of GCD rung (§5.3): Gosper's sum over ℚ(b, c, d, e), whose GCDs are small
-and stay on the subresultant PRS (3 ms), and a constructed ratio over ℚ(a, b) with two factors in
+and stay on the subresultant PRS (2 ms), and a constructed ratio over ℚ(a, b) with two factors in
 `P`, whose GCDs take Zippel's rung (0.5 s; over 120 s without it).
 
 Gröbner bases live in `cassini-slow`, benchmarked on a small fixed set of ideals **with a timeout** —

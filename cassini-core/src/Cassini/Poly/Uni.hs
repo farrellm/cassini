@@ -194,13 +194,15 @@ gcdMonic a b
 -- | @f / gcd(f, f′)@ over a field of characteristic zero: the product of
 -- @f@'s distinct irreducible factors. Not "Cassini.Poly.Factor"'s
 -- @squarefree@, which is Yun's algorithm on a 'Cassini.Poly.Multi.Multi'
--- and returns each factor with its multiplicity.
+-- and returns each factor with its multiplicity. Zero for zero.
 --
 -- >>> import Cassini.Algebra.Rational (Q)
 -- >>> coefficients (squarefreePart (fromCoefficients [1, 2, 1 :: Q]))
 -- [1 % 1,1 % 1]
 squarefreePart :: (Eq a, Field a) => Uni a -> Uni a
-squarefreePart f = E.quot f (gcdMonic f (derivative f))
+squarefreePart f
+  | isZero f = f
+  | otherwise = E.quot f (gcdMonic f (derivative f))
 
 -- | @n / d@ over a field in lowest terms, @d@ non-zero: their GCD divided
 -- out and @d@ made monic.
