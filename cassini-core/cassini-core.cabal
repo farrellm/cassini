@@ -77,8 +77,10 @@ library
     Cassini.Pattern.Sequence
     Cassini.Pattern.Syntactic
     Cassini.Poly.Convert
+    Cassini.Poly.Dispersion
     Cassini.Poly.Factor
     Cassini.Poly.Fp
+    Cassini.Poly.Fraction
     Cassini.Poly.GCD
     Cassini.Poly.GCD.Modular
     Cassini.Poly.Multi
@@ -93,6 +95,8 @@ library
     Cassini.Simplify.Rational
     Cassini.Simplify.Trig
     Cassini.Structure
+    Cassini.Summation.Field
+    Cassini.Summation.Gosper
     Cassini.Syntax.FullForm
     Cassini.Syntax.Lexer
     Cassini.Syntax.Parser
@@ -162,6 +166,7 @@ test-suite cassini-test
     Test.Cassini.Simplify.Infinity
     Test.Cassini.Simplify.Trig
     Test.Cassini.Structure
+    Test.Cassini.Summation
     Test.Cassini.Syntax
     Test.Cassini.Zero
     Test.Gen
@@ -287,6 +292,7 @@ benchmark cassini-bench
     Bench.Pattern
     Bench.Poly
     Bench.Simplify
+    Bench.Summation
     Bench.Trig
     Test.Inputs
 

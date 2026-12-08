@@ -37,6 +37,7 @@ module Cassini.Poly.Multi
     isZero,
     constantValue,
     occurring,
+    evaluate,
     degreeIn,
     leadingTerm,
     leadingCoefficient,
@@ -206,6 +207,22 @@ constantValue (Multi _ ts) = case Map.toList ts of
 occurring :: Multi v ord a -> [v]
 occurring (Multi (Vars vs) ts) =
   [v | (i, v) <- zip [0 ..] (V.toList vs), any (\(Monomial m) -> exponentAt i m > 0) (Map.keys ts)]
+
+-- | The value at a point, each variable given its value by the map; a
+-- variable the map omits is zero. Each variable is looked up once, not once
+-- per term.
+--
+-- >>> import Data.Map.Strict qualified as Map
+-- >>> evaluate (Map.fromList [('x', 2), ('y', 3)]) (x S.* y S.+ x S.+ constant 1)
+-- 9 % 1
+--
+-- >>> evaluate (Map.fromList [('y', 3)]) (x S.* y S.+ constant 1)
+-- 1 % 1
+evaluate :: (Ord v, Semiring a) => Map v a -> Multi v ord a -> a
+evaluate pt (Multi (Vars vs) ts) =
+  let values = V.toList (V.map (\v -> Map.findWithDefault S.zero v pt) vs)
+      term (Monomial m) c = c S.* S.product [x S.^ e | (x, e) <- zip values (U.toList m), e > 0]
+   in foldl' (S.+) S.zero (Map.mapWithKey term ts)
 
 -- | The degree in one variable; 'Nothing' for zero.
 --

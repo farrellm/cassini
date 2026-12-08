@@ -25,6 +25,7 @@ import Test.Cassini.Simplify.Elementary qualified
 import Test.Cassini.Simplify.Infinity qualified
 import Test.Cassini.Simplify.Trig qualified
 import Test.Cassini.Structure qualified
+import Test.Cassini.Summation qualified
 import Test.Cassini.Syntax qualified
 import Test.Cassini.Zero qualified
 import Test.Golden (goldenTests)
@@ -61,5 +62,6 @@ main = do
         Test.Cassini.Polynomial.tests,
         Test.Cassini.Calculus.tests,
         Test.Cassini.Syntax.tests,
+        Test.Cassini.Summation.tests,
         golden
       ]

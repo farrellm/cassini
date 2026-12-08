@@ -8,11 +8,18 @@
 -- @poly@ means rewriting this module and nothing above it. 'Uni' carries no
 -- variable: the caller of "Cassini.Poly.Multi"'s recursive view knows which
 -- variable it is univariate in.
+--
+-- Element-strict (§5.3): @poly@'s boxed vector would hold each coefficient
+-- as a thunk over its operands, so the ring and Euclidean operations, the
+-- constructors, 'shifted' and 'derivative' evaluate every coefficient of
+-- what they return. An algorithm that updates a polynomial step by step
+-- then does not hold every earlier step.
 module Cassini.Poly.Uni
   ( Uni,
     fromCoefficients,
     fromTerms,
     coefficients,
+    coefficient,
     constant,
     monomial,
     isZero,
@@ -21,7 +28,12 @@ module Cassini.Poly.Uni
     evaluate,
     derivative,
     extendedGcd,
+    gcdMonic,
+    squarefreePart,
+    lowestTerms,
     scale,
+    shifted,
+    translate,
     mapCoefficients,
     pseudoQuotRem,
     pseudoRemainder,
@@ -49,15 +61,29 @@ import Text.Show (Show (showsPrec), showParen, showString)
 newtype Uni a = Uni (VPoly a)
   deriving newtype (Eq, NFData)
 
-deriving newtype instance (Eq a, Semiring a) => Semiring (Uni a)
+instance (Eq a, Semiring a) => Semiring (Uni a) where
+  zero = Uni S.zero
+  one = Uni S.one
+  plus (Uni p) (Uni q) = forcing (S.plus p q)
+  times (Uni p) (Uni q) = forcing (S.times p q)
+  fromNatural = Uni . S.fromNatural
 
-deriving newtype instance (Eq a, Ring a) => Ring (Uni a)
+instance (Eq a, Ring a) => Ring (Uni a) where
+  negate (Uni p) = forcing (S.negate p)
+
+-- | The polynomial with every coefficient evaluated.
+forcing :: VPoly a -> Uni a
+forcing p = V.foldr seq () (P.unPoly p) `seq` Uni p
 
 -- | @poly@'s GCD, the reference §8.5 measures the ladder against. The
 -- ladder itself is "Cassini.Poly.GCD".
 deriving newtype instance (Eq a, Ring a, GcdDomain a) => GcdDomain (Uni a)
 
-deriving newtype instance (Eq a, Field a) => Euclidean (Uni a)
+instance (Eq a, Field a) => Euclidean (Uni a) where
+  degree (Uni p) = E.degree p
+  quotRem (Uni p) (Uni q) = let (u, r) = E.quotRem p q in (forcing u, forcing r)
+  quot (Uni p) (Uni q) = forcing (E.quot p q)
+  rem (Uni p) (Uni q) = forcing (E.rem p q)
 
 instance (Show a) => Show (Uni a) where
   showsPrec d p = showParen (d > 10) (showString "fromCoefficients " . showsPrec 11 (coefficients p))
@@ -75,7 +101,7 @@ instance (Eq a, UnitNormal a) => UnitNormal (Uni a) where
 -- >>> coefficients (fromCoefficients [1, 2, 0, 0 :: Integer])
 -- [1,2]
 fromCoefficients :: (Eq a, Semiring a) => [a] -> Uni a
-fromCoefficients = Uni . P.toPoly . V.fromList
+fromCoefficients = forcing . P.toPoly . V.fromList
 
 -- | From terms, each an exponent with its coefficient, in any order; the
 -- coefficients of equal exponents are added. One dense vector is built,
@@ -86,11 +112,18 @@ fromCoefficients = Uni . P.toPoly . V.fromList
 fromTerms :: (Eq a, Semiring a) => [(Word, a)] -> Uni a
 fromTerms ts =
   let n = foldl' (\acc (e, _) -> max acc (fromIntegral e + 1)) 0 ts
-   in Uni (P.toPoly (V.accum (S.+) (V.replicate n S.zero) [(fromIntegral e, c) | (e, c) <- ts]))
+   in forcing (P.toPoly (V.accum (S.+) (V.replicate n S.zero) [(fromIntegral e, c) | (e, c) <- ts]))
 
 -- | The coefficients, lowest degree first, with no trailing zeros.
 coefficients :: Uni a -> [a]
 coefficients (Uni p) = V.toList (P.unPoly p)
+
+-- | The coefficient of @x^i@; zero above the degree.
+--
+-- >>> coefficient 1 (fromCoefficients [1, 2 :: Integer])
+-- 2
+coefficient :: (Semiring a) => Word -> Uni a -> a
+coefficient i (Uni p) = fromMaybe S.zero (P.unPoly p V.!? fromIntegral i)
 
 -- | A constant.
 constant :: (Eq a, Semiring a) => a -> Uni a
@@ -126,7 +159,7 @@ evaluate x = foldr (\c acc -> c S.+ x S.* acc) S.zero . coefficients
 -- >>> coefficients (derivative (fromCoefficients [1, 2, 3 :: Integer]))
 -- [2,6]
 derivative :: (Eq a, Semiring a) => Uni a -> Uni a
-derivative (Uni p) = Uni (P.deriv p)
+derivative (Uni p) = forcing (P.deriv p)
 
 -- | @s@ and @t@ with @s a + t b = gcd(a, b)@, the GCD monic, by the
 -- extended Euclidean algorithm over a field.
@@ -145,6 +178,57 @@ extendedGcd a0 b0 = go a0 b0 S.one S.zero S.zero S.one
       | otherwise =
           let (q, r2) = E.quotRem r0 r1
            in go r1 r2 s1 (s0 S.- q S.* s1) t1 (t0 S.- q S.* t1)
+
+-- | The monic GCD over a field, by Euclid's algorithm; zero for two zeros.
+-- 'extendedGcd' runs the same loop, carrying the cofactors this does not
+-- build.
+--
+-- >>> import Cassini.Algebra.Rational (Q)
+-- >>> coefficients (gcdMonic (fromCoefficients [-2, 0, 2 :: Q]) (fromCoefficients [3, 3]))
+-- [1 % 1,1 % 1]
+gcdMonic :: (Eq a, Field a) => Uni a -> Uni a -> Uni a
+gcdMonic a b
+  | isZero b = monic a
+  | otherwise = gcdMonic b (E.rem a b)
+
+-- | @f / gcd(f, f′)@ over a field of characteristic zero: the product of
+-- @f@'s distinct irreducible factors. Not "Cassini.Poly.Factor"'s
+-- @squarefree@, which is Yun's algorithm on a 'Cassini.Poly.Multi.Multi'
+-- and returns each factor with its multiplicity. Zero for zero.
+--
+-- >>> import Cassini.Algebra.Rational (Q)
+-- >>> coefficients (squarefreePart (fromCoefficients [1, 2, 1 :: Q]))
+-- [1 % 1,1 % 1]
+squarefreePart :: (Eq a, Field a) => Uni a -> Uni a
+squarefreePart f
+  | isZero f = f
+  | otherwise = E.quot f (gcdMonic f (derivative f))
+
+-- | @n / d@ over a field in lowest terms, @d@ non-zero: their GCD divided
+-- out and @d@ made monic.
+--
+-- >>> import Cassini.Algebra.Rational (Q)
+-- >>> let (n, d) = lowestTerms (fromCoefficients [-1, 0, 1 :: Q]) (fromCoefficients [2, 2])
+-- >>> map coefficients [n, d]
+-- [[(-1) % 2,1 % 2],[1 % 1]]
+lowestTerms :: (Eq a, Field a) => Uni a -> Uni a -> (Uni a, Uni a)
+lowestTerms n d =
+  let g = gcdMonic n d
+      n' = E.quot n g
+      d' = E.quot d g
+      c = leadingCoefficient d'
+   in (dividedBy c n', dividedBy c d')
+
+-- | Divided by its leading coefficient; zero stays zero.
+monic :: (Eq a, Field a) => Uni a -> Uni a
+monic p
+  | isZero p = p
+  | otherwise = dividedBy (leadingCoefficient p) p
+
+-- | Every coefficient divided by @c@, non-zero. Not 'scale' by its inverse:
+-- over rational functions each product would reduce larger operands.
+dividedBy :: (Eq a, Field a) => a -> Uni a -> Uni a
+dividedBy c = mapCoefficients (`E.quot` c)
 
 -- | Every coefficient times @c@.
 scale :: (Eq a, Semiring a) => a -> Uni a -> Uni a
@@ -232,7 +316,16 @@ pseudoRemainder a@(Uni pa) b@(Uni pb) = case (degree a, degree b) of
       -- the m - n + 1 steps applied to what is left, below deg b
       V.fromList <$> forM [0 .. n - 1] (at (m - n + 1))
 
+-- | @p(x + s)@, by Horner's rule: a Taylor shift, not 'shifted'.
+--
+-- >>> coefficients (translate 1 (fromCoefficients [0, 0, 1 :: Integer]))
+-- [1,2,1]
+translate :: (Eq a, Ring a) => a -> Uni a -> Uni a
+translate s p = foldr (\c acc -> constant c S.+ acc S.* linear) S.zero (coefficients p)
+  where
+    linear = fromCoefficients [s, S.one]
+
 -- | @c x^k b@, by shifting and scaling @b@: a product with the dense
 -- monomial would multiply its @k@ zeros too.
 shifted :: (Eq a, Semiring a) => Word -> a -> Uni a -> Uni a
-shifted k c (Uni b) = Uni (P.scale k c b)
+shifted k c (Uni b) = forcing (P.scale k c b)

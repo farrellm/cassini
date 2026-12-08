@@ -11,6 +11,8 @@ import Cassini.Algebra.Rational (Q (..))
 import Cassini.Core.Expr (Expr)
 import Cassini.Poly.Convert (fromPolynomial, toPolynomial, variables)
 import Cassini.Poly.Factor (distinctDegree, equalDegree, factorFp, factorModularMulti, factorRational, factorUni, henselLift, recombine, squarefree, squarefreeFp, squarefreeRational)
+import Cassini.Poly.Fraction (Frac)
+import Cassini.Poly.Fraction qualified as Frac
 import Cassini.Poly.GCD (Rung (..), gcdRational, gcdUni, gcdWith, prsEuclidean, prsPrimitive, prsSubresultant, rungs)
 import Cassini.Poly.Multi (Lex, Multi)
 import Cassini.Poly.Multi qualified as Multi
@@ -18,11 +20,12 @@ import Cassini.Poly.Resultant (discriminantIn, resultant, resultantIn, resultant
 import Cassini.Poly.Uni (Uni)
 import Cassini.Poly.Uni qualified as Uni
 import Data.Euclidean qualified as E
+import Data.Map.Strict qualified as Map
 import Data.Ratio ((%))
 import Data.Semiring (Ring)
 import Data.Semiring qualified as S
 import Test.Kernel (eval, ff, parseInfix, std)
-import Test.QuickCheck (Gen, Property, chooseInt, chooseInteger, conjoin, counterexample, cover, elements, forAll, oneof, property, shuffle, sublistOf, vectorOf, (.&&.), (===), (==>))
+import Test.QuickCheck (Gen, Property, chooseInt, chooseInteger, conjoin, counterexample, cover, elements, forAll, oneof, property, shuffle, sublistOf, suchThat, vectorOf, (.&&.), (===), (==>))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
 import Test.Tasty.QuickCheck (testProperty)
@@ -43,12 +46,44 @@ tests =
           ringLaws "Multi" genMulti,
           ringLaws "Fp 7" (genFp @7),
           ringLaws "Uni (Fp 2)" (genUni (genFp @2)),
+          ringLaws "Frac" genFrac,
           unitLaws "Integer" (chooseInteger (-20, 20)),
           unitLaws "Q" genRational,
           unitLaws "Uni Integer" (genUni (chooseInteger (-5, 5))),
           unitLaws "Multi" genMulti,
           unitLaws "Fp 7" (genFp @7),
           unitLaws "Uni (Fp 3)" (genUni (genFp @3)),
+          unitLaws "Frac" genFrac,
+          testProperty "Multi: evaluating at a point is a ring homomorphism" $
+            forAll ((,,) <$> genPoint <*> genMulti <*> genMulti) $ \(pt, p, q) ->
+              Multi.evaluate pt (p S.+ q) === Multi.evaluate pt p S.+ Multi.evaluate pt q
+                .&&. Multi.evaluate pt (p S.* q) === Multi.evaluate pt p S.* Multi.evaluate pt q,
+          testProperty "Frac: evaluating at a point agrees with its numerator and denominator" $
+            forAll ((,) <$> genPoint <*> genFrac) $ \(pt, a) ->
+              let d = Multi.evaluate pt (Frac.denominatorOf a)
+               in Frac.evaluate pt a
+                    === if d == S.zero then Nothing else Just (Multi.evaluate pt (Frac.numeratorOf a) / d),
+          testProperty "Frac: a non-zero element times its inverse is one" $
+            forAll genFrac $
+              \a -> a /= S.zero ==> fmap (S.* a) (E.divide S.one a) === Just S.one,
+          testProperty "Frac: equality is equality as functions, n₁ d₂ = n₂ d₁" $
+            forAll genFracPair $ \(a, b) ->
+              cover 20 (a == b) "equal" $
+                (a == b) === (Frac.numeratorOf a S.* Frac.denominatorOf b == Frac.numeratorOf b S.* Frac.denominatorOf a),
+          testProperty "Frac: polynomialLcm is Multi's lcm up to a constant factor" $
+            let product3 = S.product <$> vectorOf 3 (genMulti `suchThat` (not . Multi.isZero))
+             in forAll ((,,) <$> product3 <*> product3 <*> product3) $ \(g, a, b) ->
+                  let (p, q) = (g S.* a, g S.* b)
+                      l = Frac.polynomialLcm p q
+                      m = E.lcm p q
+                   in cover 20 (Multi.termCount p + Multi.termCount q >= 16) "16 terms or more" $
+                        counterexample (show (l, m)) $
+                          maybe False (/= S.zero) (E.divide l m >>= Multi.constantValue),
+          testCase "Frac: one function in two layouts is stored the same" $
+            let d = Multi.variable x S.+ Multi.scale 2 (Multi.variable (expr "y"))
+                over vs = Frac.fraction S.one (Multi.withVars (Multi.vars (map expr vs)) d)
+                (a, b) = (over ["x", "y"], over ["y", "x"])
+             in (a == b, Frac.numeratorOf a == Frac.numeratorOf b, Frac.denominatorOf a == Frac.denominatorOf b) @?= (True, True, True),
           testCase "Q's division by zero is total: a = 0 · 0 + a" $
             (E.quotRem (Q (3 % 4)) (Q 0), E.quot (Q (3 % 4)) (Q 0), E.rem (Q (3 % 4)) (Q 0))
               @?= ((Q 0, Q (3 % 4)), Q 0, Q (3 % 4))
@@ -350,6 +385,35 @@ genSparseX = do
 -- | The variable the resultant laws eliminate.
 x :: Expr
 x = expr "x"
+
+-- | A rational function, numerator and denominator from 'genMulti'.
+genFrac :: Gen (Frac Expr)
+genFrac = do
+  n <- genMulti
+  d <- genMulti `suchThat` (not . Multi.isZero)
+  pure (Frac.fraction n d)
+
+-- | Two rational functions: unrelated, or one function built a second time
+-- from its numerator and denominator times a common factor, laid out in
+-- another order.
+genFracPair :: Gen (Frac Expr, Frac Expr)
+genFracPair =
+  oneof
+    [ (,) <$> genFrac <*> genFrac,
+      do
+        n <- genMulti
+        d <- genMulti `suchThat` (not . Multi.isZero)
+        k <- genMulti `suchThat` (not . Multi.isZero)
+        layout <- Multi.vars <$> shuffle pool
+        pure (Frac.fraction n d, Frac.fraction (Multi.withVars layout (n S.* k)) (Multi.withVars layout (d S.* k)))
+    ]
+
+-- | Values for some of 'pool', so that a variable the point omits, and is
+-- zero at, is common.
+genPoint :: Gen (Map Expr Q)
+genPoint = do
+  vs <- sublistOf pool
+  Map.fromList <$> traverse (\v -> (v,) <$> genRational) vs
 
 genMulti :: Gen P
 genMulti = do

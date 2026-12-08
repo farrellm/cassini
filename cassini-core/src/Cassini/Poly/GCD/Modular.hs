@@ -247,7 +247,7 @@ sparseImage seed vars skeleton a b = do
   guard (length images == count)
   solved <- forM (Map.toList byPower) $ \(e, ms) -> do
     let rows = [[monomialAt zs beta m | m <- ms] | (beta, _) <- images]
-        rhs = [coefficientAt e u | (_, u) <- images]
+        rhs = [Uni.coefficient e u | (_, u) <- images]
     cs <- solve rows rhs
     Just [(m, c) | (m, c) <- zip ms cs, c /= S.zero]
   Just (Map.fromList (concat solved))
@@ -259,7 +259,6 @@ sparseImage seed vars skeleton a b = do
           scale = monomialAt zs beta topMonomial
       guard (deg u == fromIntegral top && scale /= S.zero)
       Just (beta, Uni.scale scale u)
-    coefficientAt e u = fromMaybe S.zero (viaNonEmpty head (drop (fromIntegral e) (Uni.coefficients u)))
     pointsFrom s k =
       let s' = next s
           q = modulusOf (Proxy @p)

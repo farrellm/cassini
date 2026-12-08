@@ -4,6 +4,36 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* Gosper's algorithm (DESIGN.md §6.3, milestone 3a), as a library: `Cassini.Summation.Gosper` decides
+  whether a hypergeometric term, given by its term ratio, has a hypergeometric antidifference, and
+  returns it as a rational multiple of the term. It runs over ℚ and over ℚ(v₁, …, vₖ), the instances
+  of `Cassini.Summation.Field`'s class, so a summand
+  may have parameters, as `Binomial[n, k]` summed over `k` does. The second field is new, as
+  `Cassini.Poly.Fraction`. No builtin reaches it yet: the `Sum` surface form waits on `Pochhammer`
+  and `Gamma` (D21). Step 2's shifts come from factoring over ℤ, not from a resultant, and over
+  ℚ(v₁, …, vₖ) from the parameters' values at two points; Step 3 is solved as a triangular system,
+  its degree candidates smallest first. So `Σ 1/((k + 1)⋯(k + 300))` takes 70 μs, two polynomials of
+  degree 18 sharing shifted factors 0.04 s, and Giambruno and Regev's sum over ℚ(n) 0.05 s. Over
+  two or more parameters a large reduction in ℚ(v₁, …, vₖ) takes Zippel's GCD: a constructed sum
+  over ℚ(a, b) that took over 120 s takes 0.5 s.
+
+* Fixed: `Uni.squarefreePart` of zero divided by zero, so `Dispersion.resultantShifts` threw when
+  either polynomial was zero; it is zero, and the dispersion set is empty.
+
+* Fixed: over ℚ(v₁, …, vₖ), the integer roots cleared denominators by `Multi`'s `lcm`, always the
+  subresultant PRS, not the GCD rung `Frac` chooses (DESIGN.md §5.3). They take
+  `Fraction.polynomialLcm`: four denominators over ℚ(a, b) sharing factors of degree 7 took 1.3 s,
+  and take 67 ms.
+
+* Fixed: over ℚ(v₁, …, vₖ) in two or more parameters, the twenty points at which the dispersion
+  set is taken lay on one line, so a leading coefficient such as `a − 2b + c` vanished at all of
+  them and the slow resultant was taken. Each parameter after the first now takes a quadratic
+  modulo a prime (DESIGN.md §6.3). Gosper's sum over ℚ(b, c, d, e) allocates 8.5% less.
+
+* Benchmarks of Gosper's algorithm (`bench/Bench/Summation.hs`, DESIGN.md §8.5): Step 3 and Step 2
+  over ℚ, and the whole algorithm over ℚ(n), ℚ(a), ℚ(a, b) and ℚ(b, c, d, e), with rows added to
+  both baselines.
+
 * CI and the nightly run the benchmarks with `--hide-progress` (DESIGN.md §8.1): tasty's progress
   display allocates on its own thread while a benchmark runs, and the runtime counts it as the
   benchmark's, so a small, slow benchmark's figure moved by kilobytes between runs.

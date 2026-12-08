@@ -238,18 +238,21 @@ expose the API (the `containers`/`vector` convention).
 | `Cassini.Algebra.Class` | The coefficient-tower classes `semirings` does not supply (§5.3): from 2a, `UnitNormal`. |
 | `Cassini.Algebra.Rational` | `Q`, ℚ as a coefficient: `Rational` with `semirings` instances of its own (§5.3). |
 | `Cassini.Algebra.Modular` | `Fp p`, the integers modulo a type-level prime, with its field instances and `UnitNormal`; `withPrime` brings a prime chosen at run time to the type, and the two lists of primes the modular algorithms draw from (§5.3, §5.4, §5.5). From 2b. |
-| `Cassini.Poly.Uni` | Dense univariate over a coefficient ring. |
-| `Cassini.Poly.Multi` | Sparse distributed multivariate carrying its variables; operations align them (§5.2). Monomial order a type parameter. `.Internal` is the positional core for aligned inputs, with `Vars`, `Monomial` and the orders; the `Multi` record and its instances are here (§5.2). |
+| `Cassini.Poly.Uni` | Dense univariate over a coefficient ring; over a field, the monic GCD, squarefree part and lowest terms that the summation algorithms share (§6.3), from 3a. |
+| `Cassini.Poly.Multi` | Sparse distributed multivariate carrying its variables; operations align them (§5.2). Monomial order a type parameter. Evaluation at a point, a variable the point omits zero (from 3a). `.Internal` is the positional core for aligned inputs, with `Vars`, `Monomial` and the orders; the `Multi` record and its instances are here (§5.2). |
 | `Cassini.Poly.Convert` | The `Expr` ↔ polynomial bridge (§5.1). |
+| `Cassini.Poly.Dispersion` | Integer roots over ℚ and the dispersion set: over ℚ from the factors over ℤ, with the factors each shift shares, over any field from the resultant given its integer roots (§6.3). From 3a. |
 | `Cassini.Poly.GCD` | The GCD ladder (§5.4), and the dispatcher's choice of rung. |
 | `Cassini.Poly.GCD.Modular` | Rungs 4–5 over ℤ: Brown's dense modular GCD and Zippel's sparse interpolation, one CRT driver with two strategies for the image in 𝔽ₚ (§5.4). From 2b. |
 | `Cassini.Poly.Factor` | Squarefree, finite-field, Hensel, recombination, Kronecker substitution (§5.5). Squarefree (Yun) from 2a; the rest is 2b's. |
 | `Cassini.Poly.Fp` | Univariate polynomials over 𝔽ₚ on the residues: remainder, product and the Euclidean algorithms that `Factor` and `GCD.Modular` share, and their seeded generator (§5.4–§5.5). From 2b. |
+| `Cassini.Poly.Fraction` | `Frac v`, ℚ(v₁, …, vₖ): rational functions in named variables as a coefficient field, numerator and denominator in `Multi v Lex Q`, for the parameters of Gosper's algorithm (§5.3, §6.3), with its parameters and its value at a point, `Nothing` where the denominator vanishes, and an LCM of polynomials by its own GCD rung. Under `Poly`, not `Algebra`, because it is built on `Poly.Multi` and `Poly.GCD`: every `Algebra` module sits below `Poly`. From 3a. |
 | `Cassini.Poly.Resultant` | Resultants and subresultant PRS. |
 | `Cassini.Zero` | The layered zero test (§5.6). The other bridge. Layers 1–2, rational only (§4.8), from the control-flow track, for `Equal`; layers 3 and 3′ from 2a. |
 | `Cassini.Groebner` | Buchberger, then F4 (§6.1). |
 | `Cassini.Integrate.Rational`, `.Risch` | Rational and transcendental integration (§6.2). |
-| `Cassini.Summation.*` | Gosper, Zeilberger (§6.3). |
+| `Cassini.Summation.*` | Gosper, Zeilberger (§6.3). `.Gosper` from 3a. |
+| `Cassini.Summation.Field` | `SummationField`, the coefficient fields the summation algorithms share, with its instances for `Q` and `Frac v` (§6.3); apart from Gosper, so that Zeilberger need not import it. From 3a. |
 | `Cassini.Series`, `Cassini.Limit` | Truncated power series as a coefficient ring over §5.2's representations, and series-based limits (§6.4); `Cassini.Builtins.Calculus` converts to `SeriesData` and back (§6.5). |
 | `Cassini.Solve` | Fraction-free elimination and Gröbner-based polynomial systems (§6.4); returns triangular systems of polynomials, not `Expr` rules; `Solve` converts (§6.5). |
 
@@ -3236,6 +3239,16 @@ into a semantic interface, and is too coarse — defining `+` forces `*`. (Its o
 **The switching cost:** `Cassini.Poly.Uni` is a newtype over `VPoly`, not a re-export, so replacing
 `poly` means rewriting that module, not the GCD and factorization code above it.
 
+**`Uni` is element-strict** (from 3a). `VPoly`'s vector is boxed, and `poly`'s ring operations leave
+its coefficients as thunks, each holding its operands. An algorithm that updates a polynomial step by
+step then holds every earlier step: Gosper's Step 3 (§6.3) at `d = 1000` reached 426 MB of
+residency. So `Uni`'s `Semiring`, `Ring` and `Euclidean` instances are written out, not derived, and
+they, the constructors, `shifted` and `derivative` evaluate every coefficient of what they return.
+Step 3 at `d = 1000` then holds 1.3 MB, where forcing only its own residuals held 51 MB, and no
+benchmark row allocates more than 0.3% beyond its baseline; several allocate 3–8% less. The
+operations of `GcdDomain` stay derived: `poly`'s `gcd` is the reference §8.5 measures, not a step
+of an algorithm here.
+
 **`Cassini.Algebra.Class` as built at 2a is one class**, `UnitNormal` (`unit`, `normal`), the unit
 normal element of `references/papers/textbooks/geddes_czapor_labahn1992_*.pdf` §2.3. `semirings`
 defines `gcd` only up to a unit: its `GcdDomain (Ratio a)` answers 1 for every pair, and its `divide`
@@ -3254,6 +3267,24 @@ Euclid over an `Integral` dictionary, one `rem` at a time, where the rewrite to 
 fires only at a known `Integer`. On 400,000-bit operands a product reached through `Ring` took
 3.9 s against 0.13 s through `Semiring`, and a `Multi` quotient 4.8 s; over `Q` both take 0.15 s.
 `Q`'s `Show` is `Rational`'s, so a polynomial prints as it did.
+
+**ℚ(v₁, …, vₖ) is `Frac v`** (`Cassini.Poly.Fraction`, from 3a): a numerator and a denominator
+in `Multi v Lex Q`, reduced by `gcdRational` and scaled so that the denominator's leading coefficient
+is one, with `Semiring`, `Ring`, `GcdDomain`, `Euclidean`, `Field` and `UnitNormal` as `Q` has them.
+Which term leads depends on the layout (§5.2), so it is taken with the denominator's variables in
+ascending order, whatever the layout it was computed in: one function is stored as one numerator and
+one denominator, and `Eq` compares them. Every operation reduces by a multivariate GCD: it is a field
+for an algorithm's parameters, `n` in `Binomial[n, k]` summed over `k`, not for heavy arithmetic.
+The GCD is the dispatcher's rung (§5.4) for operands of 16 terms or more between them, and the
+subresultant PRS's below that: most reductions are small, and there Zippel's primes and
+interpolation cost more than they save, half as long again on Gosper's sum over ℚ(b, c, d, e). In
+one variable the dispatcher picks the subresultant rung anyway; in two, a constructed summable ratio
+over ℚ(a, b) took over 120 s by the subresultant PRS and takes 0.5 s by Zippel's. An LCM of
+denominators, which `Frac v`'s integer roots take (§6.3), goes through the same choice
+(`polynomialLcm`), not `Multi`'s `lcm`, which is always the subresultant PRS's: over ℚ(a, b), four
+denominators sharing factors of degree 7 took 1.3 s by `lcm` and take 67 ms.
+Gosper's examples over ℚ(n), ℚ(m) and ℚ(b, c, d, e) (§6.3) are why it exists; the `Algebra` row
+covers it.
 
 **`poly` is built with its `sparse` flag off.** Only its dense univariate `VPoly` is used —
 multivariate polynomials are `Cassini.Poly.Multi` (§5.2) — and the flag, on by default, enables
@@ -3707,6 +3738,96 @@ telescoping for definite sums), from `references/papers/textbooks/petkovsek_wilf
 Both are compact, resting on polynomial GCD, resultants and linear algebra over ℚ, so they are
 available as soon as §5.4 lands — the cheapest real Stage 3 capability, and a good first target.
 
+**Gosper as built at 3a.** `Cassini.Summation.Gosper` takes a hypergeometric term `t(n)` as its
+ratio `r(n) = t(n+1)/t(n)`, numerator and denominator in `Uni k`, and returns `y(n) = b(n−1) x(n) /
+c(n)`, numerator and monic denominator, such that `z(n) = y(n) t(n)` satisfies `z(n+1) − z(n) =
+t(n)`, or `Nothing`, which proves no hypergeometric `z` does. That is the book's `GosperFunction`;
+writing `y(n) t(n)` as a closed form is the `Sum` builtin's, and waits on D21.
+
+```haskell
+class (Eq k, Field k, UnitNormal k) => SummationField k where
+  integerRoots  :: Uni k -> [Integer]            -- distinct, ascending
+  asInteger     :: k -> Maybe Integer
+  dispersionSet :: Uni k -> Uni k -> [Integer]   -- Step 2.1; default resultantShifts integerRoots
+  shiftFactors  :: Uni k -> Uni k -> ([(Integer, Uni k)], Uni k, Uni k)
+                                                 -- Step 2.2: each s_h, and p, q; default by GCDs
+
+gosperForm         :: SummationField k => Uni k -> Uni k -> GosperForm k   -- Step 2
+degreeCandidates   :: SummationField k => GosperForm k -> [Integer]        -- Step 3.1
+polynomialSolution :: SummationField k => GosperForm k -> Maybe (Uni k)    -- Step 3.2
+solveUpTo          :: SummationField k => GosperForm k -> Integer -> Maybe (Uni k)
+gosper             :: SummationField k => Uni k -> Uni k -> Maybe (Uni k, Uni k)
+```
+
+- **Over any field of characteristic zero with integer roots.** Most of the source's worked
+  examples have parameters, so the coefficient field is a class, `Cassini.Summation.Field`'s, which
+  Zeilberger will share, with two instances: `Q`, whose
+  integer roots are the linear factors over ℤ (`factorUni`) with a root in ℤ; and `Frac v` (§5.3),
+  where a rational `h` is a root of the numerator only if it is a root of every coefficient of a
+  monomial in the parameters, so of their GCD in ℚ[h] — §5.3's argument for a transcendental `α`.
+  Its algebraic case, Example 5.3.1's ℚ(√2), has no field here and is not built.
+- **Step 2's shifts by factorization over ℚ, and over ℚ(v₁, …, vₖ) at points.** The shifts `h ∈ ℕ`
+  at which `f(n)` and `g(n+h)` share a factor, the dispersion set, are taken ascending, so that `c`
+  has least degree (Corollary 5.3.2), and `b`, `c` are monic: the canonical form of Theorem 5.3.1,
+  which the unit tests compare exactly. As §5.3 gives it, the set is the non-negative integer roots
+  of `Resultantₙ(f(n), g(n+h))` over `Uni (Uni k)`, with `f` and `g` replaced by their squarefree
+  parts (`resultantShifts`, which takes the field's integer roots, and with them is the class's
+  default). Over ℚ that is slow: the resultant has degree
+  `deg f · deg g`, and finding its integer roots factors it, so degree 18 took 92 s. `Q` takes
+  §5.3's end's alternative instead. It factors `f` and `g` over ℤ, and an irreducible `u` of degree
+  `m` is `v(n+h)` only if `h = (u_{m−1} − v_{m−1})/(m v_m)`, one shift to check per pair: 0.04 s.
+  Both, and ℚ's integer roots, are in `Cassini.Poly.Dispersion`, not in Gosper, for the summation
+  algorithms after it.
+  A property test holds the two to the same answer. Over ℚ(v₁, …, vₖ) that alternative would need
+  a factorizer, and there is none, but the resultant there is slower still: 2 s of Giambruno and
+  Regev's sum over ℚ(n). So `Frac v` gives the parameters rational values, at a point where no
+  denominator and neither leading coefficient in `n` vanishes. There the resultant's value is the
+  resultant of the values, so `Q`'s dispersion set of the values contains every true shift. It may
+  hold others, but they are harmless: Step 2 takes `gcd(p(n), q(n+h))` at each shift, and at one
+  of those it is 1. The sets at two points are intersected, which drops most of them. The points
+  are a fixed sequence, so the result is deterministic. The first parameter takes `2 + 37j` at the
+  `j`th, and each other a quadratic in `j` and its position modulo the prime 1009
+  (`evaluationPoints`): values affine in `j`, as they were at first, put all twenty points on one
+  line, so a leading coefficient such as `a − 2b + c` vanished at every one. If twenty points fail,
+  the resultant is the fallback. Giambruno and Regev's sum takes 0.05 s. A property test checks that the resultant's set
+  is contained in it.
+- **Step 2's factors `s_h` from the factorization over ℚ.** At each shift `h`, ascending, the source
+  takes `s_h = gcd(p(n), q(n+h))` and divides it out of `p`, and `s_h(n−h)` out of `q`, before the
+  next (`shiftFactors`, by default those GCDs). Over ℚ the pairs `u = v(n+h)` that gave the
+  dispersion set already give them: `s_h` is the product over its pairs of `u^min(eᵤ, eᵥ)`, the
+  multiplicities that smaller shifts left, which is exactly what the GCDs find. A property test
+  holds the two to the same answer. It is a third faster than the GCDs on degree 36 with shifts 3
+  and 7, but that step was a small part of Step 2 there. `Frac v` takes the GCDs, since it has no
+  factorizer.
+- **Step 3 by undetermined coefficients** over `k`, as a triangular system. A rational summand's
+  antidifference is not unique: for Example 5.4.1 it is `x(n) = −1`, `y(n) = −(n + 1)`; the unknown
+  a solution leaves free is zero. `L(nⁱ)`, for `L(x) = a(n) x(n+1) − b(n−1) x(n)`, has its top
+  coefficient in row `i + s`, never zero in Cases 1 and 2a, and in Case 2b `λ(i − (B − A)/λ)`, zero
+  at one `i` at most. So the system is solved from the top degree down, in `O(d²)` operations: that
+  unknown is carried as a parameter, and the rows left without a pivot either fix it or leave it
+  free. Each step's residual is evaluated, because `Uni` is element-strict (§5.3); left as thunks,
+  each would hold the one before, 426 MB at `d = 1000`. The candidates are tried ascending (`solveUpTo`), the first solution taken, because
+  Case 2b's `(B − A)/λ` can be large when `x` is not. Under the largest bound the unknowns above a
+  smaller one have non-zero pivots, and a solution within it is the one that sets them to zero, so
+  the answer is the largest bound's, which a property test checks. A large `(B − A)/λ` costs only
+  when the solution needs that degree: `Σ 1/((k + 1)⋯(k + K))` takes 70 μs at any `K`, and a
+  solution of degree 1000 takes 1 s. `b(n−1)` is shifted once, for every candidate and for the
+  answer, which saves 8% of Gosper's sum over ℚ(b, c, d, e). The columns `L(nⁱ)` are not shared
+  between candidates, and `(n + 1)ⁱ` is not built from `(n + 1)ⁱ⁻¹`: at degree 60, keeping the
+  columns nearly doubled the bytes the collector copied and saved nothing, and building the rows
+  from each other allocated 11% more than the closed form.
+- **What is left of Step 3's cost is the answer's size.** When `x(n)` needs degree `d`, it has
+  `d + 1` coefficients of about `d log d` bits each, and the solve is `O(d²)` operations on numbers
+  that size, a factor of `d` above its output. A different representation might close that gap,
+  but a better solver would not. Such inputs need Case 2b, a wide gap, and a solution that needs
+  it. The usual large-degree sums, such as `Σ (k + 1)⋯(k + K)`, get their degree through `c`
+  instead, which is cheap. Where one does arise, the compact closed form is a `Pochhammer` symbol,
+  which is the `Sum` builtin's (D21), not the solver's. **For that builtin:** `$RecursionLimit` and
+  `$IterationLimit` (§4.3) count evaluation steps, and a call into this library is one step, so
+  nothing bounds its time. A ratio such as `(n + 1)/(n + 10⁶ + 1)`, with a solution that needs that
+  degree, would run unbounded. The builtin decides what bounds it, for example a cap on `d` past
+  which `Sum` stays unevaluated, or `TimeConstrained` if it exists by then.
+
 Difference-field summation (Karr, and Schneider's Sigma extending it) is a separate track of
 comparable size to Risch, reaching nested sums and products Gosper–Zeilberger cannot. Sources:
 `references/papers/textbooks/karr1981_*.pdf` and `references/papers/textbooks/schneider2007_*.pdf`
@@ -3732,7 +3853,7 @@ converts at the boundary, in L4.
 | `Resultant[p, q, x]`, `Discriminant[p, x]` | §5.4's `Cassini.Poly.Resultant` | a polynomial in the remaining variables |
 | `Collect`, `Cancel`, `ExpandAll` | §4.12's `Cassini.Simplify.Rational`; `Cancel` needs §5.4 | expressions; `Cancel` removes only the common factors the GCD finds |
 | `Solve[eqns, vars]` | §6.4, in `Cassini.Solve` | `{{x -> a, …}, …}`, one rule list per solution. Degenerate and parametric systems (a coefficient that may be zero) are not split into cases: that needs conditional results (D22) |
-| `Sum`, `Product` | §4.13's iterators; §6.3 when a bound is symbolic | a closed form, or the input unevaluated; Gosper's closed forms are hypergeometric terms, which need `Pochhammer`/`Gamma` (D21) |
+| `Sum`, `Product` | §4.13's iterators; §6.3 when a bound is symbolic | a closed form, or the input unevaluated; Gosper's closed forms are hypergeometric terms, which need `Pochhammer`/`Gamma` (D21); and nothing bounds Gosper's time, which the builtin must (§6.3, "What is left of Step 3's cost") |
 | `Series[f, {x, x0, n}]` | §6.4 | `SeriesData[x, x0, coeffs, nmin, nmax, den]`, printed with `O[x]^n`; `Normal` drops the order term. Arithmetic on two `SeriesData` truncates to the smaller order |
 | `Limit[f, x -> a]` | §6.4 | a value, a `DirectedInfinity` (§4.15), or the input unevaluated — never a guess |
 | `Integrate` (tier 2) | §6.2's `integrateRational` | its log part is `RootSum[Function[t, R(t)], Function[t, t·Log[S(t, x)]]]`, which evaluates to explicit logarithms when `R` factors into linear factors over ℚ and stays symbolic otherwise; `D` of a `RootSum` distributes over its second argument |
@@ -4006,7 +4127,7 @@ procedure — which is exactly why the library's zero test has no such layer (§
 | `Zero` | `Just True` ⇒ the test evaluator gives 0 at random points; `Just False` ⇒ it gives nonzero somewhere | the soundness bugs §5.6 exists to prevent |
 | `Calculus` | `D` agrees with finite differences of the test evaluator | sign and chain-rule errors |
 | `Groebner` | every input reduces to 0 modulo the basis; all S-polynomials of basis pairs reduce to 0 | Buchberger's criterion, as a property |
-| `Summation` | Gosper's antidifference `T` satisfies `T(n+1) − T(n) ≡ t(n)` | the self-verifying trick, one section early |
+| `Summation` | Gosper's antidifference `T` satisfies `T(n+1) − T(n) ≡ t(n)`: checked as `r(n) y(n+1) − y(n) = 1`, exactly, over terms constructed summable — over ℚ and over ℚ(a) — which must be found, and over random ratios, whose answers when found must satisfy it | the self-verifying trick, one section early |
 | `Integrate` | `D (integrate f) ≡ f` | everything |
 
 Where a row says `≡` between results of different algorithms, it means `isZero (a − b) == Just True`;
@@ -4619,6 +4740,18 @@ it at total degree 2 (2.7 ms against 3.1 and 3.4), ahead at 3 (7.5 ms and 9.7 ag
 far ahead at 5 (45 ms and 42 against 3.2 s and 8 GB allocated). That crossover is the dispatcher's
 (§5.4): one variable, subresultant; more, Zippel. Factorization at size is `cassini-slow`'s: each
 case there checks its answer and fails past its timeout, at two minutes.
+
+**Gosper's algorithm** (§6.3, `bench/Bench/Summation.hs`), added after 3a so that the changes to
+its substrate are measured: one row for each step that has had a cost worth guarding, each input a
+case `Test.Cassini.Summation` checks the answer of. Over ℚ, Step 3 is `Σ 1/((k + 1)⋯(k + 300))`
+(70 μs, Case 2b with candidates 0 and 299) and a wide gap, `ρ = (n + 1)/(n + 41)` with a solution
+of degree 3 (0.63 ms); Step 2 is the dispersion set of nine irreducible quadratics against
+themselves shifted by 7 (13 ms, where their resultant has degree 324). Over ℚ(v), every operation
+reducing by a multivariate GCD (§5.3), Giambruno and Regev's sum over ℚ(n) takes 42 ms and a
+constructed summable ratio over ℚ(a), with two linear factors in each of `P`, `D` and `R`, 0.10 s.
+Two rows guard the choice of GCD rung (§5.3): Gosper's sum over ℚ(b, c, d, e), whose GCDs are small
+and stay on the subresultant PRS (1.6 ms), and a constructed ratio over ℚ(a, b) with two factors in
+`P`, whose GCDs take Zippel's rung (0.5 s; over 120 s without it).
 
 Gröbner bases live in `cassini-slow`, benchmarked on a small fixed set of ideals **with a timeout** —
 a double-exponential benchmark without one eventually becomes a hang. The number to watch is the
@@ -5284,6 +5417,35 @@ Waits for 2a. **Done when** `Cassini.Summation.Gosper` reproduces the worked exa
 antidifference, and its `Summation` row passes. This is the library milestone: the `Sum` surface
 form for a symbolic bound needs `Pochhammer`/`Gamma`, and so fires D21.
 
+**Done 2026-12-07.** `Cassini.Summation.Gosper` reproduces every worked example of the Gosper chapter
+of `petkovsek_wilf_zeilberger1996_*.pdf` but one, as unit tests: Examples 5.2.1, 5.3.2 and 5.4.1,
+the factorization and the degree candidates compared exactly; 5.5.1, `Σ k!`, and §5.5's
+`Σ Binomial[n, k]` over ℚ(n), the two with no hypergeometric antidifference, `Nothing`; 5.5.2; and
+§5.5's sessions, `(−1)^k Binomial[n, k]` over ℚ(n), AMM problem 10229 over ℚ(m), `Binomial[2n,
+n]/4^n` summed one to four times, the induction step over ℚ(s), Gosper's own sum over ℚ(b, c, d,
+e), Maple's `Σ 4^k/Binomial[2k, k]` and Giambruno and Regev's sum over ℚ(n), each answer `y`
+checked against (5.2.2) and, where the book's closed form fixes it, against that. The one not
+reproduced is Example 5.3.1, integer roots over ℚ(√2), an algebraic field there is not (§6.3). The
+`Summation` row passes, at 100 tests a run and 1,000 on three seeds. Every check passes under both
+`intern` settings with `-Werror`: `cassini-test`, `hlint`, `ormolu`, the layering fixtures, the
+common stanzas, the Haddock floor and the doctests.
+
+- **Tests.** The `Summation` row (§7.3): constructed summable ratios over ℚ and over ℚ(a), each
+  answer found and satisfying (5.2.2), and random ratios over ℚ, any answer found satisfying it;
+  about 16% of those are summable. The `Algebra` row gains `Frac`. The ℚ(a) property draws at most
+  one linear factor each where the ℚ one draws two: with two it took 35 s a run, every operation in
+  ℚ(a) reducing by a multivariate GCD (§5.3).
+- **No oracle or corpus work**: the milestone names none, and nothing a user types reaches Gosper
+  until the `Sum` builtin does. Benchmarks came after it, to measure its follow-ups (§8.5).
+
+The departures it found are recorded in their sections:
+
+- `Frac`, ℚ(v₁, …, vₖ) as a coefficient field (§2.2, §5.3);
+- Gosper over a `SummationField`, Step 2 by factorization over ℚ and at points over
+  ℚ(v₁, …, vₖ), Step 3's free unknowns, and the algebraic case not built (§6.3);
+- the `Summation` row checked as (5.2.2), exactly (§7.3);
+- D21 answered and deferred again.
+
 #### 3b — rational integration (§6.2 tier 2)
 
 Waits for 2a. `integrateRational`, `RootSum` (§6.5) with `D` distributing over it, and `Integrate`
@@ -5390,7 +5552,7 @@ answer, not a deletion.
 | D18 | Identities that hold only over ℝ are not applied: log expansion and contraction, `Log[E^x] → x`, `(E^x)^w → E^(w·x)` for non-integer `w`, `PowerExpand` (§4.11) | an assumptions mechanism that can state "`x` is real" |
 | D19 | No `TrigToExp`/`ExpToTrig`, and no `E^(I π) → -1` (§4.12) | exact complex numbers in `Number` (§3.1), a neighbour of D9 |
 | D20 | No complex numbers: `I` is a symbol, and `Re`, `Im`, `Conjugate`, `Arg` and `DirectedInfinity` directions other than `±1` are absent. The open choice is a Gaussian-rational `Number` constructor versus symbolic `I` with `I^2 → -1` | D19's trigger; or `Solve` needing the roots of a quadratic with negative discriminant |
-| D21 | No special functions beyond §4.11: `Gamma`, `Pochhammer`, `Erf`, `Ei`, `PolyLog` absent. The inverse hyperbolic functions (`ArcSinh` … `ArcCsch`) are elementary but absent too; they would join §4.11 by its pattern | Gosper (§6.3) landing — its closed forms need `Pochhammer`/`Gamma` first; transcendental Risch (§6.2) proving a result non-elementary, where `Erf`/`Ei` would be the answer |
+| D21 | No special functions beyond §4.11: `Gamma`, `Pochhammer`, `Erf`, `Ei`, `PolyLog` absent. The inverse hyperbolic functions (`ArcSinh` … `ArcCsch`) are elementary but absent too; they would join §4.11 by its pattern. **Fired 2026-12-07 at milestone 3a, and deferred again:** 3a is the library milestone, and `Cassini.Summation.Gosper` returns the rational `y(n)` of `z(n) = y(n) t(n)`, which needs no special function. `Pochhammer` and `Gamma` are needed to write `z(n)` as a closed form, which is the `Sum` builtin's work for a symbolic bound (§6.5), and that is not built | the `Sum` builtin for a symbolic bound (§6.5) being built — Gosper's closed forms need `Pochhammer`/`Gamma` first; transcendental Risch (§6.2) proving a result non-elementary, where `Erf`/`Ei` would be the answer |
 | D22 | No conditional results (`ConditionalExpression`, `Piecewise`): a generic answer is returned, e.g. `∫xⁿ` assumes `n ≠ -1` | tier-1 integration rules (§6.2) or `Solve` (§6.5) needing to report a case split rather than drop it |
 | D23 | **Confirmed 2026-11-11** against WL 15.0.1: `f[x_] := (If[True, Return[1]]; 2)` gives `f[0]` as `1`, and a `Return` in a `Do` inside `g` exits the loop and not `g`, as §4.13 reads the page. **Answered 2026-09-25:** `Return` is `UReturn`, caught by the innermost loop or user-rule application, per `wolfram_ref_return.html` (§4.13) | the regression case for `Return` inside `If` in a compound body disagreeing with §4.13 |
 | D24 | Radical normalization extracts prime-power factors, and merges coefficients, only for primes below a bound `B`, **set at 1024 with the elementary-functions track**, which built §4.15's steps 1–6, and does not split radicands with two or more distinct prime factors (§4.15), so it is canonical only for radicands that are a prime below `B` or a power of one | an oracle (§7.5) or zero-test case failing because two spellings of one radical survived |
