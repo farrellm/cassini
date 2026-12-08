@@ -10,6 +10,7 @@
 module Cassini.Summation.Field
   ( SummationField (..),
     shiftFactorsByGcd,
+    evaluationPoints,
   )
 where
 
@@ -92,14 +93,14 @@ instance SummationField Q where
 -- dispersion set is a superset of theirs. A shift it adds is harmless:
 -- Gosper's Step 2 takes the GCD at each shift, and at that one it is 1. The
 -- sets at two points are intersected, which drops most of those. The points
--- are a fixed sequence; if twenty fail, the resultant is used.
+-- are 'evaluationPoints'; if all twenty fail, the resultant is used.
 instance (Ord v) => SummationField (Frac v) where
   dispersionSet f g = case mapMaybe atPoint points of
     (f1, g1) : (f2, g2) : _ -> let s2 = dispersionSet f2 g2 in filter (`elem` s2) (dispersionSet f1 g1)
     _ -> Dispersion.resultantShifts integerRoots f g
     where
       parameters = sortNub (concatMap Frac.parameters (Uni.coefficients f <> Uni.coefficients g))
-      points = [Map.fromList (zip parameters [fromInteger (2 + 37 * j + 101 * m) | m <- [0 ..]]) | j <- [0 .. 19]]
+      points = evaluationPoints parameters
       atPoint pt = (,) <$> valueAt pt f <*> valueAt pt g
       valueAt pt p = do
         cs <- traverse (Frac.evaluate pt) (Uni.coefficients p)
@@ -115,3 +116,16 @@ instance (Ord v) => SummationField (Frac v) where
             [(Map.fromList m, [(i, q)]) | (i, n) <- zip [0 :: Word ..] numerators, (m, q) <- Multi.toTerms n]
      in integerRoots (foldl' Uni.gcdMonic S.zero [Uni.fromTerms ts | ts <- Map.elems byMonomial])
   asInteger x = constantValue x >>= asInteger
+
+-- | Twenty points, fixed so that the dispersion set is deterministic. The
+-- first parameter takes @2 + 37j@ at the @j@th; each other a value from
+-- @2@ to @1010@ by a quadratic modulo the prime 1009 in @j@ and its
+-- position. Values affine in @j@, as each parameter had once, put all
+-- twenty on one line, so that a leading coefficient such as @a − 2b + c@
+-- vanished at every one and the resultant was taken.
+evaluationPoints :: (Ord v) => [v] -> [Map v Q]
+evaluationPoints vs = [Map.fromList (zip vs (map (fromInteger . value j) [0 ..])) | j <- [0 .. 19]]
+  where
+    value :: Integer -> Integer -> Integer
+    value j 0 = 2 + 37 * j
+    value j m = let i = 20 * m + j in 2 + (7919 * i * i + 104729 * i + 13) `mod` 1009

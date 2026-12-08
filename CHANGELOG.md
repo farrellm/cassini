@@ -25,6 +25,11 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   `Fraction.polynomialLcm`: four denominators over ℚ(a, b) sharing factors of degree 7 took 1.3 s,
   and take 67 ms.
 
+* Fixed: over ℚ(v₁, …, vₖ) in two or more parameters, the twenty points at which the dispersion
+  set is taken lay on one line, so a leading coefficient such as `a − 2b + c` vanished at all of
+  them and the slow resultant was taken. Each parameter after the first now takes a quadratic
+  modulo a prime (DESIGN.md §6.3). Gosper's sum over ℚ(b, c, d, e) allocates 8.5% less.
+
 * Benchmarks of Gosper's algorithm (`bench/Bench/Summation.hs`, DESIGN.md §8.5): Step 3 and Step 2
   over ℚ, and the whole algorithm over ℚ(n), ℚ(a), ℚ(a, b) and ℚ(b, c, d, e), with rows added to
   both baselines.

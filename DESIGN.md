@@ -3785,8 +3785,11 @@ gosper             :: SummationField k => Uni k -> Uni k -> Maybe (Uni k, Uni k)
   resultant of the values, so `Q`'s dispersion set of the values contains every true shift. It may
   hold others, but they are harmless: Step 2 takes `gcd(p(n), q(n+h))` at each shift, and at one
   of those it is 1. The sets at two points are intersected, which drops most of them. The points
-  are a fixed sequence, so the result is deterministic. If twenty points fail, the resultant is the
-  fallback. Giambruno and Regev's sum takes 0.05 s. A property test checks that the resultant's set
+  are a fixed sequence, so the result is deterministic. The first parameter takes `2 + 37j` at the
+  `j`th, and each other a quadratic in `j` and its position modulo the prime 1009
+  (`evaluationPoints`): values affine in `j`, as they were at first, put all twenty points on one
+  line, so a leading coefficient such as `a − 2b + c` vanished at every one. If twenty points fail,
+  the resultant is the fallback. Giambruno and Regev's sum takes 0.05 s. A property test checks that the resultant's set
   is contained in it.
 - **Step 2's factors `s_h` from the factorization over ℚ.** At each shift `h`, ascending, the source
   takes `s_h = gcd(p(n), q(n+h))` and divides it out of `p`, and `s_h(n−h)` out of `q`, before the
@@ -4747,7 +4750,7 @@ themselves shifted by 7 (13 ms, where their resultant has degree 324). Over ℚ(
 reducing by a multivariate GCD (§5.3), Giambruno and Regev's sum over ℚ(n) takes 42 ms and a
 constructed summable ratio over ℚ(a), with two linear factors in each of `P`, `D` and `R`, 0.10 s.
 Two rows guard the choice of GCD rung (§5.3): Gosper's sum over ℚ(b, c, d, e), whose GCDs are small
-and stay on the subresultant PRS (2 ms), and a constructed ratio over ℚ(a, b) with two factors in
+and stay on the subresultant PRS (1.6 ms), and a constructed ratio over ℚ(a, b) with two factors in
 `P`, whose GCDs take Zippel's rung (0.5 s; over 120 s without it).
 
 Gröbner bases live in `cassini-slow`, benchmarked on a small fixed set of ideals **with a timeout** —

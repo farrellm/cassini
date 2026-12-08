@@ -140,6 +140,6 @@ All.Summation.Gosper over ℚ.Σ 1/((k + 1)⋯(k + 300)),70020673,1220528,115473
 "All.Summation.dispersion over ℚ, nine quadratics shifted by 7",12707533425,944957966,27800776,122723,6291456
 All.Summation.Gosper over ℚ(v).Giambruno and Regev's sum over ℚ(n),41606485725,3833774548,77913848,557577,7340032
 All.Summation.Gosper over ℚ(v).two factors each over ℚ(a),99905226250,4231483610,97578526,1465878,7340032
-"All.Summation.Gosper over ℚ(v).Gosper's sum over ℚ(b, c, d, e)",2052290025,171905634,3897387,7767,7340032
+"All.Summation.Gosper over ℚ(v).Gosper's sum over ℚ(b, c, d, e)",1557569812,106602024,3565340,6597,7340032
 "All.Summation.Gosper over ℚ(v).two factors in P over ℚ(a, b)",411365634400,36277536646,861604250,28283605,10485760
 All.EndToEnd.workload,35520533500,3314516854,117546453,1955658,96468992

@@ -19,7 +19,7 @@ import Cassini.Poly.Multi (Lex, Multi)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Uni (Uni)
 import Cassini.Poly.Uni qualified as Uni
-import Cassini.Summation.Field (SummationField (..), shiftFactorsByGcd)
+import Cassini.Summation.Field (SummationField (..), evaluationPoints, shiftFactorsByGcd)
 import Cassini.Summation.Gosper (GosperForm (..), degreeCandidates, gosper, gosperForm, polynomialSolution, solveUpTo)
 import Data.Ratio ((%))
 import Data.Semiring qualified as S
@@ -132,6 +132,11 @@ tests =
             let (f, g) = ratioF "n" "(a - 2) n + 1" "(a - 2) (n - 3) + 1"
             assertBool "the ratio is non-zero" (not (Uni.isZero f || Uni.isZero g))
             (dispersionSet f g, Dispersion.resultantShifts integerRoots f g) @?= ([3], [3]),
+          -- the points were once on a line, where these vanished at all twenty
+          testCase "over ℚ(a, b, c), the points are not on a line" $
+            let usable t = length [pt | pt <- evaluationPoints (map expr ["a", "b", "c"]), Frac.evaluate pt (frac t) /= Just 0]
+                frac = Frac.fromPolynomial . poly
+             in (usable "a - 2 b + c", usable "b - a - 101", usable "c - 2 b + a") @?= (20, 20, 20),
           -- squarefreePart 0 divided by zero
           testCase "the resultant's dispersion set is empty when either polynomial is zero" $
             ( Dispersion.resultantShifts Dispersion.integerRoots S.zero (uq [1, 1]),
