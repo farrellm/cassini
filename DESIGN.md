@@ -3265,6 +3265,11 @@ Which term leads depends on the layout (§5.2), so it is taken with the denomina
 ascending order, whatever the layout it was computed in: one function is stored as one numerator and
 one denominator, and `Eq` compares them. Every operation reduces by a multivariate GCD: it is a field
 for an algorithm's parameters, `n` in `Binomial[n, k]` summed over `k`, not for heavy arithmetic.
+The GCD is the dispatcher's rung (§5.4) for operands of 16 terms or more between them, and the
+subresultant PRS's below that: most reductions are small, and there Zippel's primes and
+interpolation cost more than they save, half as long again on Gosper's sum over ℚ(b, c, d, e). In
+one variable the dispatcher picks the subresultant rung anyway; in two, a constructed summable ratio
+over ℚ(a, b) took over 120 s by the subresultant PRS and takes 0.5 s by Zippel's.
 Gosper's examples over ℚ(n), ℚ(m) and ℚ(b, c, d, e) (§6.3) are why it exists; the `Algebra` row
 covers it.
 
@@ -4714,6 +4719,9 @@ of degree 3 (0.63 ms); Step 2 is the dispersion set of nine irreducible quadrati
 themselves shifted by 7 (13 ms, where their resultant has degree 324). Over ℚ(v), every operation
 reducing by a multivariate GCD (§5.3), Giambruno and Regev's sum over ℚ(n) takes 42 ms and a
 constructed summable ratio over ℚ(a), with two linear factors in each of `P`, `D` and `R`, 0.10 s.
+Two rows guard the choice of GCD rung (§5.3): Gosper's sum over ℚ(b, c, d, e), whose GCDs are small
+and stay on the subresultant PRS (3 ms), and a constructed ratio over ℚ(a, b) with two factors in
+`P`, whose GCDs take Zippel's rung (0.5 s; over 120 s without it).
 
 Gröbner bases live in `cassini-slow`, benchmarked on a small fixed set of ideals **with a timeout** —
 a double-exponential benchmark without one eventually becomes a hang. The number to watch is the

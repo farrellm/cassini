@@ -31,7 +31,7 @@ where
 
 import Cassini.Algebra.Class (UnitNormal (..), divideExactly)
 import Cassini.Algebra.Rational (Q)
-import Cassini.Poly.GCD (Rung (..), gcdRational)
+import Cassini.Poly.GCD (Rung (..), dispatch, gcdFits, gcdRational)
 import Cassini.Poly.Multi (Lex, Multi)
 import Cassini.Poly.Multi qualified as Multi
 import Data.Euclidean (Euclidean (..), Field, GcdDomain (..))
@@ -55,13 +55,27 @@ fraction n d
   | Multi.isZero n || Multi.isZero d = Frac S.zero S.one
   | Just c <- Multi.constantValue d = Frac (Multi.scale (recip c) n) S.one
   | otherwise =
-      let g = gcdRational Subresultant n d
+      let g = gcdRational (rung n d) n d
           n' = divideExactly n g
           d' = divideExactly d g
           -- A variable that occurs only in the numerator has exponent zero
           -- in every term of the denominator, so it cannot change which leads.
           u = recip (Multi.leadingCoefficient (Multi.withVars (Multi.vars (sort (Multi.occurring d'))) d'))
        in Frac (Multi.scale u n') (Multi.scale u d')
+
+-- | The GCD rung for a fraction's reduction: the dispatcher's (§5.4) for
+-- operands of 16 terms or more between them, and the subresultant PRS's
+-- below that, and for exponents past the dense limit, which it handles.
+-- Small reductions are most of them, and Zippel's rung pays its primes and
+-- interpolation on each: Gosper's sum over ℚ(b, c, d, e) took half as long
+-- again by the dispatcher. At two factors over ℚ(a, b), the subresultant
+-- PRS took over 120 s, and Zippel's 0.5 s.
+rung :: (Ord v) => Multi v Lex Q -> Multi v Lex Q -> Rung
+rung n d
+  | Multi.termCount n + Multi.termCount d < 16 = Subresultant
+  | otherwise = case dispatch n d of
+      Subresultant -> Subresultant
+      r -> if gcdFits n d then r else Subresultant
 
 -- | A polynomial as a rational function.
 fromPolynomial :: (Ord v) => Multi v Lex Q -> Frac v

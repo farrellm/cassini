@@ -37,7 +37,11 @@ benchmarks =
         [ env (pure giambrunoRegev) $ \r ->
             bench "Giambruno and Regev's sum over ℚ(n)" (nf (uncurry gosper) r),
           env (pure parametric) $ \r ->
-            bench "two factors each over ℚ(a)" (nf (uncurry gosper) r)
+            bench "two factors each over ℚ(a)" (nf (uncurry gosper) r),
+          env (pure gosperOut17) $ \r ->
+            bench "Gosper's sum over ℚ(b, c, d, e)" (nf (uncurry gosper) r),
+          env (pure twoParameters) $ \r ->
+            bench "two factors in P over ℚ(a, b)" (nf (uncurry gosper) r)
         ]
     ]
 
@@ -97,6 +101,29 @@ parametric =
         ((n S.+ a) S.* (num 2 S.* n S.+ S.one))
         ((n S.+ a S.+ num (3 / 2)) S.* (n S.- S.one))
         ((n S.- a) S.* (n S.+ num 2))
+
+-- | Gosper's sum, PWZ §5.5 Out[17]:
+-- @(b n² + c n + d)/(b (n + 1)² + c (n + 1) + e)@. Its GCDs are small, and
+-- 'Frac' takes them by the subresultant PRS (§5.3).
+gosperOut17 :: (UF, UF)
+gosperOut17 =
+  let n = var
+      quad m k = param "b" S.* pow m 2 S.+ param "c" S.* m S.+ param k
+   in (quad n "d", quad (n S.+ S.one) "e")
+
+-- | Summable by construction over ℚ(a, b), with two linear factors in @P@
+-- and one in each of @D@ and @R@. Its GCDs are large enough that 'Frac'
+-- takes them by Zippel's rung (§5.3): by the subresultant PRS it took over
+-- 120 s.
+twoParameters :: (UF, UF)
+twoParameters =
+  let n = var
+      a = param "a"
+      b = param "b"
+   in summable
+        ((n S.+ a) S.* (num 2 S.* n S.+ b))
+        (n S.+ a S.+ b)
+        (n S.- a)
 
 -- | The ratio @P(n) S(n+1) / (D(n+1) S(n))@ with @S = P R(n+1) − D R(n)@,
 -- whose antidifference is @T(n)@ with @T(n+1)/T(n) = P R(n+1)/(D R(n))@;
