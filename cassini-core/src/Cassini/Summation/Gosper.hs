@@ -115,14 +115,28 @@ caseTwo a b = degree a == degree b && Uni.leadingCoefficient a == Uni.leadingCoe
 -- it after the last column is the rows no column has a pivot in, and must
 -- vanish, which fixes @t@ or leaves it free, and then zero.
 polynomialSolution :: (SummationField k) => GosperForm k -> Maybe (Uni k)
-polynomialSolution form = asum [solveUpTo form d | d <- degreeCandidates form]
+polynomialSolution form = solveFrom (shiftedB form) form
+
+-- | 'polynomialSolution' given @b(n−1)@, which 'gosper' shares.
+solveFrom :: (SummationField k) => Uni k -> GosperForm k -> Maybe (Uni k)
+solveFrom b1 form = asum [solveWith b1 form d | d <- degreeCandidates form]
 
 -- | A solution of (5.2.6) of degree at most @d@, by the triangular solve
 -- 'polynomialSolution' describes; 'Nothing' when there is none.
 solveUpTo :: (SummationField k) => GosperForm k -> Integer -> Maybe (Uni k)
-solveUpTo (GosperForm a b c) d = do
-  let b1 = Uni.translate (S.negate S.one) b
-      s
+solveUpTo form = solveWith (shiftedB form) form
+
+-- | @b(n−1)@.
+shiftedB :: (Eq k, S.Ring k) => GosperForm k -> Uni k
+shiftedB form = Uni.translate (S.negate S.one) form.formB
+
+-- | The triangular solve for degree at most @d@, given @b(n−1)@. Each
+-- column @L(nⁱ) = a(n) (n + 1)ⁱ − b(n−1) nⁱ@ is built when its step needs
+-- it, and is garbage after: candidates do not share them, which at degree
+-- 60 cost more in retention than it saved.
+solveWith :: (SummationField k) => Uni k -> GosperForm k -> Integer -> Maybe (Uni k)
+solveWith b1 (GosperForm a b c) d = do
+  let s
         | caseTwo a b = degree a - 1
         | otherwise = max (degree a) (degree b)
       column i = a S.* binomialRow i S.- Uni.shifted (fromInteger i) S.one b1
@@ -175,8 +189,9 @@ gosper num den
   | Uni.isZero num || Uni.isZero den = Nothing
   | otherwise = do
       let form = gosperForm num den
-      x <- polynomialSolution form
-      pure (Uni.lowestTerms (Uni.translate (S.negate S.one) form.formB S.* x) form.formC)
+          b1 = shiftedB form
+      x <- solveFrom b1 form
+      pure (Uni.lowestTerms (b1 S.* x) form.formC)
 
 -- * Degrees and coefficients
 

@@ -3795,7 +3795,11 @@ gosper             :: SummationField k => Uni k -> Uni k -> Maybe (Uni k, Uni k)
   smaller one have non-zero pivots, and a solution within it is the one that sets them to zero, so
   the answer is the largest bound's, which a property test checks. A large `(B − A)/λ` costs only
   when the solution needs that degree: `Σ 1/((k + 1)⋯(k + K))` takes 6 ms at any `K`, and a
-  solution of degree 1000 takes 1 s.
+  solution of degree 1000 takes 1 s. `b(n−1)` is shifted once, for every candidate and for the
+  answer, which saves 8% of Gosper's sum over ℚ(b, c, d, e). The columns `L(nⁱ)` are not shared
+  between candidates, and `(n + 1)ⁱ` is not built from `(n + 1)ⁱ⁻¹`: at degree 60, keeping the
+  columns nearly doubled the bytes the collector copied and saved nothing, and building the rows
+  from each other allocated 11% more than the closed form.
 - **What is left of Step 3's cost is the answer's size.** When `x(n)` needs degree `d`, it has
   `d + 1` coefficients of about `d log d` bits each, and the solve is `O(d²)` operations on numbers
   that size, a factor of `d` above its output. A different representation might close that gap,
