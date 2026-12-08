@@ -7,9 +7,10 @@
 --
 -- A 'Frac' is a numerator and a denominator in @'Multi' v 'Lex' 'Q'@,
 -- reduced by their GCD and scaled so that the denominator's leading
--- coefficient is one. Which term leads depends on the layout (§5.2), so two
--- layouts of one function can be stored as different associates; 'Eq'
--- compares by cross-multiplication for that reason, and is exact.
+-- coefficient is one. Which term leads depends on the layout (§5.2), so the
+-- leading term is taken with the denominator's variables in ascending
+-- order, whatever its own layout: one function has one numerator and one
+-- denominator, and 'Eq' compares them.
 --
 -- Every operation reduces by a multivariate GCD, so this is a field for
 -- the parameters of an algorithm, not for heavy arithmetic: it is what
@@ -39,7 +40,9 @@ import Data.Semiring qualified as S
 import Text.Show (Show (showsPrec), showParen, showString)
 
 -- | A rational function over ℚ: numerator and denominator coprime, the
--- denominator non-zero with leading coefficient one, and zero as @0/1@.
+-- denominator non-zero with leading coefficient one in lex order on its
+-- variables ascending, and zero as @0/1@. Each keeps whatever layout it was
+-- computed in; 'Multi''s 'Eq' aligns.
 data Frac v = Frac !(Multi v Lex Q) !(Multi v Lex Q)
   deriving stock (Generic)
 
@@ -55,7 +58,9 @@ fraction n d
       let g = gcdRational Subresultant n d
           n' = divideExactly n g
           d' = divideExactly d g
-          u = recip (Multi.leadingCoefficient d')
+          -- A variable that occurs only in the numerator has exponent zero
+          -- in every term of the denominator, so it cannot change which leads.
+          u = recip (Multi.leadingCoefficient (Multi.withVars (Multi.vars (sort (Multi.occurring d'))) d'))
        in Frac (Multi.scale u n') (Multi.scale u d')
 
 -- | A polynomial as a rational function.
@@ -90,13 +95,12 @@ evaluate pt (Frac n d) =
   let dv = Multi.evaluate pt d
    in if dv == S.zero then Nothing else Just (Multi.evaluate pt n / dv)
 
--- | Equal as functions: @n₁ d₂ = n₂ d₁@, multiplied out only when neither
--- is zero and the denominators differ.
+-- | Equal as functions, which in the canonical form is equal numerators and
+-- denominators.
 instance (Ord v) => Eq (Frac v) where
   Frac n1 d1 == Frac n2 d2
     | Multi.isZero n1 || Multi.isZero n2 = Multi.isZero n1 && Multi.isZero n2
-    | d1 == d2 = n1 == n2
-    | otherwise = n1 S.* d2 == n2 S.* d1
+    | otherwise = n1 == n2 && d1 == d2
 
 instance (Show v) => Show (Frac v) where
   showsPrec d (Frac n m) =

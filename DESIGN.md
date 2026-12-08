@@ -3261,8 +3261,9 @@ fires only at a known `Integer`. On 400,000-bit operands a product reached throu
 **ℚ(v₁, …, vₖ) is `Frac v`** (`Cassini.Poly.Fraction`, from 3a): a numerator and a denominator
 in `Multi v Lex Q`, reduced by `gcdRational` and scaled so that the denominator's leading coefficient
 is one, with `Semiring`, `Ring`, `GcdDomain`, `Euclidean`, `Field` and `UnitNormal` as `Q` has them.
-Which term leads depends on the layout (§5.2), so one function can be stored as two associates, and
-`Eq` compares by cross-multiplication. Every operation reduces by a multivariate GCD: it is a field
+Which term leads depends on the layout (§5.2), so it is taken with the denominator's variables in
+ascending order, whatever the layout it was computed in: one function is stored as one numerator and
+one denominator, and `Eq` compares them. Every operation reduces by a multivariate GCD: it is a field
 for an algorithm's parameters, `n` in `Binomial[n, k]` summed over `k`, not for heavy arithmetic.
 Gosper's examples over ℚ(n), ℚ(m) and ℚ(b, c, d, e) (§6.3) are why it exists; the `Algebra` row
 covers it.

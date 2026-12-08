@@ -66,6 +66,15 @@ tests =
           testProperty "Frac: a non-zero element times its inverse is one" $
             forAll genFrac $
               \a -> a /= S.zero ==> fmap (S.* a) (E.divide S.one a) === Just S.one,
+          testProperty "Frac: equality is equality as functions, n₁ d₂ = n₂ d₁" $
+            forAll genFracPair $ \(a, b) ->
+              cover 20 (a == b) "equal" $
+                (a == b) === (Frac.numeratorOf a S.* Frac.denominatorOf b == Frac.numeratorOf b S.* Frac.denominatorOf a),
+          testCase "Frac: one function in two layouts is stored the same" $
+            let d = Multi.variable x S.+ Multi.scale 2 (Multi.variable (expr "y"))
+                over vs = Frac.fraction S.one (Multi.withVars (Multi.vars (map expr vs)) d)
+                (a, b) = (over ["x", "y"], over ["y", "x"])
+             in (a == b, Frac.numeratorOf a == Frac.numeratorOf b, Frac.denominatorOf a == Frac.denominatorOf b) @?= (True, True, True),
           testCase "Q's division by zero is total: a = 0 · 0 + a" $
             (E.quotRem (Q (3 % 4)) (Q 0), E.quot (Q (3 % 4)) (Q 0), E.rem (Q (3 % 4)) (Q 0))
               @?= ((Q 0, Q (3 % 4)), Q 0, Q (3 % 4))
@@ -374,6 +383,21 @@ genFrac = do
   n <- genMulti
   d <- genMulti `suchThat` (not . Multi.isZero)
   pure (Frac.fraction n d)
+
+-- | Two rational functions: unrelated, or one function built a second time
+-- from its numerator and denominator times a common factor, laid out in
+-- another order.
+genFracPair :: Gen (Frac Expr, Frac Expr)
+genFracPair =
+  oneof
+    [ (,) <$> genFrac <*> genFrac,
+      do
+        n <- genMulti
+        d <- genMulti `suchThat` (not . Multi.isZero)
+        k <- genMulti `suchThat` (not . Multi.isZero)
+        layout <- Multi.vars <$> shuffle pool
+        pure (Frac.fraction n d, Frac.fraction (Multi.withVars layout (n S.* k)) (Multi.withVars layout (d S.* k)))
+    ]
 
 -- | Values for some of 'pool', so that a variable the point omits, and is
 -- zero at, is common.
