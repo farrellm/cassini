@@ -246,7 +246,7 @@ expose the API (the `containers`/`vector` convention).
 | `Cassini.Poly.GCD.Modular` | Rungs 4–5 over ℤ: Brown's dense modular GCD and Zippel's sparse interpolation, one CRT driver with two strategies for the image in 𝔽ₚ (§5.4). From 2b. |
 | `Cassini.Poly.Factor` | Squarefree, finite-field, Hensel, recombination, Kronecker substitution (§5.5). Squarefree (Yun) from 2a; the rest is 2b's. |
 | `Cassini.Poly.Fp` | Univariate polynomials over 𝔽ₚ on the residues: remainder, product and the Euclidean algorithms that `Factor` and `GCD.Modular` share, and their seeded generator (§5.4–§5.5). From 2b. |
-| `Cassini.Poly.Fraction` | `Frac v`, ℚ(v₁, …, vₖ): rational functions in named variables as a coefficient field, numerator and denominator in `Multi v Lex Q`, for the parameters of Gosper's algorithm (§5.3, §6.3), with its parameters and its value at a point, `Nothing` where the denominator vanishes. Under `Poly`, not `Algebra`, because it is built on `Poly.Multi` and `Poly.GCD`: every `Algebra` module sits below `Poly`. From 3a. |
+| `Cassini.Poly.Fraction` | `Frac v`, ℚ(v₁, …, vₖ): rational functions in named variables as a coefficient field, numerator and denominator in `Multi v Lex Q`, for the parameters of Gosper's algorithm (§5.3, §6.3), with its parameters and its value at a point, `Nothing` where the denominator vanishes, and an LCM of polynomials by its own GCD rung. Under `Poly`, not `Algebra`, because it is built on `Poly.Multi` and `Poly.GCD`: every `Algebra` module sits below `Poly`. From 3a. |
 | `Cassini.Poly.Resultant` | Resultants and subresultant PRS. |
 | `Cassini.Zero` | The layered zero test (§5.6). The other bridge. Layers 1–2, rational only (§4.8), from the control-flow track, for `Equal`; layers 3 and 3′ from 2a. |
 | `Cassini.Groebner` | Buchberger, then F4 (§6.1). |
@@ -3279,7 +3279,10 @@ The GCD is the dispatcher's rung (§5.4) for operands of 16 terms or more betwee
 subresultant PRS's below that: most reductions are small, and there Zippel's primes and
 interpolation cost more than they save, half as long again on Gosper's sum over ℚ(b, c, d, e). In
 one variable the dispatcher picks the subresultant rung anyway; in two, a constructed summable ratio
-over ℚ(a, b) took over 120 s by the subresultant PRS and takes 0.5 s by Zippel's.
+over ℚ(a, b) took over 120 s by the subresultant PRS and takes 0.5 s by Zippel's. An LCM of
+denominators, which `Frac v`'s integer roots take (§6.3), goes through the same choice
+(`polynomialLcm`), not `Multi`'s `lcm`, which is always the subresultant PRS's: over ℚ(a, b), four
+denominators sharing factors of degree 7 took 1.3 s by `lcm` and take 67 ms.
 Gosper's examples over ℚ(n), ℚ(m) and ℚ(b, c, d, e) (§6.3) are why it exists; the `Algebra` row
 covers it.
 

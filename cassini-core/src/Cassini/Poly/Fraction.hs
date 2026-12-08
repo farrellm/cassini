@@ -26,6 +26,7 @@ module Cassini.Poly.Fraction
     constantValue,
     parameters,
     evaluate,
+    polynomialLcm,
   )
 where
 
@@ -76,6 +77,15 @@ rung n d
   | otherwise = case dispatch n d of
       Subresultant -> Subresultant
       r -> if gcdFits n d then r else Subresultant
+
+-- | The LCM of two polynomials over ℚ, up to a constant factor, by the GCD
+-- rung 'fraction' takes for them; zero when either is. 'Multi''s own
+-- 'lcm' always takes the subresultant PRS, which in two parameters can
+-- take minutes where Zippel's rung takes a second (§5.3).
+polynomialLcm :: (Ord v) => Multi v Lex Q -> Multi v Lex Q -> Multi v Lex Q
+polynomialLcm p q
+  | Multi.isZero p || Multi.isZero q = S.zero
+  | otherwise = p S.* divideExactly q (gcdRational (rung p q) p q)
 
 -- | A polynomial as a rational function.
 fromPolynomial :: (Ord v) => Multi v Lex Q -> Frac v

@@ -20,6 +20,11 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 * Fixed: `Uni.squarefreePart` of zero divided by zero, so `Dispersion.resultantShifts` threw when
   either polynomial was zero; it is zero, and the dispersion set is empty.
 
+* Fixed: over ℚ(v₁, …, vₖ), the integer roots cleared denominators by `Multi`'s `lcm`, always the
+  subresultant PRS, not the GCD rung `Frac` chooses (DESIGN.md §5.3). They take
+  `Fraction.polynomialLcm`: four denominators over ℚ(a, b) sharing factors of degree 7 took 1.3 s,
+  and take 67 ms.
+
 * Benchmarks of Gosper's algorithm (`bench/Bench/Summation.hs`, DESIGN.md §8.5): Step 3 and Step 2
   over ℚ, and the whole algorithm over ℚ(n), ℚ(a), ℚ(a, b) and ℚ(b, c, d, e), with rows added to
   both baselines.

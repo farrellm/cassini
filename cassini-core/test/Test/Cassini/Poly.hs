@@ -70,6 +70,15 @@ tests =
             forAll genFracPair $ \(a, b) ->
               cover 20 (a == b) "equal" $
                 (a == b) === (Frac.numeratorOf a S.* Frac.denominatorOf b == Frac.numeratorOf b S.* Frac.denominatorOf a),
+          testProperty "Frac: polynomialLcm is Multi's lcm up to a constant factor" $
+            let product3 = S.product <$> vectorOf 3 (genMulti `suchThat` (not . Multi.isZero))
+             in forAll ((,,) <$> product3 <*> product3 <*> product3) $ \(g, a, b) ->
+                  let (p, q) = (g S.* a, g S.* b)
+                      l = Frac.polynomialLcm p q
+                      m = E.lcm p q
+                   in cover 20 (Multi.termCount p + Multi.termCount q >= 16) "16 terms or more" $
+                        counterexample (show (l, m)) $
+                          maybe False (/= S.zero) (E.divide l m >>= Multi.constantValue),
           testCase "Frac: one function in two layouts is stored the same" $
             let d = Multi.variable x S.+ Multi.scale 2 (Multi.variable (expr "y"))
                 over vs = Frac.fraction S.one (Multi.withVars (Multi.vars (map expr vs)) d)

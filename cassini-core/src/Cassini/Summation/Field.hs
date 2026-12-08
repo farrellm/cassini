@@ -107,7 +107,7 @@ instance (Ord v) => SummationField (Frac v) where
         q <$ guard (Uni.degree q == Uni.degree p)
   integerRoots p =
     let cs = Uni.coefficients p
-        l = foldl' (\acc c -> E.lcm acc (denominatorOf c)) S.one cs
+        l = foldl' (\acc c -> Frac.polynomialLcm acc (denominatorOf c)) S.one cs
         numerators = [numeratorOf c S.* divideExactly l (denominatorOf c) | c <- cs]
         byMonomial =
           Map.fromListWith
