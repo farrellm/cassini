@@ -95,6 +95,7 @@ library
     Cassini.Simplify.Rational
     Cassini.Simplify.Trig
     Cassini.Structure
+    Cassini.Summation.Field
     Cassini.Summation.Gosper
     Cassini.Syntax.FullForm
     Cassini.Syntax.Lexer

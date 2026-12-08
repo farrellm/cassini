@@ -6,7 +6,8 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 * Gosper's algorithm (DESIGN.md §6.3, milestone 3a), as a library: `Cassini.Summation.Gosper` decides
   whether a hypergeometric term, given by its term ratio, has a hypergeometric antidifference, and
-  returns it as a rational multiple of the term. It runs over ℚ and over ℚ(v₁, …, vₖ), so a summand
+  returns it as a rational multiple of the term. It runs over ℚ and over ℚ(v₁, …, vₖ), the instances
+  of `Cassini.Summation.Field`'s class, so a summand
   may have parameters, as `Binomial[n, k]` summed over `k` does. The second field is new, as
   `Cassini.Poly.Fraction`. No builtin reaches it yet: the `Sum` surface form waits on `Pochhammer`
   and `Gamma` (D21). Step 2's shifts come from factoring over ℤ, not from a resultant, and over

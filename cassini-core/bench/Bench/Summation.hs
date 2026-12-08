@@ -11,7 +11,8 @@ import Cassini.Poly.Fraction qualified as Frac
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Uni (Uni)
 import Cassini.Poly.Uni qualified as Uni
-import Cassini.Summation.Gosper (SummationField (..), gosper)
+import Cassini.Summation.Field (SummationField (..))
+import Cassini.Summation.Gosper (gosper)
 import Data.Semiring qualified as S
 import Test.Tasty.Bench (Benchmark, bench, bgroup, env, nf)
 

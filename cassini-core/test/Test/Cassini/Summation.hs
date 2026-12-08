@@ -19,7 +19,8 @@ import Cassini.Poly.Multi (Lex, Multi)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Uni (Uni)
 import Cassini.Poly.Uni qualified as Uni
-import Cassini.Summation.Gosper (GosperForm (..), SummationField (..), degreeCandidates, gosper, gosperForm, polynomialSolution, solveUpTo)
+import Cassini.Summation.Field (SummationField (..))
+import Cassini.Summation.Gosper (GosperForm (..), degreeCandidates, gosper, gosperForm, polynomialSolution, solveUpTo)
 import Data.Ratio ((%))
 import Data.Semiring qualified as S
 import Test.Kernel (eval, parseInfix, std)

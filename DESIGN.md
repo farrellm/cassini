@@ -252,6 +252,7 @@ expose the API (the `containers`/`vector` convention).
 | `Cassini.Groebner` | Buchberger, then F4 (§6.1). |
 | `Cassini.Integrate.Rational`, `.Risch` | Rational and transcendental integration (§6.2). |
 | `Cassini.Summation.*` | Gosper, Zeilberger (§6.3). `.Gosper` from 3a. |
+| `Cassini.Summation.Field` | `SummationField`, the coefficient fields the summation algorithms share, with its instances for `Q` and `Frac v` (§6.3); apart from Gosper, so that Zeilberger need not import it. From 3a. |
 | `Cassini.Series`, `Cassini.Limit` | Truncated power series as a coefficient ring over §5.2's representations, and series-based limits (§6.4); `Cassini.Builtins.Calculus` converts to `SeriesData` and back (§6.5). |
 | `Cassini.Solve` | Fraction-free elimination and Gröbner-based polynomial systems (§6.4); returns triangular systems of polynomials, not `Expr` rules; `Solve` converts (§6.5). |
 
@@ -3738,7 +3739,8 @@ gosper             :: SummationField k => Uni k -> Uni k -> Maybe (Uni k, Uni k)
 ```
 
 - **Over any field of characteristic zero with integer roots.** Most of the source's worked
-  examples have parameters, so the coefficient field is a class, with two instances: `Q`, whose
+  examples have parameters, so the coefficient field is a class, `Cassini.Summation.Field`'s, which
+  Zeilberger will share, with two instances: `Q`, whose
   integer roots are the linear factors over ℤ (`factorUni`) with a root in ℤ; and `Frac v` (§5.3),
   where a rational `h` is a root of the numerator only if it is a root of every coefficient of a
   monomial in the parameters, so of their GCD in ℚ[h] — §5.3's argument for a transcendental `α`.
