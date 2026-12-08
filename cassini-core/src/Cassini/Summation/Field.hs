@@ -9,6 +9,7 @@
 -- monomial in the vᵢ, after Example 5.3.1's argument for a transcendental α.
 module Cassini.Summation.Field
   ( SummationField (..),
+    shiftFactorsByGcd,
   )
 where
 
@@ -41,13 +42,41 @@ class (Eq k, Field k, UnitNormal k) => SummationField k where
   dispersionSet :: Uni k -> Uni k -> [Integer]
   dispersionSet = Dispersion.resultantShifts integerRoots
 
+  -- | Step 2.2: for each @h@ of the dispersion set, ascending, the monic
+  -- @s_h = gcd(p_h(n), q_h(n+h))@, with @p_h@ and @q_h@ what the smaller
+  -- shifts left of @f@ and @g@ ('Dispersion.shiftFactors'); and what the
+  -- last left, @f@ over the product of the @s_h@ and @g@ over the product
+  -- of the @s_h(n−h)@. By default by those GCDs ('shiftFactorsByGcd'),
+  -- whose quotients are the leftovers.
+  shiftFactors :: Uni k -> Uni k -> ([(Integer, Uni k)], Uni k, Uni k)
+  shiftFactors = shiftFactorsByGcd
+
+-- | 'shiftFactors' by a GCD at each shift of the dispersion set, dividing
+-- each out of @p_h@, and its back-shift out of @q_h@, before the next.
+shiftFactorsByGcd :: (SummationField k) => Uni k -> Uni k -> ([(Integer, Uni k)], Uni k, Uni k)
+shiftFactorsByGcd f g =
+  let ((p, q), ss) = mapAccumL step (f, g) (dispersionSet f g)
+   in (ss, p, q)
+  where
+    step (p, q) h =
+      let s = Uni.gcdMonic p (Uni.translate (S.fromIntegral h) q)
+       in ((E.quot p s, E.quot q (back h s)), (h, s))
+
+-- | @s(n−h)@.
+back :: (Eq k, Field k) => Integer -> Uni k -> Uni k
+back h = Uni.translate (S.fromIntegral (negate h))
+
 -- | By factoring over ℤ ("Cassini.Poly.Dispersion"): the integer roots are
--- the linear factors with a root in ℤ, and the dispersion set comes from
--- the factors of @f@ and @g@, not their resultant (§5.3's end).
+-- the linear factors with a root in ℤ, and the dispersion set and the
+-- @s_h@ come from the factors of @f@ and @g@, not their resultant or GCDs
+-- (§5.3's end).
 instance SummationField Q where
   integerRoots = Dispersion.integerRoots
   asInteger (Q r) = if denominator r == 1 then Just (numerator r) else Nothing
   dispersionSet = Dispersion.dispersion
+  shiftFactors f g =
+    let ss = Dispersion.shiftFactors f g
+     in (ss, E.quot f (S.product (map snd ss)), E.quot g (S.product [back h s | (h, s) <- ss]))
 
 -- | An integer root of @Σᵢ cᵢ hⁱ@, with the @cᵢ@ rational functions of the
 -- parameters, is a root of the numerator over their common denominator,

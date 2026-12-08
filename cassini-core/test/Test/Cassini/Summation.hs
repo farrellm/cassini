@@ -19,12 +19,12 @@ import Cassini.Poly.Multi (Lex, Multi)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Uni (Uni)
 import Cassini.Poly.Uni qualified as Uni
-import Cassini.Summation.Field (SummationField (..))
+import Cassini.Summation.Field (SummationField (..), shiftFactorsByGcd)
 import Cassini.Summation.Gosper (GosperForm (..), degreeCandidates, gosper, gosperForm, polynomialSolution, solveUpTo)
 import Data.Ratio ((%))
 import Data.Semiring qualified as S
 import Test.Kernel (eval, parseInfix, std)
-import Test.QuickCheck (Gen, Property, chooseInt, chooseInteger, counterexample, cover, forAll, oneof, property, vectorOf)
+import Test.QuickCheck (Gen, Property, chooseInt, chooseInteger, counterexample, cover, forAll, oneof, property, vectorOf, (===))
 import Test.Tasty (TestTree, localOption, mkTimeout, testGroup)
 import Test.Tasty.HUnit (Assertion, assertBool, assertFailure, testCase, (@?=))
 import Test.Tasty.QuickCheck (testProperty)
@@ -110,7 +110,14 @@ tests =
         ],
       testGroup
         "Step 2: the dispersion set"
-        [ testProperty "over ℚ, from the factors, it is the resultant's" $
+        [ testProperty "over ℚ, the s_h from the factors are the GCDs' (Step 2.2)" $
+            forAll ((,) <$> genRepeated <*> genRepeated) $ \(f, g) ->
+              let found@(ss, _, _) = shiftFactors f g
+               in cover 20 (not (null ss)) "a shift"
+                    . cover 2 (any ((== S.one) . snd) ss) "a shift its predecessors emptied"
+                    . cover 5 (any ((> Just 2) . Uni.degree . snd) ss) "an s_h of degree 3 or more"
+                    $ found === shiftFactorsByGcd f g,
+          testProperty "over ℚ, from the factors, it is the resultant's" $
             forAll ((,) <$> genFactored <*> genFactored) $ \(f, g) ->
               let found = Dispersion.dispersion f g
                in cover 20 (not (null found)) "a shift" (found == Dispersion.resultantShifts Dispersion.integerRoots f g),
@@ -274,6 +281,11 @@ genFactored = productOf (1, 3) factor
           c <- chooseInteger (1, 4)
           pure (uq [fromInteger (b * b + c), fromInteger (2 * b), 1])
         else genLinearQ
+
+-- | As 'genFactored', each factor to a power up to 2, so that a factor
+-- can pair at two shifts, and a shift can find what an earlier one left.
+genRepeated :: Gen (Uni Q)
+genRepeated = productOf (1, 3) ((S.^) <$> genFactored <*> chooseInt (1, 2))
 
 -- | A product of one to three linear factors over ℚ(a).
 genFactoredF :: Gen (Uni F)

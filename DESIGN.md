@@ -241,7 +241,7 @@ expose the API (the `containers`/`vector` convention).
 | `Cassini.Poly.Uni` | Dense univariate over a coefficient ring; over a field, the monic GCD, squarefree part and lowest terms that the summation algorithms share (§6.3), from 3a. |
 | `Cassini.Poly.Multi` | Sparse distributed multivariate carrying its variables; operations align them (§5.2). Monomial order a type parameter. Evaluation at a point, a variable the point omits zero (from 3a). `.Internal` is the positional core for aligned inputs, with `Vars`, `Monomial` and the orders; the `Multi` record and its instances are here (§5.2). |
 | `Cassini.Poly.Convert` | The `Expr` ↔ polynomial bridge (§5.1). |
-| `Cassini.Poly.Dispersion` | Integer roots over ℚ and the dispersion set: over ℚ from the factors over ℤ, over any field from the resultant given its integer roots (§6.3). From 3a. |
+| `Cassini.Poly.Dispersion` | Integer roots over ℚ and the dispersion set: over ℚ from the factors over ℤ, with the factors each shift shares, over any field from the resultant given its integer roots (§6.3). From 3a. |
 | `Cassini.Poly.GCD` | The GCD ladder (§5.4), and the dispatcher's choice of rung. |
 | `Cassini.Poly.GCD.Modular` | Rungs 4–5 over ℤ: Brown's dense modular GCD and Zippel's sparse interpolation, one CRT driver with two strategies for the image in 𝔽ₚ (§5.4). From 2b. |
 | `Cassini.Poly.Factor` | Squarefree, finite-field, Hensel, recombination, Kronecker substitution (§5.5). Squarefree (Yun) from 2a; the rest is 2b's. |
@@ -3736,6 +3736,8 @@ class (Eq k, Field k, UnitNormal k) => SummationField k where
   integerRoots  :: Uni k -> [Integer]            -- distinct, ascending
   asInteger     :: k -> Maybe Integer
   dispersionSet :: Uni k -> Uni k -> [Integer]   -- Step 2.1; default resultantShifts integerRoots
+  shiftFactors  :: Uni k -> Uni k -> ([(Integer, Uni k)], Uni k, Uni k)
+                                                 -- Step 2.2: each s_h, and p, q; default by GCDs
 
 gosperForm         :: SummationField k => Uni k -> Uni k -> GosperForm k   -- Step 2
 degreeCandidates   :: SummationField k => GosperForm k -> [Integer]        -- Step 3.1
@@ -3773,6 +3775,14 @@ gosper             :: SummationField k => Uni k -> Uni k -> Maybe (Uni k, Uni k)
   are a fixed sequence, so the result is deterministic. If twenty points fail, the resultant is the
   fallback. Giambruno and Regev's sum takes 0.05 s. A property test checks that the resultant's set
   is contained in it.
+- **Step 2's factors `s_h` from the factorization over ℚ.** At each shift `h`, ascending, the source
+  takes `s_h = gcd(p(n), q(n+h))` and divides it out of `p`, and `s_h(n−h)` out of `q`, before the
+  next (`shiftFactors`, by default those GCDs). Over ℚ the pairs `u = v(n+h)` that gave the
+  dispersion set already give them: `s_h` is the product over its pairs of `u^min(eᵤ, eᵥ)`, the
+  multiplicities that smaller shifts left, which is exactly what the GCDs find. A property test
+  holds the two to the same answer. It is a third faster than the GCDs on degree 36 with shifts 3
+  and 7, but that step was a small part of Step 2 there. `Frac v` takes the GCDs, since it has no
+  factorizer.
 - **Step 3 by undetermined coefficients** over `k`, as a triangular system. A rational summand's
   antidifference is not unique: for Example 5.4.1 it is `x(n) = −1`, `y(n) = −(n + 1)`; the unknown
   a solution leaves free is zero. `L(nⁱ)`, for `L(x) = a(n) x(n+1) − b(n−1) x(n)`, has its top

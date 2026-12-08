@@ -66,11 +66,8 @@ gosperForm num den =
       f1 = normal f0
       g1 = normal g0
       z = Uni.leadingCoefficient f0 `E.quot` Uni.leadingCoefficient g0
-      (p, q, ss) = foldl' step (f1, g1, []) (dispersionSet f1 g1)
-      step (pj, qj, acc) h =
-        let s = Uni.gcdMonic pj (Uni.translate (S.fromIntegral h) qj)
-         in (E.quot pj s, E.quot qj (Uni.translate (S.fromIntegral (negate h)) s), (s, h) : acc)
-      c = S.product [Uni.translate (S.fromIntegral (negate j)) s | (s, h) <- ss, j <- [1 .. h]]
+      (ss, p, q) = shiftFactors f1 g1
+      c = S.product [Uni.translate (S.fromIntegral (negate j)) s | (h, s) <- ss, j <- [1 .. h]]
    in GosperForm (Uni.scale z p) q c
 
 -- | Step 3.1: the candidates for the degree of a polynomial solution of
