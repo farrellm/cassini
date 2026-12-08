@@ -3239,6 +3239,16 @@ into a semantic interface, and is too coarse — defining `+` forces `*`. (Its o
 **The switching cost:** `Cassini.Poly.Uni` is a newtype over `VPoly`, not a re-export, so replacing
 `poly` means rewriting that module, not the GCD and factorization code above it.
 
+**`Uni` is element-strict** (from 3a). `VPoly`'s vector is boxed, and `poly`'s ring operations leave
+its coefficients as thunks, each holding its operands. An algorithm that updates a polynomial step by
+step then holds every earlier step: Gosper's Step 3 (§6.3) at `d = 1000` reached 426 MB of
+residency. So `Uni`'s `Semiring`, `Ring` and `Euclidean` instances are written out, not derived, and
+they, the constructors, `shifted` and `derivative` evaluate every coefficient of what they return.
+Step 3 at `d = 1000` then holds 1.3 MB, where forcing only its own residuals held 51 MB, and no
+benchmark row allocates more than 0.3% beyond its baseline; several allocate 3–8% less. The
+operations of `GcdDomain` stay derived: `poly`'s `gcd` is the reference §8.5 measures, not a step
+of an algorithm here.
+
 **`Cassini.Algebra.Class` as built at 2a is one class**, `UnitNormal` (`unit`, `normal`), the unit
 normal element of `references/papers/textbooks/geddes_czapor_labahn1992_*.pdf` §2.3. `semirings`
 defines `gcd` only up to a unit: its `GcdDomain (Ratio a)` answers 1 for every pair, and its `divide`
@@ -3789,8 +3799,8 @@ gosper             :: SummationField k => Uni k -> Uni k -> Maybe (Uni k, Uni k)
   coefficient in row `i + s`, never zero in Cases 1 and 2a, and in Case 2b `λ(i − (B − A)/λ)`, zero
   at one `i` at most. So the system is solved from the top degree down, in `O(d²)` operations: that
   unknown is carried as a parameter, and the rows left without a pivot either fix it or leave it
-  free. Each step's residual is forced; left as thunks, each would hold the one before, 470 MB at
-  `d = 1000`. The candidates are tried ascending (`solveUpTo`), the first solution taken, because
+  free. Each step's residual is evaluated, because `Uni` is element-strict (§5.3); left as thunks,
+  each would hold the one before, 426 MB at `d = 1000`. The candidates are tried ascending (`solveUpTo`), the first solution taken, because
   Case 2b's `(B − A)/λ` can be large when `x` is not. Under the largest bound the unknowns above a
   smaller one have non-zero pivots, and a solution within it is the one that sets them to zero, so
   the answer is the largest bound's, which a property test checks. A large `(B − A)/λ` costs only

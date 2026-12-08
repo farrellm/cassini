@@ -144,9 +144,9 @@ solveWith b1 (GosperForm a b c) d = do
         | pivot /= S.zero =
             let !u0 = coefficientAt (i + s) r0 `E.quot` pivot
                 !u1 = coefficientAt (i + s) r1 `E.quot` pivot
-             in (strict (r0 S.- Uni.scale u0 col), strict (r1 S.- Uni.scale u1 col), (u0, u1) : xs, free)
+             in (r0 S.- Uni.scale u0 col, r1 S.- Uni.scale u1 col, (u0, u1) : xs, free)
         | free = (r0, r1, (S.zero, S.zero) : xs, free)
-        | otherwise = (r0, strict (r1 S.- col), (S.zero, S.one) : xs, True)
+        | otherwise = (r0, r1 S.- col, (S.zero, S.one) : xs, True)
         where
           col = column i
           pivot = coefficientAt (i + s) col
@@ -158,11 +158,6 @@ solveWith b1 (GosperForm a b c) d = do
         let t = S.negate (coefficientAt (degree rest1) rest0) `E.quot` Uni.leadingCoefficient rest1
          in t <$ guard (Uni.isZero (rest0 S.+ Uni.scale t rest1))
   pure (Uni.fromCoefficients [u0 S.+ t S.* u1 | (u0, u1) <- unknowns])
-
--- | The polynomial with every coefficient evaluated, so that a residual
--- built step by step does not hold each earlier one through a thunk.
-strict :: Uni k -> Uni k
-strict p = foldr seq () (Uni.coefficients p) `seq` p
 
 -- | @(n + 1)ⁱ@, its coefficients the binomial coefficients.
 binomialRow :: (Eq k, S.Ring k) => Integer -> Uni k
