@@ -4475,17 +4475,27 @@ each is either removed or turned into a D-number.
   inverse trigonometric (4,585), hyperbolic (5,079), inverse hyperbolic (6,552) and special
   functions (1,949). `corpus/fetch.sh` clones the repository at that commit into
   `corpus/fetched/rubi/`; the vendored folder is read from `corpus/vendor/rubi/`, so it runs
-  without a fetch. A case ID is the folder, the file and the problem's index in it, as in
-  `rubi/4 Trig functions/4.1 Sine/4.1.1.1 (a+b sin)^n/12`. Each problem is one session,
-  `Integrate[integrand, x]`, compared semantically as above under the corpus's five-second limit.
-  The run reports each problem in one of four ways:
+  without a fetch. A case ID is the folder path upstream (the vendored problems keep
+  `0 Independent test suites`), the file without its `.m` and the problem's index in it, with each
+  space written as `_`, because `passing/` and `divergences.txt` end an ID at the first space:
+  `rubi/4_Trig_functions/4.1_Sine/4.1.1.1_(a+b_sin)^n/12`. Each problem is one session,
+  `Integrate[integrand, x]`, compared semantically as above under the corpus's five-second limit;
+  an answer holding a `RootSum`, which `isZero` cannot see through, is checked as §7.3's
+  `Integrate` row checks one, exactly in ℚ(x).
+  The run reports each problem in one of five ways:
   - out of scope, by the scope rule, applied to the integrand alone;
   - *unsolved*, left unevaluated, or answered with a D21 function or past the limit;
   - *solved*, with its answer checked;
-  - *failed*, with an answer that is wrong, or whose check `isZero` cannot decide.
-  
-  A failure is a bug and is never listed in `divergences.txt`. Solved over in-scope, per folder,
-  is the headline, and the ratchet holds the solved IDs. The check in `cassini-test` stays: it
+  - *undecided*, with an answer whose check `isZero` cannot decide, returning `Nothing`;
+  - *failed*, with an answer that is wrong.
+
+  A failure is a bug and is never listed in `divergences.txt`. An undecided problem is not a
+  failure, for §7.5's reason, that a suite which cries wolf gets turned off, and is not listed
+  either: it is a gap in the zero test, not in `Integrate`, and the target is none. Each is a case
+  for `isZero`'s layers (§5.6) to come to decide, and the per-folder undecided counts are reported
+  beside the solved ones. Solved over in-scope, per folder, is the headline, and the ratchet holds
+  the solved IDs: a solved problem that becomes anything else fails the ratchet, undecided
+  included. The check in `cassini-test` stays: it
   covers the rational class completely, and the ratchet holds only what has passed. The nightly
   cost of the full run is D58's.
 - **SymPy: structural, or semantic where the generator marks the case**, for results whose normal
@@ -5592,9 +5602,9 @@ Waits for 1b and the elementary track. **Done when** `Cassini.Integrate.Rules` s
 problem list — **written before the rules**, drawn from the Rubi test suite (§7.8) for the
 families §6.2 names — with each answer checked by `D ∘ ∫ ≡ id` in `cassini-slow`. The number solved
 is the recorded number; conditional answers such as `∫xⁿ` wait on D22. The full Rubi suite also
-joins `cassini-corpus` (§7.8) under its ratchet, with no failed problem. Its solved and in-scope
-counts per folder are recorded here, against which every later milestone or track that changes
-`Integrate` records its own.
+joins `cassini-corpus` (§7.8) under its ratchet, with no failed problem. Its solved, undecided
+and in-scope counts per folder are recorded here, against which every later milestone or track
+that changes `Integrate` records its own.
 
 #### 3d — side relations (§6.1)
 
@@ -5618,7 +5628,7 @@ None of these is on the critical path (§6.4); each has a criterion so that "don
 | `Solve` (§6.4) | 2a; 3d for polynomial systems | every returned solution, substituted back, makes each equation's difference `isZero`-`Just True` |
 | `Series` (§6.4) | 2a; the elementary track for elementary functions | coefficients agree with repeated `D` at the expansion point, over arithmetic and elementary functions |
 | `Limit` (§6.4) | `Series` | every value it returns agrees with the test evaluator approaching the point; anything else stays unevaluated |
-| Rubi coverage (§7.8) | 3c | every in-scope problem of the full Rubi suite is solved, or listed in `divergences.txt` with a D-number or `pending §N`; none fails. Unsolved is not an answer. Until then the per-folder counts are the measure of `Integrate`, and they only rise |
+| Rubi coverage (§7.8) | 3c | every in-scope problem of the full Rubi suite is solved, or listed in `divergences.txt` with a D-number or `pending §N`; none fails, and none is undecided. Unsolved is not an answer, and undecided is a gap in `isZero` to close. Until then the per-folder counts are the measure of `Integrate`: the solved only rise |
 | Transcendental Risch (§6.2 tier 3) | 3b | `bronstein2005_*.pdf` ch. 5–6's worked examples (§6.2 lists the chapters they rest on); `D ∘ ∫ ≡ id` on every result; `NotElementary` on the source's non-elementary examples — whose answers, such as `Erf`, fire D21 |
 
 The algebraic case of Risch is not a milestone at all (§6.2).
@@ -5723,7 +5733,7 @@ answer, not a deletion.
 | D55 | **Trigger fired 2026-12-04, at 2b, and deferred again.** `Factor` exists, and none of the forms listed below was built with it: each is a reading of the input (a product of differences, a power of `x^(1/2)`, a common exponential factor) that `Factor` does not make either. 2b's triage added one case of the same kind, `Factor` reading `x^s` and `x^(2 s/3)` as powers of `x^(s/3)`. The trigger is now the second. **Opened 2026-11-29, in milestone 2a's triage.** WL forms of 2a's builtins it does not build (§6.5): `Resultant` and `Discriminant` of factored input as a product of differences; `Coefficient` by a symbolic exponent (`x^s x` by `x^s` is `x`); `Together` and `FactorSquareFree` reading `x` as `(x^(1/2))^2` and `x^(-2/5)` as a denominator, and `Together` taking a common exponential factor out of a numerator; `Together`'s `Modulus` and `Trig` options; and `Exponent` of one term over a denominator in the form, which WL answers (`{1}` for `a x/(3 + x^3)`) though it leaves `(1 + x)/(3 + x)` unevaluated. Ten corpus cases are listed | milestone 2b's `Factor`, which the factored forms need; or a corpus case outside this list |
 | D56 | **Opened 2026-12-04, in milestone 2b.** 2b's limits. Factorization in several variables by Kronecker substitution gives up past an image of degree 2^8 or 2^14 sub-multisets of its factors, and keeps the polynomial whole, so `Factor` is then a factorization but not a complete one (§5.5); homogeneous inputs and those linear in a variable are exempt. Univariate recombination is exponential (§5.5 step 4), with no van Hoeij. The `Modulus` option is built for `Factor` only: `Apart`, `PolynomialGCD`, `Cancel`, `Together`, `Expand`, `Coefficient`, `Exponent`, `Numerator`, `Denominator`, `Resultant`, `Discriminant`, `FactorSquareFree` and `Variables` stay unevaluated with it, and `TrigReduce` gives no `TrigReduce::modn`. `Apart` does not decompose in a variable that occurs as an algebraic function of `x` or as two exponentials of one base (`2^x` and `4^x`). `Factor` reads no inexact coefficients. 29 corpus cases are listed | a corpus case or user input that is a polynomial in several variables left whole, which makes evaluation and multivariate Hensel lifting (§5.5) the next step; or a measurement putting the `Modulus` option among the most-wanted missing behaviours |
 | D57 | **Opened 2026-12-09, in milestone 3b.** 3b's limits (§6.5). `RootSum` resolves only rational roots. WL 15.0.1 writes a quadratic factor's roots as radicals (`RootSum[(# - 1)^2 (#^2 + 1) &, Log[x - #] # &]` is `2 Log[-1 + x] + I Log[-I + x] - I Log[I + x]`), sums a form that is a polynomial by symmetric functions (`RootSum[#^3 - 2 &, #^2 &]` is 0), and leaves the whole call when the form is a symbol with no definition (`RootSum[(# - 1)^2 (#^2 + 1) &, f]`), where here the rational root is taken out. So `Integrate`'s logarithmic part stays a `RootSum` where WL writes logarithms of radicals or `ArcTan`s: `Integrate[1/(x^2 + 1), x]` is `RootSum[1 + 4 #^2 &, # Log[2 # + x] &]`, not `ArcTan[x]`. Rioboo's algorithm (`bronstein2005_*.pdf` §2.8) is the way to real arctangents. A rational function with a parameter in a denominator, `1/(x + a)`, a definite integral, and a rational function past the dense limit stay unevaluated: the first needs §6.2's algorithm over ℚ(v₁, …, vₖ), the coefficient field D43 also waits on, which `Cassini.Poly.Fraction` now supplies but whose every operation reduces by a multivariate GCD (§5.3). `RootSum` also factors its polynomial over ℚ each time it is evaluated, and the kernel keeps no mark of an expression already evaluated, so an answer that keeps a `RootSum` pays a factorization on every evaluation that reaches it. The fix waits on this row: a quadratic's roots as radicals reshape `rootSumRoots`, and a shared `rationalRoots` beside `Cassini.Poly.Dispersion.integerRoots` would serve both; splitting the linear factors off in `writeIntegral` only moves the cost | a corpus case, a user, or the tier-1 rules (3c) needing `Integrate`'s real form or a parameter; or the transcendental Risch track, whose integrands carry their tower's generators as parameters; or a profile with `RootSum`'s factorization in it |
-| D58 | **Opened 2026-12-09, planning 3c.** The full Rubi suite (§7.8) runs in `cassini-corpus` every night, in full, like the other fetched corpora (§2.8, D45). It has 72,253 problems under a five-second limit each. A problem left unevaluated costs little, but the bound is about 100 hours, so the run's time is recorded with each count | the nightly run of the suite taking more than an hour, which makes the choice one of sharding it by folder across runs, running it weekly, or running only the in-scope problems that are not yet solved |
+| D58 | **Opened 2026-12-09, planning 3c.** The full Rubi suite (§7.8) runs in `cassini-corpus` every night, in full, like the other fetched corpora (§2.8, D45). It has 72,253 problems under a five-second limit each. A problem left unevaluated costs little, but the bound is about 100 hours, past GitHub's six-hour job limit, so the run's time is recorded with each count, and the run is bounded. It is its own job in `nightly.yml`, apart from the oracle and the other corpora, so a run cut short loses nothing of theirs, with a `timeout-minutes` of 330. Inside that, `cassini-corpus` gives the Rubi source a budget of five hours of wall clock, and runs the ratchet's solved IDs first, so the budget never leaves a regression unchecked while the solved problems alone fit in it. A problem the budget does not reach is reported as *not run*, in its own count, and is not a failure; the counts are written for the rest. The job and the budget land with the source, in 3c | the nightly run of the suite taking more than an hour, or any run reaching the budget, which makes the choice one of sharding it by folder across runs, running it weekly, or running only the in-scope problems that are not yet solved |
 
 ### 11.3 Provenance
 
