@@ -130,6 +130,8 @@ tests =
           testCase "a power of x past the dense limit integrates as a power" $
             evalInfix "Integrate[x^(10^7) + x^(-10^7), x]"
               @?= "Plus[Times[Rational[-1, 9999999], Power[x, -9999999]], Times[Rational[1, 10000001], Power[x, 10000001]]]",
+          testCase "a power of x past the dense limit, times a factor free of x, integrates as a power" $
+            evalInfix "Integrate[2 x^(10^7), x]" @?= "Times[Rational[2, 10000001], Power[x, 10000001]]",
           testCase "a rational function past the dense limit stays" $
             evalInfix "Integrate[1/(x^(2^21) + 1), x]" @?= "Integrate[Power[Plus[1, Power[x, 2097152]], -1], x]",
           testCase "Integrate threads over a list" $

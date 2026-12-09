@@ -412,7 +412,9 @@ integrateIn x f
       Call h fs | h == sTimes -> do
         let (free, dependent) = partition (`freeOf` x) fs
         guard (not (null free))
-        rest <- integrateIn x (Times dependent)
+        -- one dependent factor is integrated as itself, not as Times[g], so
+        -- a power of x past the dense limit still reaches the power case
+        rest <- integrateIn x (case dependent of [g] -> g; _ -> Times dependent)
         Just (Times (free <> [rest]))
       _ -> Nothing
 
