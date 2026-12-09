@@ -4,6 +4,15 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* Rational integration (DESIGN.md §6.2 tier 2, §6.5, milestone 3b): `Cassini.Integrate.Rational`
+  integrates any rational function over ℚ, by Hermite reduction (Mack's linear version) and the
+  Lazard–Rioboo–Trager algorithm, its logarithmic part a formal sum over the roots of polynomials
+  over ℚ. The builtin `Integrate[f, x]` is linear and reaches it for a rational function of `x`
+  over ℚ, writing each logarithmic term as `RootSum[R(#) &, # Log[S(#, x)] &]`; the new `RootSum`
+  evaluates to logarithms at the rational roots of `R`, and `D` distributes over it. Every rational
+  integrand over ℚ of the Rubi test suite's independent suites, 271 of them and now vendored in
+  `corpus/vendor/rubi/`, is solved and checked by `D ∘ ∫ ≡ id`, exactly.
+
 * Fixed: `Together` returned a sum with no denominator in it as written, so
   `Together[(x + 1)^2 - x^2 - 2 x - 1]` was not 0 and `Together[2 x + 2]` was not `2 (1 + x)`. It
   combines such a sum as it combines any other, its numerator expanded, as WL 15.0.1 does

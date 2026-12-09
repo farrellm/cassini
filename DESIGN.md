@@ -222,7 +222,7 @@ expose the API (the `containers`/`vector` convention).
 | `Cassini.Builtins.Session` | `In`, `Out` and `$Line`, and `recordLine`, which the front ends call after each input (§4.10). |
 | `Cassini.Builtins.Logic` | `Equal` and the orderings, `SameQ`, `TrueQ`, `And`/`Or`/`Not` (§4.14). |
 | `Cassini.Builtins.Integer` | `Abs`, `Sign`, `Floor`, `Ceiling`, `Round`, `Mod`, `Quotient`, `GCD`, `LCM`, `Binomial`, `Factorial`, `Max`, `Min`, `PrimeQ`, `FactorInteger`, `Numerator`, `Denominator` (§4.15). |
-| `Cassini.Builtins.Calculus` | `D`, `Derivative`, `Integrate`, `Series`, `Normal`, `Limit`, `Sum`, `Product`; `RootSum` (§6.5). 1c built `D` and `Derivative` (§4.9). |
+| `Cassini.Builtins.Calculus` | `D`, `Derivative`, `Integrate`, `Series`, `Normal`, `Limit`, `Sum`, `Product`; `RootSum` (§6.5). 1c built `D` and `Derivative` (§4.9); 3b built `Integrate`, over ℚ's rational functions, and `RootSum`. |
 | `Cassini.Builtins.Polynomial` | `Expand` (built with the elementary-functions track, as `Cassini.Simplify.Rational`'s `algebraicExpand`), `ExpandAll`, `Collect`, `Cancel`, `Together`, `PolynomialGCD`, `Coefficient`, `Exponent`, `Variables`, `Resultant`, `Discriminant`, `GroebnerBasis`, `PolynomialReduce`, `Solve` (§6.5). |
 | `Cassini.Builtins.Factor` | `Factor`, with and without `Modulus`, `FactorSquareFree` and `Apart` (§5.5, §6.5). |
 | `Cassini.Builtins.Polynomial.RationalTerm` | What the two modules above share: the refusal that leaves a call unevaluated, and the rational term, each factor kept as written beside its polynomial, which `Cancel`, `Together`, `PolynomialGCD`, `Factor` and `Apart` read an input into and write back. No builtins of its own. |
@@ -3696,12 +3696,12 @@ Stage 2 comes first.
 
 -- | Numerator, denominator (non-zero). Total: see below. The variable is not an
 -- argument — 'Uni' is variable-free, and the builtin supplies it when converting back.
-integrateRational :: Uni Rational -> Uni Rational -> Result
+integrateRational :: Uni Q -> Uni Q -> Result
 
 data Result = Result
-  { rationalPart :: (Uni Rational, Uni Rational)             -- ^ numerator, denominator
-  , logPart      :: [(Uni Rational, Uni (Uni Rational))]     -- ^ (R(t), S(t, x)): Σ over
-  }                                                          --   roots α of R of α·log S(α, x)
+  { rationalPart :: (Uni Q, Uni Q)             -- ^ numerator, denominator
+  , logPart      :: [(Uni Q, Uni (Uni Q))]     -- ^ (R(t), S(t, x)): Σ over roots α of R of
+  }                                            --   α·log S(α, x); S's outer variable is x
 ```
 
 **It is total; a `NotElementary` case would be a lie in the type.** By partial fractions every
@@ -3709,6 +3709,27 @@ rational function has an elementary antiderivative — a rational part plus loga
 plus Rothstein–Trager always find it. The log part's constants may be algebraic, hence the RootSum
 form `(R(t), S(t, x))` rather than (constant, argument) pairs: no algebraic-number type is needed.
 `NotElementary` becomes real in tier 3, where it is an outcome.
+
+**As built at 3b.** The coefficient type is `Q`, §5.3's `Rational`, and `S`'s outer `Uni` is in
+`x`, its coefficients polynomials in `t`: that is how the subresultant PRS of `D` and `A − tD′`
+computes it, over ℚ[t]. The polynomial part is divided off first and integrated term by term.
+Hermite reduction is Mack's linear version (§2.2 of the source), which finds the squarefree
+factorization of the denominator as it goes, one deflation of `gcd(D, D′)` per step, and needs no
+partial fractions. The logarithmic part is Lazard–Rioboo–Trager (§2.5): `R` is the resultant, its
+squarefree factors `Qᵢ` by Yun's algorithm, and `S` for `Qᵢ` the PRS member of degree `i` in `x`,
+or `D` itself when `i = deg D`. Two choices the source leaves open:
+
+- **`S` is made primitive in `x` over ℚ[t]**, the `pp_x(R_m)` of Theorem 2.5.1, in place of the
+  algorithm's division by `gcd(A_j, Q_i)^j` over the squarefree factors `A_j` of `S`'s leading
+  coefficient. The theorem's proof shows `pp_x(R_m)(α, x)` is a GCD of degree `i`, so its leading
+  coefficient does not vanish at `α`; one GCD of `S`'s coefficients replaces a squarefree
+  decomposition and a GCD per factor.
+- **`S` is reduced modulo `Qᵢ` and made monic there**, by the inverse of its leading coefficient
+  modulo `Qᵢ` (the source's optional normalization, its Exercise 2.7). So Example 2.5.1's
+  `−214αx³ + …` is `x³ + 2αx² − 3x − 4α`, and a rational residue's logarithm has a monic argument.
+
+The answer's denominator is monic and coprime to its numerator, each `R` monic and squarefree, and
+the roots of different `R`s distinct: `Σ` counts each residue once.
 
 **Tier 3: the transcendental Risch algorithm.** `bronstein2005_*.pdf` ch. 5 is the algorithm and
 its primitive, hyperexponential, hypertangent and nonlinear cases, and ch. 6 the Risch differential
@@ -3856,7 +3877,7 @@ converts at the boundary, in L4.
 | `Sum`, `Product` | §4.13's iterators; §6.3 when a bound is symbolic | a closed form, or the input unevaluated; Gosper's closed forms are hypergeometric terms, which need `Pochhammer`/`Gamma` (D21); and nothing bounds Gosper's time, which the builtin must (§6.3, "What is left of Step 3's cost") |
 | `Series[f, {x, x0, n}]` | §6.4 | `SeriesData[x, x0, coeffs, nmin, nmax, den]`, printed with `O[x]^n`; `Normal` drops the order term. Arithmetic on two `SeriesData` truncates to the smaller order |
 | `Limit[f, x -> a]` | §6.4 | a value, a `DirectedInfinity` (§4.15), or the input unevaluated — never a guess |
-| `Integrate` (tier 2) | §6.2's `integrateRational` | its log part is `RootSum[Function[t, R(t)], Function[t, t·Log[S(t, x)]]]`, which evaluates to explicit logarithms when `R` factors into linear factors over ℚ and stays symbolic otherwise; `D` of a `RootSum` distributes over its second argument |
+| `Integrate` (tier 2) | §6.2's `integrateRational` | its log part is `RootSum[Function[t, R(t)], Function[t, t·Log[S(t, x)]]]`, which evaluates to explicit logarithms at the roots of `R`'s linear factors over ℚ and stays symbolic over the rest; `D` of a `RootSum` distributes over its second argument. Built at 3b, below |
 
 `RootSum` is the one new head here with evaluation rules of its own: the form above is what makes
 `integrateRational`'s totality (§6.2) printable without an algebraic-number type.
@@ -3951,6 +3972,34 @@ departures.
   `Modulus -> p` as an operand (regression cases 0145 and 0149).
 
 The forms WL has that 2b does not build are D56.
+
+**Milestone 3b's result forms**, checked against WL 15.0.1 through the Wolfram Cloud MCP (2026-12-09),
+and pinned in `test/Test/Cassini/Integrate.hs`.
+
+- **`Integrate[f, x]`**, `x` a symbol, is linear: a sum integrates term by term when every term
+  does, and factors free of `x` come out of a product, so `Integrate[a x + 1/(x + 1), x]` is
+  `a x^2/2 + Log[1 + x]`. What it integrates is a term free of `x`, a power `x^k` for an integer
+  `k ≠ −1` (as a power, so `x^(10^7)` is not stopped by the dense limit), and a rational function of
+  `x` alone over ℚ, read as `Apart` reads one and integrated whole by `integrateRational`. The
+  rational part is a rational times a quotient of primitive integer polynomials,
+  `Integrate[1/(2 x + 1)^2, x]` being `-1/(2 (1 + 2 x))` as in WL; each logarithmic term is
+  `RootSum[R(#) &, # Log[S(#, x)] &]`, `R` primitive over ℤ. Anything else stays unevaluated: a
+  parameter in a denominator (D43, D57), a definite integral, any other head, and a rational
+  function past the dense limit. `Integrate[{f, g}, x]` threads, and `Integrate[f, x, y]`
+  integrates in `y` first, as WL nests a multiple integral. `Integrate` is `Protected` and
+  `ReadProtected`, as in WL.
+- **`RootSum[f, g]`** applies `f` to a fresh variable, reads the value as a polynomial over ℚ, and
+  factors it (§5.5). Each rational root `r` of multiplicity `k` gives `k g[r]`, as WL counts roots;
+  the product of the other factors stays `RootSum[h, g]`, and with no rational root the call is
+  left as it is. So `RootSum[(# - 1)^2 (#^2 + 1) &, Log[x - #] # &]` is
+  `2 Log[-1 + x] + RootSum[1 + #^2 &, Log[x - #] # &]`, where WL writes the quadratic's roots too
+  (D57). A value with another variable in it, or that is no polynomial, leaves the call. `RootSum` is
+  `Protected`, as in WL.
+- **`D[RootSum[f, g], x]`**, for `f` free of `x`, is `RootSum[f, D[g[#], x] &]`, the derivative taken
+  in a fresh variable and evaluated, then made the slot again: `D[RootSum[#^2 + 1 &, # Log[x - #] &],
+  x]` is `RootSum[#^2 + 1 &, #/(x - #) &]`. WL writes the roots of that quadratic out as well.
+
+The forms WL has that 3b does not build are D57.
 
 ---
 
@@ -4128,7 +4177,7 @@ procedure — which is exactly why the library's zero test has no such layer (§
 | `Calculus` | `D` agrees with finite differences of the test evaluator | sign and chain-rule errors |
 | `Groebner` | every input reduces to 0 modulo the basis; all S-polynomials of basis pairs reduce to 0 | Buchberger's criterion, as a property |
 | `Summation` | Gosper's antidifference `T` satisfies `T(n+1) − T(n) ≡ t(n)`: checked as `r(n) y(n+1) − y(n) = 1`, exactly, over terms constructed summable — over ℚ and over ℚ(a) — which must be found, and over random ratios, whose answers when found must satisfy it | the self-verifying trick, one section early |
-| `Integrate` | `D (integrate f) ≡ f` | everything |
+| `Integrate` | `D (integrate f) ≡ f`: checked exactly in ℚ(x), not by `isZero`, which cannot see through a `RootSum`. The rational part is differentiated as a quotient, and each logarithmic term is the trace from ℚ(x)[t]/(R) to ℚ(x) of `t S_x/S`, `S` inverted modulo `R` and the trace of `tʲ` the power sum of `R`'s roots by Newton's identities, so no algebraic number is built. Over generated rational functions, and over denominators that are powers of random factors | everything |
 
 Where a row says `≡` between results of different algorithms, it means `isZero (a − b) == Just True`;
 `Nothing` is reported as inconclusive, not as a pass.
@@ -4317,7 +4366,7 @@ those they are a wall of red, and a suite that is mostly red gets turned off.
 | Corpus | Holds | Disposition | Joins at (§10) |
 | :--- | :--- | :--- | :--- |
 | Expreduce, `expreduce/resources/*.m` | `ESameTest[expected, expr]` cases, grouped by builtin, inline with its definitions | vendored | 1c |
-| The Rubi test suite, `RuleBasedIntegration/MathematicaSyntaxTestSuite` | `{integrand, x, steps, answer}` | `0 Independent test suites/` vendored; the rest fetched, for size | 3b, 3c |
+| The Rubi test suite, `RuleBasedIntegration/MathematicaSyntaxTestSuite` | `{integrand, x, steps, answer}` | `0 Independent test suites/` vendored, as `corpus/vendor/rubi/` at 3b; the rest fetched, for size | 3b, 3c |
 | Mathics3, `test/` | `check_evaluation(input, expected)` pytest calls | fetched | 1c |
 | SymPy's test suite | Python asserts | generated: a script run under SymPy writes chosen cases out as WL, and its output is vendored | 2a, 2b |
 | Wolfram's documentation examples | the reference pages' input and output cells | extracted from the documentation notebooks that come with a licence, never committed (§7.9) | W; runs from 1a |
@@ -4395,6 +4444,15 @@ each is either removed or turned into a D-number.
   constant and routinely differ in form. The step count is ignored. A case whose answer needs a D21
   function is out of scope by the scope rule, not a failure, when its integrand mentions one; when
   only the answer does, it is reported as unsolved, not failed.
+- **Rubi, as built at 3b**, is not yet a `cassini-corpus` source. Milestone 3b's criterion is about
+  one class, the rational functions over ℚ, and is all of them, not a ratchet: so
+  `test/Test/Cassini/Integrate.hs` reads the vendored independent suites in `cassini-test`, takes
+  every integrand that is a rational function of its variable over ℚ (271 of the 1,869 problems,
+  a count SymPy's own reading of the files agrees with, pinned with it), and checks `D ∘ ∫ ≡ id` on
+  each exactly, by §7.3's `Integrate` row, as well as that the builtin answers and, where its answer
+  has no `RootSum`, that `Together` of its derivative minus the integrand is 0. A problem
+  commented out upstream, on one line or inside a comment of several, is not read. The semantic
+  comparison above, as a source with a ratchet, is 3c's, whose rules reach beyond one class.
 - **SymPy: structural, or semantic where the generator marks the case**, for results whose normal
   form SymPy does not share with WL (partial-fraction order, factor order, sign normalization).
 
@@ -5456,6 +5514,38 @@ the rational-root interim before 2b, full `Factor` after. The rational integrand
 suite's independent suites (§7.8) are all solved, each checked by `D ∘ ∫ ≡ id`: a complete
 algorithm has no excuse on a problem in its class.
 
+**Done 2026-12-09.** `Cassini.Integrate.Rational` integrates every rational function over ℚ, and
+the `Integrate` row passes, at 100 tests a run and 1,000 on three seeds, over generated rational
+functions and over denominators with repeated factors, each answer checked exactly. Bronstein ch.
+2's worked examples reproduce as unit tests: 2.1.2's rational part; 2.1.3's integral with no
+`√−1` in it, `log x − log(x² + 1)/2`; 2.2.1's and 2.2.3's Hermite reductions, the classical one's
+`g` and Mack's; 2.4.1 and 2.5.1's resultant, `45796 (4t² + 1)³`, and argument
+`x³ + 2αx² − 3x − 4α`; and 2.5.2's whole answer. The chapter's other worked examples run other
+algorithms on the same integrands (Horowitz–Ostrogradsky, Czichowski, full partial fractions,
+Rioboo's real form), none of them built, and those integrands' answers pass `D ∘ ∫ ≡ id`. All 271
+rational integrands over ℚ of the Rubi suite's independent suites are solved, each checked
+exactly, by the library and through the builtin. `RootSum` resolves to logarithms at the rational
+roots of its polynomial, by `Factor`'s factorization, and `D` distributes over it. Every check
+passes under both `intern` settings with `-Werror`: `cassini-test`, `hlint`, `ormolu`, the
+layering fixtures, the common stanzas, the Haddock floor and the doctests; the corpus ratchet gains
+twelve Wolfram cases, two of them real passes (`FreeQ/Applications/2`, `Apart/Applications/1`).
+
+- **Tests.** `test/Test/Cassini/Integrate.hs`: the `Integrate` row (§7.3), the worked examples, the
+  builtins' forms (§6.5), and the Rubi suite's rational integrands (§7.8), whose counts are pinned
+  so that a reader that stops recognising a problem fails rather than shrinks the test.
+- **A bug the Rubi check found**: `Together` left a sum with no denominator as written, so
+  `Together[D[ans, x] - f]` was not 0 for a polynomial integrand. Regression case 0154.
+- **No benchmarks, oracle or corpus triage**: the milestone names none. The Wolfram `Integrate`
+  pages are in scope now, and their failures are the tier-1 rule set's to triage (3c).
+
+The departures it found are recorded in their sections:
+
+- the result type over `Q`, Mack's Hermite reduction, and `S` primitive in `x` and monic modulo
+  `Qᵢ` (§6.2);
+- `Integrate`'s and `RootSum`'s forms, and what WL has that they do not (§6.5, D57);
+- the `Integrate` row checked exactly in ℚ(x) (§7.3);
+- the Rubi suite vendored, and checked in `cassini-test` rather than as a ratchet (§7.8).
+
 #### 3c — the tier-1 rule set (§6.2 tier 1)
 
 Waits for 1b and the elementary track. **Done when** `Cassini.Integrate.Rules` solves a committed
@@ -5588,6 +5678,7 @@ answer, not a deletion.
 | D54 | **Opened 2026-11-29, in milestone 2a's triage.** `Equal` decides a polynomial, rational or trigonometric identity through `isZero`'s layers 3 and 3′ (§4.14, §5.6): `(x + 1)^2 == x^2 + 2 x + 1` is `True`, as §10's 2a criterion asks. WL 15.0.1 leaves it unevaluated until it is expanded (`wolfram/Equal/Scope/SymbolicEqualities/2`). Only `True` is ever decided where WL leaves an equation; `False` still waits for a free-symbol-free difference. **Cost, 2026-11-30, in PR 34's review:** deciding more must not hang where WL answers at once by leaving the equation alone. Layer 3 shows a non-identity non-zero by one exact evaluation mod a prime before it would expand, and layer 3′ is skipped past a budget on the expansion's size (§5.6). A large *true* identity still costs its expansion, uncapped | an equation solver (`Solve`, §6.4) or a user program that needs an identity left as an equation, as WL leaves it |
 | D55 | **Trigger fired 2026-12-04, at 2b, and deferred again.** `Factor` exists, and none of the forms listed below was built with it: each is a reading of the input (a product of differences, a power of `x^(1/2)`, a common exponential factor) that `Factor` does not make either. 2b's triage added one case of the same kind, `Factor` reading `x^s` and `x^(2 s/3)` as powers of `x^(s/3)`. The trigger is now the second. **Opened 2026-11-29, in milestone 2a's triage.** WL forms of 2a's builtins it does not build (§6.5): `Resultant` and `Discriminant` of factored input as a product of differences; `Coefficient` by a symbolic exponent (`x^s x` by `x^s` is `x`); `Together` and `FactorSquareFree` reading `x` as `(x^(1/2))^2` and `x^(-2/5)` as a denominator, and `Together` taking a common exponential factor out of a numerator; `Together`'s `Modulus` and `Trig` options; and `Exponent` of one term over a denominator in the form, which WL answers (`{1}` for `a x/(3 + x^3)`) though it leaves `(1 + x)/(3 + x)` unevaluated. Ten corpus cases are listed | milestone 2b's `Factor`, which the factored forms need; or a corpus case outside this list |
 | D56 | **Opened 2026-12-04, in milestone 2b.** 2b's limits. Factorization in several variables by Kronecker substitution gives up past an image of degree 2^8 or 2^14 sub-multisets of its factors, and keeps the polynomial whole, so `Factor` is then a factorization but not a complete one (§5.5); homogeneous inputs and those linear in a variable are exempt. Univariate recombination is exponential (§5.5 step 4), with no van Hoeij. The `Modulus` option is built for `Factor` only: `Apart`, `PolynomialGCD`, `Cancel`, `Together`, `Expand`, `Coefficient`, `Exponent`, `Numerator`, `Denominator`, `Resultant`, `Discriminant`, `FactorSquareFree` and `Variables` stay unevaluated with it, and `TrigReduce` gives no `TrigReduce::modn`. `Apart` does not decompose in a variable that occurs as an algebraic function of `x` or as two exponentials of one base (`2^x` and `4^x`). `Factor` reads no inexact coefficients. 29 corpus cases are listed | a corpus case or user input that is a polynomial in several variables left whole, which makes evaluation and multivariate Hensel lifting (§5.5) the next step; or a measurement putting the `Modulus` option among the most-wanted missing behaviours |
+| D57 | **Opened 2026-12-09, in milestone 3b.** 3b's limits (§6.5). `RootSum` resolves only rational roots. WL 15.0.1 writes a quadratic factor's roots as radicals (`RootSum[(# - 1)^2 (#^2 + 1) &, Log[x - #] # &]` is `2 Log[-1 + x] + I Log[-I + x] - I Log[I + x]`), sums a form that is a polynomial by symmetric functions (`RootSum[#^3 - 2 &, #^2 &]` is 0), and leaves the whole call when the form is a symbol with no definition (`RootSum[(# - 1)^2 (#^2 + 1) &, f]`), where here the rational root is taken out. So `Integrate`'s logarithmic part stays a `RootSum` where WL writes logarithms of radicals or `ArcTan`s: `Integrate[1/(x^2 + 1), x]` is `RootSum[1 + 4 #^2 &, # Log[2 # + x] &]`, not `ArcTan[x]`. Rioboo's algorithm (`bronstein2005_*.pdf` §2.8) is the way to real arctangents. A rational function with a parameter in a denominator, `1/(x + a)`, a definite integral, and a rational function past the dense limit stay unevaluated: the first needs §6.2's algorithm over ℚ(v₁, …, vₖ), the coefficient field D43 also waits on, which `Cassini.Poly.Fraction` now supplies but whose every operation reduces by a multivariate GCD (§5.3) | a corpus case, a user, or the tier-1 rules (3c) needing `Integrate`'s real form or a parameter; or the transcendental Risch track, whose integrands carry their tower's generators as parameters |
 
 ### 11.3 Provenance
 

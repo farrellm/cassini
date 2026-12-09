@@ -4,7 +4,7 @@ A computer algebra system for Haskell: a Wolfram-Language-style term rewriting k
 numeric and polynomial substrate.
 
 **Stage 0 and Stage 1 are built: milestones 1a, 1b and 1c, and the fidelity, elementary-functions
-and control-flow tracks; Stage 2's milestones 2a and 2b; and Stage 3's milestone 3a.** Stage 0 is the
+and control-flow tracks; Stage 2's milestones 2a and 2b; and Stage 3's milestones 3a and 3b.** Stage 0 is the
 foundations: exact numbers, symbols, `Expr` with switchable interning, canonical order, traversal
 and structural operators, under the tooling that enforces the rules below. 1a is the evaluator: attributes, the rule tables, the `Kernel`
 effect, the standard evaluation sequence, the syntactic matcher, Cohen's automatic simplification,
@@ -24,7 +24,9 @@ and their builtins, with SymPy in the oracle and the corpus. Milestone 2b brough
 and factorization: 𝔽ₚ, the GCD ladder's modular rungs 4–5 and a dispatcher, factorization over 𝔽ₚ
 and ℤ with quadratic Hensel lifting, several variables by Kronecker substitution, `Factor`, `Factor`
 modulo a prime and `Apart`, and the nightly `cassini-slow` suite. Milestone 3a brought Gosper's
-algorithm, as a library over ℚ and over rational functions in parameters, with no builtin yet. [`DESIGN.md`](./DESIGN.md) is the architecture, and
+algorithm, as a library over ℚ and over rational functions in parameters, with no builtin yet.
+Milestone 3b brought rational integration: Hermite reduction and Lazard–Rioboo–Trager over ℚ,
+`Integrate` and `RootSum`, and the Rubi suite's independent suites, vendored. [`DESIGN.md`](./DESIGN.md) is the architecture, and
 it is ahead of the code. Where the two disagree, the design is the intent and the code is behind.
 
 Three packages under one `cabal.project` (`DESIGN.md` §2.1, D7). Each has its own `CLAUDE.md`

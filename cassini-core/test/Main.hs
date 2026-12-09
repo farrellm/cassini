@@ -10,6 +10,7 @@ import Test.Cassini.Core.Order qualified
 import Test.Cassini.Core.Traversal qualified
 import Test.Cassini.Eval qualified
 import Test.Cassini.Integer qualified
+import Test.Cassini.Integrate qualified
 import Test.Cassini.Logic qualified
 import Test.Cassini.Message qualified
 import Test.Cassini.Number qualified
@@ -63,5 +64,6 @@ main = do
         Test.Cassini.Calculus.tests,
         Test.Cassini.Syntax.tests,
         Test.Cassini.Summation.tests,
+        Test.Cassini.Integrate.tests,
         golden
       ]
