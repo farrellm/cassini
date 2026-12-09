@@ -1,0 +1,6 @@
+(* Together returned a sum with no denominator in it as written, because the reading it had combined was compared with itself after cancelling and found untouched. WL 15.0.1 expands the numerator and takes out a content other than ±1: Together[(x + 1)^2 - x^2 - 2 x - 1] is 0, Together[x (x + 1) + x] is 2 x + x^2, Together[2 x + 2] is 2 (1 + x) and Together[3 (x + 1)^2 - 3] is 3 (2 x + x^2), while Together[x + y] is x + y (checked 2026-12-09 through the Wolfram Cloud MCP). Found by milestone 3b's check of D ∘ ∫ ≡ id on the Rubi suite. *)
+Together[Plus[Power[Plus[x, 1], 2], Times[-1, Power[x, 2]], Times[-2, x], -1]]
+Together[Plus[Times[x, Plus[x, 1]], x]]
+Together[Plus[Times[2, x], 2]]
+Together[Plus[Times[3, Power[Plus[x, 1], 2]], -3]]
+Together[Plus[x, y]]

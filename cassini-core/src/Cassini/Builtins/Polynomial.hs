@@ -504,13 +504,18 @@ variablesRule e = case args e of
 -- * Together
 
 -- | @Together@: a sum put over one denominator and cancelled; a term with
--- sums inside that have denominators, those first.
+-- sums inside that have denominators, those first. A sum is always written
+-- as it was combined, even with no denominator in it: its numerator is
+-- expanded, so @Together[(x + 1)^2 - x^2 - 2 x - 1]@ is 0 and
+-- @Together[2 x + 2]@ is @2 (1 + x)@, as in WL 15.0.1 (regression case
+-- 0154). Only a term that is not a sum keeps the factors it was written
+-- with when nothing cancels.
 --
 -- With it, whether a GCD was past the dense limit, which leaves the input as
 -- it is.
 together :: Expr -> (Sum Int, Expr)
 together e = case readCancelled (rationalVariables e) e of
-  Right (r0, r) | not (untouched r0 r) -> pure (writeRat r)
+  Right (r0, r) | isSum e || not (untouched r0 r) -> pure (writeRat r)
   Right _ -> pure e
   Left LargeExponent -> (Sum 1, e)
   Left _ -> pure e

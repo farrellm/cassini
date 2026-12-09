@@ -4,6 +4,11 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* Fixed: `Together` returned a sum with no denominator in it as written, so
+  `Together[(x + 1)^2 - x^2 - 2 x - 1]` was not 0 and `Together[2 x + 2]` was not `2 (1 + x)`. It
+  combines such a sum as it combines any other, its numerator expanded, as WL 15.0.1 does
+  (regression case 0154).
+
 * Gosper's algorithm (DESIGN.md §6.3, milestone 3a), as a library: `Cassini.Summation.Gosper` decides
   whether a hypergeometric term, given by its term ratio, has a hypergeometric antidifference, and
   returns it as a rational multiple of the term. It runs over ℚ and over ℚ(v₁, …, vₖ), the instances
