@@ -13,6 +13,10 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   integrand over ℚ of the Rubi test suite's independent suites, 271 of them and now vendored in
   `corpus/vendor/rubi/`, is solved and checked by `D ∘ ∫ ≡ id`, exactly.
 
+* Fixed: `Integrate` took a number or a built-in constant as its variable, so `Integrate[x, E]` was
+  `E x`. It leaves the call unevaluated with `Integrate::ilim`, before threading or nesting, as WL
+  15.0.1 does (regression case 0155).
+
 * Fixed: `Together` returned a sum with no denominator in it as written, so
   `Together[(x + 1)^2 - x^2 - 2 x - 1]` was not 0 and `Together[2 x + 2]` was not `2 (1 + x)`. It
   combines such a sum as it combines any other, its numerator expanded, as WL 15.0.1 does

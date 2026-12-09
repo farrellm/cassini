@@ -138,9 +138,10 @@ diophantine a b c =
 -- [([1 % 4,0 % 1,1 % 1],[[0 % 1,(-4) % 1],[(-3) % 1],[0 % 1,2 % 1],[1 % 1]])]
 logPartOf :: Uni Q -> Uni Q -> [(Uni Q, Uni (Uni Q))]
 logPartOf a d =
-  [ (qi, argument i qi)
+  [ (qi, s)
   | (i, qi) <- zip [1 ..] (squarefreeDecomposition r),
-    degreeOf qi > 0
+    degreeOf qi > 0,
+    s <- argument i qi
   ]
   where
     t = Uni.monomial 1 S.one :: Uni Q
@@ -150,13 +151,18 @@ logPartOf a d =
     aT = overT a S.- Uni.mapCoefficients (S.* t) (overT (Uni.derivative d))
     r = monic (resultant dT aT)
     prs = prsSubresultant dT aT
+    -- Exactly one argument for each Qᵢ. For i < deg D, the proof of
+    -- Theorem 2.5.1 shows that the i-th subresultant Sᵢ has degree exactly
+    -- i in x, being a GCD of D and A − αD′ at each root α of Qᵢ, and so is
+    -- similar to a unique member Rₘ, m ≥ 1, of degree i: a degree the PRS
+    -- skips is never one at which R has a root. That is why there is no
+    -- fallback here; one would be a wrong logarithm. pp_x(Rₘ) is Mulders'
+    -- correction, the source's footnote to the theorem: Rₘ itself may vanish
+    -- at α where Sᵢ does not.
     argument i qi
-      | i == degreeOf d = Uni.mapCoefficients Uni.constant (monic d)
-      | otherwise = case find (\m -> Uni.degree m == Just (fromIntegral i)) prs of
-          Just m -> monicModulo qi (primitiveInX m)
-          -- Theorem 2.5.1 guarantees a member of each degree i < deg D at
-          -- which R has a root of multiplicity i
-          Nothing -> Uni.mapCoefficients Uni.constant (monic d)
+      | i == degreeOf d = [Uni.mapCoefficients Uni.constant (monic d)]
+      | otherwise =
+          [monicModulo qi (primitiveInX m) | m <- take 1 (filter (\m -> Uni.degree m == Just (fromIntegral i)) (drop 1 prs))]
 
 -- | Over ℚ[t], a polynomial in @x@ divided by the GCD of its coefficients.
 primitiveInX :: Uni (Uni Q) -> Uni (Uni Q)

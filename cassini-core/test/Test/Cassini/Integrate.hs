@@ -24,7 +24,7 @@ import Cassini.Poly.Fraction (Frac)
 import Cassini.Poly.Fraction qualified as Frac
 import Cassini.Poly.Multi (Lex, varList)
 import Cassini.Poly.Multi qualified as Multi
-import Cassini.Poly.Resultant (resultant)
+import Cassini.Poly.Resultant (prsSubresultant, resultant)
 import Cassini.Poly.Uni (Uni)
 import Cassini.Poly.Uni qualified as Uni
 import Cassini.Script (resolveName)
@@ -36,7 +36,7 @@ import Data.Semiring qualified as S
 import Data.Text qualified as T
 import System.Directory (listDirectory)
 import System.FilePath (takeExtension, (</>))
-import Test.Kernel (eval, ff, parseInfix, std)
+import Test.Kernel (eval, ff, messageNames, parseInfix, std)
 import Test.QuickCheck (Gen, Property, chooseInt, chooseInteger, counterexample, forAll, frequency, vectorOf)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (Assertion, assertBool, assertFailure, testCase, (@?=))
@@ -102,6 +102,15 @@ tests =
             let r = integrate "36/(x^5 - 2 x^4 - 2 x^3 + 4 x^2 + x - 2)"
             r @?= Result (uq [6, 12], uq [-1, 0, 1]) [(uq [-16, 0, 1], uuq [[-(1 % 2), -(3 % 8)], [1]])]
             checks "36/(x^5 - 2 x^4 - 2 x^3 + 4 x^2 + x - 2)" r,
+          testCase "Theorem 2.5.1 with a PRS that skips a degree: ∫ 1/(x⁴ + 1), one sum over the roots of t⁴ + 1/256" $ do
+            let (a, d) = ratQ "1/(x^4 + 1)"
+                t = Uni.monomial 1 S.one :: Uni Q
+                overT = Uni.mapCoefficients Uni.constant
+                aT = overT a S.- Uni.mapCoefficients (S.* t) (overT (Uni.derivative d))
+            -- no member of degree 2, and R has no root of multiplicity 2
+            map Uni.degree (prsSubresultant (overT d) aT) @?= map Just [4, 3, 1, 0]
+            map fst (logPartOf a d) @?= [uq [1 % 256, 0, 0, 0, 1]]
+            checks "1/(x^4 + 1)" (integrate "1/(x^4 + 1)"),
           testCase "∫ dx/(x³ − 2) needs ∛2: one sum over the roots of t³ − 1/108" $
             map fst (integrate "1/(x^3 - 2)").logPart @?= [uq [-(1 % 108), 0, 0, 1]]
         ],
@@ -130,6 +139,10 @@ tests =
           testCase "a power of x past the dense limit integrates as a power" $
             evalInfix "Integrate[x^(10^7) + x^(-10^7), x]"
               @?= "Plus[Times[Rational[-1, 9999999], Power[x, -9999999]], Times[Rational[1, 10000001], Power[x, 10000001]]]",
+          testCase "a number or a built-in constant is no variable: Integrate::ilim, before threading or nesting" $ do
+            let run i = let (o, st) = eval std (parseInfix i) in (ff o, messageNames st)
+            map run ["Integrate[x, E]", "Integrate[x, 2]", "Integrate[{x, x^2}, Pi]", "Integrate[x, x, E]"]
+              @?= [(o, ["Integrate::ilim"]) | o <- ["Integrate[x, E]", "Integrate[x, 2]", "Integrate[List[x, Power[x, 2]], Pi]", "Integrate[x, x, E]"]],
           testCase "a power of x past the dense limit, times a factor free of x, integrates as a power" $
             evalInfix "Integrate[2 x^(10^7), x]" @?= "Times[Rational[2, 10000001], Power[x, 10000001]]",
           testCase "a rational function past the dense limit stays" $

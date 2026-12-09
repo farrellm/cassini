@@ -3717,7 +3717,11 @@ Hermite reduction is Mack's linear version (§2.2 of the source), which finds th
 factorization of the denominator as it goes, one deflation of `gcd(D, D′)` per step, and needs no
 partial fractions. The logarithmic part is Lazard–Rioboo–Trager (§2.5): `R` is the resultant, its
 squarefree factors `Qᵢ` by Yun's algorithm, and `S` for `Qᵢ` the PRS member of degree `i` in `x`,
-or `D` itself when `i = deg D`. Two choices the source leaves open:
+or `D` itself when `i = deg D`. There is no fallback for a `Qᵢ` with no member of degree `i`: the
+theorem's proof shows the `i`-th subresultant has degree exactly `i` and is similar to a unique
+`Rₘ`, `m ≥ 1`, so a degree the PRS skips is never a multiplicity of `R`'s roots (`∫ 1/(x⁴ + 1)`'s
+PRS skips degree 2, pinned in the tests). A fallback would be a wrong logarithm, not a safe default.
+Two choices the source leaves open:
 
 - **`S` is made primitive in `x` over ℚ[t]**, the `pp_x(R_m)` of Theorem 2.5.1, in place of the
   algorithm's division by `gcd(A_j, Q_i)^j` over the squarefree factors `A_j` of `S`'s leading
@@ -3986,8 +3990,10 @@ and pinned in `test/Test/Cassini/Integrate.hs`.
   `RootSum[R(#) &, # Log[S(#, x)] &]`, `R` primitive over ℤ. Anything else stays unevaluated: a
   parameter in a denominator (D43, D57), a definite integral, any other head, and a rational
   function past the dense limit. `Integrate[{f, g}, x]` threads, and `Integrate[f, x, y]`
-  integrates in `y` first, as WL nests a multiple integral. `Integrate` is `Protected` and
-  `ReadProtected`, as in WL.
+  integrates in `y` first, as WL nests a multiple integral. A variable that is a number or a
+  symbol with the `Constant` attribute, `Integrate[x, E]`, leaves the call with `Integrate::ilim`,
+  checked before it threads or nests, as WL does. `Integrate` is `Protected` and `ReadProtected`,
+  as in WL.
 - **`RootSum[f, g]`** applies `f` to a fresh variable, reads the value as a polynomial over ℚ, and
   factors it (§5.5). Each rational root `r` of multiplicity `k` gives `k g[r]`, as WL counts roots;
   the product of the other factors stays `RootSum[h, g]`, and with no rational root the call is

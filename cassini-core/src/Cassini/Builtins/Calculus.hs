@@ -25,8 +25,8 @@
 module Cassini.Builtins.Calculus (definitions) where
 
 import Cassini.Algebra.Rational (Q (..))
-import Cassini.Attributes (Attribute (..))
-import Cassini.Builtins.Define (Definition, args, define, down, isList, sub)
+import Cassini.Attributes (Attribute (..), member)
+import Cassini.Builtins.Define (Definition, args, define, down, isList, message, sub)
 import Cassini.Builtins.Polynomial.RationalTerm (P, integerParts)
 import Cassini.Core.Expr (Expr, apply, exprArgs, mkApp, mkRational, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Sym, pattern Times)
 import Cassini.Core.Symbol (Symbol, sDerivative, sFunction, sList, sPlus, sPower, sSlot, sTimes, symbol, systemSymbol)
@@ -39,7 +39,7 @@ import Cassini.Poly.Multi (Lex, varList)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Uni (Uni)
 import Cassini.Poly.Uni qualified as Uni
-import Cassini.Rules (Origin (..), Rule (..), ValueKind (..), ruleSetToList, rulesOf)
+import Cassini.Rules (Origin (..), Rule (..), SymbolInfo (..), ValueKind (..), ruleSetToList, rulesOf)
 import Cassini.Simplify.Elementary (Fn (Log), fnSymbol)
 import Cassini.Structure (Binding (..), Parameters (..), Scoping (Shielding), Slots (..), freeOf, functionForm, substituteAll, substituteFree)
 import Data.List (partition, unsnoc)
@@ -71,10 +71,7 @@ definitions =
     define
       "Integrate"
       [Protected, ReadProtected]
-      [ down (pure . integrateSeveral),
-        down (pure . integrateOverList),
-        down (pure . integrateRule)
-      ],
+      [down integrateDefinition],
     define "RootSum" [Protected] [down rootSumRoots]
   ]
 
@@ -372,6 +369,25 @@ slot1 = apply sSlot [Int_ 1]
 -- differentiated, and made the slot again after.
 rootVariable :: Expr
 rootVariable = Sym (symbol "Cassini`Private`" "root")
+
+-- | @Integrate@: unevaluated, with @Integrate::ilim@, when a variable is a
+-- number or a built-in constant (a symbol with the @Constant@ attribute,
+-- such as @E@ or @Pi@), checked before anything threads or nests, so
+-- @Integrate[{x, x^2}, E]@ and @Integrate[x, x, E]@ stay whole, as in WL
+-- 15.0.1; otherwise 'integrateSeveral', 'integrateOverList' and
+-- 'integrateRule', the first that applies.
+integrateDefinition :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
+integrateDefinition e = case args e of
+  _ : vs@(_ : _) ->
+    filterM invalidVariable vs >>= \case
+      v : _ -> Nothing <$ message "Integrate" "ilim" [v]
+      [] -> pure (integrateSeveral e <|> integrateOverList e <|> integrateRule e)
+  _ -> pure Nothing
+  where
+    invalidVariable = \case
+      Num _ -> pure True
+      Sym s -> member Constant . (.siAttributes) <$> lookupSymbol s
+      _ -> pure False
 
 -- | @Integrate[f, x, …, y]@ is @Integrate[Integrate[f, y], x, …]@: the
 -- last variable innermost, as WL nests a multiple integral.
