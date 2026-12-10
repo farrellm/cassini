@@ -12,6 +12,8 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   evaluates to logarithms at the rational roots of `R`, and `D` distributes over it. Every rational
   integrand over ℚ of the Rubi test suite's independent suites, 271 of them and now vendored in
   `corpus/vendor/rubi/`, is solved and checked by `D ∘ ∫ ≡ id`, exactly.
+  The Lazard–Rioboo–Trager step reads the resultant off the subresultant PRS it already runs
+  (`Cassini.Poly.Resultant.prsAndResultant`), and `cassini-bench` measures it (§8.5).
 
 * Fixed: `Integrate` took a number or a built-in constant as its variable, so `Integrate[x, E]` was
   `E x`. It leaves the call unevaluated with `Integrate::ilim`, before threading or nesting, as WL

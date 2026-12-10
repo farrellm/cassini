@@ -18,6 +18,8 @@ module Cassini.Builtins.Polynomial.RationalTerm
     P,
     gcdQ,
     integerParts,
+    toUniQ,
+    fromUniQ,
     coprimeBasis,
     express,
     qBits,
@@ -58,6 +60,8 @@ import Cassini.Poly.Convert (fromPolynomial, rationalVariables, symbolicPower, t
 import Cassini.Poly.GCD (dispatch, gcdFits, gcdRational, rationalContent)
 import Cassini.Poly.Multi (Lex, Multi, Vars)
 import Cassini.Poly.Multi qualified as Multi
+import Cassini.Poly.Uni (Uni)
+import Cassini.Poly.Uni qualified as Uni
 import Data.Euclidean qualified as E
 import Data.Semiring qualified as S
 import Data.Set qualified as Set
@@ -105,6 +109,15 @@ lrgexp = message "PolynomialGCD" "lrgexp" [Sym (systemSymbol "PolynomialGCD")]
 -- 'denseDegreeLimit', where a builtin that needs it stays unevaluated.
 gcdQ :: P -> P -> Outcome P
 gcdQ p q = if gcdFits p q then Right (gcdRational (dispatch p q) p q) else Left LargeExponent
+
+-- | A polynomial in @x@ alone as a univariate one over ℚ; 'Nothing' if
+-- another variable is in it.
+toUniQ :: Expr -> P -> Maybe (Uni Q)
+toUniQ x p = Uni.fromCoefficients <$> traverse Multi.constantValue (Uni.coefficients (Multi.asRecursive x p))
+
+-- | A univariate polynomial over ℚ as a polynomial in @x@.
+fromUniQ :: Expr -> Uni Q -> P
+fromUniQ x = Multi.fromRecursive x . Uni.mapCoefficients Multi.constant
 
 -- | The rational content and the primitive integer part, whose leading
 -- coefficient is positive; @(0, 0)@ for zero.

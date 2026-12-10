@@ -15,7 +15,7 @@ import Cassini.Algebra.Rational (Q (..))
 import Cassini.Attributes (Attribute (..))
 import Cassini.Builtins.Define (Definition, args, define, down, message)
 import Cassini.Builtins.Held (overList)
-import Cassini.Builtins.Polynomial.RationalTerm (Outcome, P, Rat (..), Refusal (..), answer, cancel, integerParts, isRule, orNot, polyFactor, polyFactors, polyProduct, readCancelled, writeRat)
+import Cassini.Builtins.Polynomial.RationalTerm (Outcome, P, Rat (..), Refusal (..), answer, cancel, fromUniQ, integerParts, isRule, orNot, polyFactor, polyFactors, polyProduct, readCancelled, toUniQ, writeRat)
 import Cassini.Core.Expr (Expr, apply, mkRational, mkTimes, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Sym)
 import Cassini.Core.Symbol (sPlus, sPower, sRule, sRuleDelayed, sTimes, systemSymbol)
 import Cassini.Eval.Kernel (Kernel)
@@ -237,11 +237,11 @@ apartIn chosen e = case chosen <|> viaNonEmpty last (varList vs) of
         (inner, outer) = partition (hasX . fst) dens
     unless (all (\(f, _) -> Multi.occurring f == [x]) inner) (Left NotApplicable)
     unless (all (withinDenseLimit . fst) ((num, 1) : inner)) (Left NotApplicable)
-    let -- the outer factors, factored, their constants to the coefficient
-        (outerContent, outerFactors) = factorAll outer
+    -- the outer factors, factored, their constants to the coefficient
+    let (outerContent, outerFactors) = factorAll outer
         (u, irreducibles) = factorAll inner
-        primes = [(toUniQ x g, k) | (g, k) <- irreducibles]
-        numerator' = Multi.asRecursive x (Multi.scale (c / (u * outerContent)) num)
+    primes <- orNot (traverse (\(g, k) -> (,k) <$> toUniQ x g) irreducibles)
+    let numerator' = Multi.asRecursive x (Multi.scale (c / (u * outerContent)) num)
         denominator' = foldl' (S.*) S.one [g S.^ k | (g, k) <- primes]
         (polynomialPart, remainder) = divideByQ numerator' denominator'
         fractions =
@@ -272,10 +272,6 @@ apartIn chosen e = case chosen <|> viaNonEmpty last (varList vs) of
       ts -> Plus ts
   where
     vs = rationalVariables e
-    -- a polynomial in x alone as a univariate one over ℚ
-    toUniQ x g = Uni.mapCoefficients (fromMaybe 0 . Multi.constantValue) (Multi.asRecursive x g)
-    fromUniQ :: Expr -> Uni Q -> P
-    fromUniQ x g = Multi.fromRecursive x (Uni.mapCoefficients Multi.constant g)
 
 -- | A numerator as WL writes one: over ℤ, its content taken out with its
 -- leading coefficient's sign when the content is not one, else left with
@@ -308,7 +304,7 @@ divideByQ a b
       rs <- forM [0 .. n - 1] (MV.read r)
       pure (Uni.fromCoefficients (reverse qs), Uni.fromCoefficients rs)
   where
-    n = maybe 0 fromIntegral (Uni.degree b) :: Int
+    n = Uni.deg b
     da = maybe (-1) fromIntegral (Uni.degree a) :: Int
     bs = Uni.coefficients b
     inv = recip (Uni.leadingCoefficient b)

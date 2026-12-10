@@ -292,6 +292,7 @@ benchmark cassini-bench
     Bench.Core
     Bench.EndToEnd
     Bench.Eval
+    Bench.Integrate
     Bench.Pattern
     Bench.Poly
     Bench.Simplify

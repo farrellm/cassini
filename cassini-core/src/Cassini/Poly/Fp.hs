@@ -17,7 +17,7 @@ where
 
 import Cassini.Algebra.Class (UnitNormal (..))
 import Cassini.Algebra.Modular (Fp, modulusOf, residue, toFp)
-import Cassini.Poly.Uni (Uni)
+import Cassini.Poly.Uni (Uni, deg)
 import Cassini.Poly.Uni qualified as Uni
 import Control.Monad.ST (runST)
 import Data.Bits (shiftR)
@@ -28,11 +28,6 @@ import Data.Vector.Mutable qualified as MV
 
 -- | A univariate polynomial over 𝔽ₚ.
 type UF p = Uni (Fp p)
-
--- | The degree, with zero's taken as zero: the univariate algorithms
--- compare degrees of non-zero polynomials, and a constant's is zero.
-deg :: Uni a -> Int
-deg = maybe 0 fromIntegral . Uni.degree
 
 -- | The variable.
 xF :: (KnownNat p) => UF p

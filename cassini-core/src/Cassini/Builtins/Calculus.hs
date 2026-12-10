@@ -27,7 +27,7 @@ module Cassini.Builtins.Calculus (definitions) where
 import Cassini.Algebra.Rational (Q (..))
 import Cassini.Attributes (Attribute (..), member)
 import Cassini.Builtins.Define (Definition, args, define, down, isList, message, sub)
-import Cassini.Builtins.Polynomial.RationalTerm (P, integerParts)
+import Cassini.Builtins.Polynomial.RationalTerm (fromUniQ, integerParts, toUniQ)
 import Cassini.Core.Expr (Expr, apply, exprArgs, mkApp, mkRational, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Sym, pattern Times)
 import Cassini.Core.Symbol (Symbol, sDerivative, sFunction, sList, sPlus, sPower, sSlot, sTimes, symbol, systemSymbol)
 import Cassini.Eval.Kernel (Kernel, evaluate, lookupSymbol)
@@ -447,9 +447,7 @@ rationalIn x f = do
   guard (varList vs == [x])
   (n, d) <- toRationalFunction @Lex vs f
   guard (withinDenseLimit n && withinDenseLimit d)
-  (,) <$> toUni n <*> toUni d
-  where
-    toUni p = Uni.fromCoefficients <$> traverse Multi.constantValue (Uni.coefficients (Multi.asRecursive x p))
+  (,) <$> toUniQ x n <*> toUniQ x d
 
 -- | An antiderivative as an expression: the rational part as a rational
 -- times a quotient of primitive integer polynomials, then one @RootSum@ per
@@ -475,12 +473,8 @@ writeIntegral x r =
         [t] -> t
         ts -> Plus ts
   where
-    inX = inVariable x
-    inSlot = inVariable slot1
-
--- | A polynomial over ℚ in the given variable.
-inVariable :: Expr -> Uni Q -> P
-inVariable v = Multi.fromRecursive v . Uni.mapCoefficients Multi.constant
+    inX = fromUniQ x
+    inSlot = fromUniQ slot1
 
 -- * RootSum
 

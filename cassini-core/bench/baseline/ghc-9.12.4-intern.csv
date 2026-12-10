@@ -142,4 +142,8 @@ All.Summation.Gosper over ℚ(v).Giambruno and Regev's sum over ℚ(n),422475120
 All.Summation.Gosper over ℚ(v).two factors each over ℚ(a),107094087850,5441963414,97576778,1445914,7340032
 "All.Summation.Gosper over ℚ(v).Gosper's sum over ℚ(b, c, d, e)",1654361953,35258494,3565294,7202,7340032
 "All.Summation.Gosper over ℚ(v).two factors in P over ℚ(a, b)",339929009400,4846763206,861605047,28271094,10485760
+"All.Integrate.Bronstein 2.5.1, (x⁴ − 3x² + 6)/(x⁶ − 5x⁴ + 5x² + 4)",418334643,32479264,639222,1131,6291456
+All.Integrate.1/(x⁸ + 1),183387510,11564266,312785,621,6291456
+All.Integrate.x²/(x¹⁰ + x³ − x + 1),8185502737,740117928,2644751,8746,6291456
+All.Integrate.1/(x² + 1)⁶,250856256,12166290,363512,10635,6291456
 All.EndToEnd.workload,49551169900,3447543668,136429446,3761092,65011712

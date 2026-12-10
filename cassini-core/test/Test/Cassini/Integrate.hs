@@ -206,7 +206,7 @@ logDerivative (q, s) =
 powerSums :: Uni Q -> [Q]
 powerSums q0 =
   let q = Uni.monic q0
-      n = maybe 0 fromIntegral (Uni.degree q) :: Int
+      n = Uni.deg q
       -- a(n − i), the coefficient i below the leading one
       below i = Uni.coefficient (fromIntegral (n - i)) q
       go ps k

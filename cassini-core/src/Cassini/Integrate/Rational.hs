@@ -24,7 +24,7 @@ module Cassini.Integrate.Rational
 where
 
 import Cassini.Algebra.Rational (Q)
-import Cassini.Poly.Resultant (primitivePart, prsSubresultant, resultant)
+import Cassini.Poly.Resultant (primitivePart, prsAndResultant)
 import Cassini.Poly.Uni (Uni, monic)
 import Cassini.Poly.Uni qualified as Uni
 import Data.Euclidean qualified as E
@@ -45,7 +45,9 @@ data Result = Result
     -- roots of distinct @R@s are distinct.
     logPart :: [(Uni Q, Uni (Uni Q))]
   }
-  deriving stock (Eq, Show)
+  deriving stock (Eq, Show, Generic)
+
+instance NFData Result
 
 -- | @∫ A/D dx@ for @D ≠ 0@ (Bronstein, @IntegrateRationalFunction@): the
 -- polynomial part integrated term by term, the proper part reduced by
@@ -98,7 +100,7 @@ hermiteReduce a0 d0 = go (Uni.scale (recip (Uni.leadingCoefficient d0)) a0) dMin
     dStar = E.quot d dMinus0
     -- each step's B over its D⁻, collected; every D⁻ divides the first
     go a dMinus acc
-      | degreeOf dMinus == 0 = (overDMinus0 acc, Uni.lowestTerms a dStar)
+      | Uni.deg dMinus == 0 = (overDMinus0 acc, Uni.lowestTerms a dStar)
       | otherwise =
           let dMinus2 = Uni.gcdMonic dMinus (Uni.derivative dMinus)
               dMinusStar = E.quot dMinus dMinus2
@@ -138,7 +140,7 @@ logPartOf :: Uni Q -> Uni Q -> [(Uni Q, Uni (Uni Q))]
 logPartOf a d =
   [ (qi, s)
   | (i, qi) <- zip [1 ..] (squarefreeDecomposition r),
-    degreeOf qi > 0,
+    Uni.deg qi > 0,
     s <- argument i qi
   ]
   where
@@ -147,8 +149,9 @@ logPartOf a d =
     dT = overT d
     -- A − t D′, a polynomial in x over ℚ[t]
     aT = overT a S.- Uni.mapCoefficients (S.* t) (overT (Uni.derivative d))
-    r = monic (resultant dT aT)
-    prs = prsSubresultant dT aT
+    -- one subresultant PRS gives both, as in Bronstein's SubResultant
+    (prs, resultantDA) = prsAndResultant dT aT
+    r = monic resultantDA
     -- Exactly one argument for each Qᵢ. For i < deg D, the proof of
     -- Theorem 2.5.1 shows that the i-th subresultant Sᵢ has degree exactly
     -- i in x, being a GCD of D and A − αD′ at each root α of Qᵢ, and so is
@@ -158,8 +161,8 @@ logPartOf a d =
     -- correction, the source's footnote to the theorem: Rₘ itself may vanish
     -- at α where Sᵢ does not.
     argument i qi
-      | i == degreeOf d = [overT (monic d)]
-      | otherwise = maybeToList (monicModulo qi . primitivePart <$> find ((== i) . degreeOf) (drop 1 prs))
+      | i == Uni.deg d = [overT (monic d)]
+      | otherwise = maybeToList (monicModulo qi . primitivePart <$> find ((== i) . Uni.deg) (drop 1 prs))
 
 -- | Each coefficient reduced modulo @q@, then the polynomial made monic in
 -- @x@ by the inverse of its leading coefficient modulo @q@.
@@ -177,7 +180,7 @@ monicModulo q s =
 -- [[1 % 1,1 % 1],[0 % 1,1 % 1]]
 squarefreeDecomposition :: Uni Q -> [Uni Q]
 squarefreeDecomposition p
-  | degreeOf p == 0 = []
+  | Uni.deg p == 0 = []
   | otherwise =
       let p' = Uni.derivative p
           g = Uni.gcdMonic p p'
@@ -186,14 +189,10 @@ squarefreeDecomposition p
        in dropTrailing (yun c dd)
   where
     yun c dd
-      | degreeOf c == 0 = []
+      | Uni.deg c == 0 = []
       | otherwise =
           let a = Uni.gcdMonic c dd
               c' = E.quot c a
               dd' = E.quot dd a S.- Uni.derivative c'
            in a : yun c' dd'
-    dropTrailing = reverse . dropWhile ((== 0) . degreeOf) . reverse
-
--- | The degree, zero for zero.
-degreeOf :: Uni a -> Int
-degreeOf = maybe 0 fromIntegral . Uni.degree
+    dropTrailing = reverse . dropWhile ((== 0) . Uni.deg) . reverse

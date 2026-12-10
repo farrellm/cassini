@@ -19,6 +19,7 @@
 -- nothing here takes "the first" variable.
 module Cassini.Poly.Resultant
   ( prsSubresultant,
+    prsAndResultant,
     resultant,
     resultantIn,
     resultantReducing,
@@ -90,6 +91,30 @@ prsSubresultant a0 b0
                   psi' = nextH (S.negate g) d psi
                   beta' = S.negate g S.* (psi' S.^ d')
                in r2 : go r1 r2 d' psi' beta'
+
+-- | 'prsSubresultant' with the resultant, read off the PRS by scalar work
+-- alone, so a caller that needs both, as the Lazard–Rioboo–Trager
+-- algorithm does, runs one sequence and not two. When the last member
+-- @r_k@ is a constant, the resultant is the recurrence's next @ψ@,
+-- @(−lc r_k)^(d_k) / ψ_k^(d_k−1)@, negated, and negated again when the
+-- operands were swapped and both their degrees are odd; otherwise it is
+-- zero (Geddes et al. §7.3, the fundamental theorem of subresultants).
+--
+-- >>> let (prs, r) = prsAndResultant (fromCoefficients [1, 0, 1 :: Integer]) (fromCoefficients [-1, 0, 1])
+-- >>> (map coefficients prs, r)
+-- ([[1,0,1],[-1,0,1],[-2]],4)
+prsAndResultant :: (Eq r, UnitNormal r) => Uni r -> Uni r -> ([Uni r], r)
+prsAndResultant a b = (prs, fromPrs)
+  where
+    prs = prsSubresultant a b
+    swapped = Uni.degree a < Uni.degree b && odd (Uni.deg a) && odd (Uni.deg b)
+    fromPrs = case (prs, viaNonEmpty last prs) of
+      (_ : _ : _, Just rk)
+        | Uni.degree rk == Just 0 ->
+            let psi = foldl' step (S.negate S.one) (zip prs (drop 1 prs))
+             in if swapped then psi else S.negate psi
+      _ -> S.zero
+    step psi (r0, r1) = nextH (S.negate (Uni.leadingCoefficient r1)) (degreeDifference r0 r1) psi
 
 -- | The subresultant scale's update, @g^d / h^(d−1)@, exact; @h@ for
 -- @d = 0@. It is the PRS's @ψ@ with @g = −γ@, and the resultant's @h@.
