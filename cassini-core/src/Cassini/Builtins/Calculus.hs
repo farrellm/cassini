@@ -195,8 +195,9 @@ rootSumRule e = case single e of
   Just (Call h [f, g], x)
     | h == sRootSum,
       freeOf f x -> do
-        body <- evaluate (dOf (atRoot g) x)
-        pure (Just (apply sRootSum [f, asFunction body]))
+        let v = rootVariable [g]
+        body <- evaluate (dOf (atRoot v g) x)
+        pure (Just (apply sRootSum [f, asFunction v body]))
   _ -> pure Nothing
 
 -- | The chain rule, for any other head @h@:
@@ -365,17 +366,33 @@ slot1 :: Expr
 slot1 = apply sSlot [Int_ 1]
 
 -- | The variable a @RootSum@'s forms are applied to, to be read or
--- differentiated, and made the slot again after.
-rootVariable :: Expr
-rootVariable = Sym (symbol "Cassini`Private`" "root")
+-- differentiated, and made the slot again after: the first of
+-- @root@, @root1@, @root2@, … that is free of the given expressions, so a
+-- @RootSum@ nested in another's form does not conflate its root with the
+-- outer one's.
+rootVariable :: [Expr] -> Expr
+rootVariable es =
+  fromMaybe (candidate 0) (find (\v -> all (`freeOf` v) es) (map candidate [0 ..]))
+  where
+    candidate :: Int -> Expr
+    candidate k = Sym (symbol "Cassini`Private`" (if k == 0 then "root" else "root" <> show k))
 
--- | A @RootSum@'s form applied to 'rootVariable'.
-atRoot :: Expr -> Expr
-atRoot f = mkApp f (V.singleton rootVariable)
+-- | A @RootSum@'s form applied to a root variable.
+atRoot :: Expr -> Expr -> Expr
+atRoot v f = mkApp f (V.singleton v)
 
--- | A body in 'rootVariable' as a pure function of the slot.
-asFunction :: Expr -> Expr
-asFunction body = apply sFunction [substituteAll body [(rootVariable, slot1)]]
+-- | A body in the root variable @v@ as a pure function: of the slot, unless
+-- @v@ occurs inside a pure function in the body, whose own slot would
+-- capture it, and then of @v@ by name.
+asFunction :: Expr -> Expr -> Expr
+asFunction v body
+  | insideFunction body = apply sFunction [apply sList [v], body]
+  | otherwise = apply sFunction [substituteAll body [(v, slot1)]]
+  where
+    insideFunction = \case
+      Call h as | h == sFunction -> not (all (`freeOf` v) as)
+      App h as -> insideFunction h || any insideFunction as
+      _ -> False
 
 -- | @Integrate@: unevaluated, with @Integrate::ilim@, when a variable is a
 -- number or a built-in constant (a symbol with the @Constant@ attribute,
@@ -489,8 +506,8 @@ writeIntegral x r =
 rootSumRoots :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
 rootSumRoots e = case args e of
   [f, g] -> do
-    let u = rootVariable
-    value <- evaluate (atRoot f)
+    let u = rootVariable [f, g]
+    value <- evaluate (atRoot u f)
     pure $ do
       let vs = variables value
       guard (varList vs == [u])
@@ -505,6 +522,6 @@ rootSumRoots e = case args e of
       roots <- traverse (\(q, k) -> (,k) <$> root q) linear
       let explicit = [Times [Int_ (toInteger k), mkApp g (V.singleton r0)] | (r0, k) <- roots]
           rest = foldl' (S.*) S.one [q S.^ k | (q, k) <- others]
-          remaining = [apply sRootSum [asFunction (fromPolynomial rest), g] | not (null others)]
+          remaining = [apply sRootSum [asFunction u (fromPolynomial rest), g] | not (null others)]
       Just (Plus (explicit <> remaining))
   _ -> pure Nothing

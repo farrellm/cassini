@@ -1,0 +1,2 @@
+Out[1]: RootSum[Function[Plus[Power[Slot[1], 2], -3]], Function[List[Cassini`Private`root], RootSum[Function[Plus[Power[Slot[1], 2], -5]], Function[Times[Cassini`Private`root, Slot[1], Power[Plus[Times[-1, Slot[1]], x], -1]]]]]]
+Out[2]: RootSum[Function[Plus[Power[Slot[1], 2], -3]], Function[Times[Slot[1], Power[Plus[Times[-1, Slot[1]], x], -1]]]]

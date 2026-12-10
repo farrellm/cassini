@@ -15,6 +15,12 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   The Lazard–Rioboo–Trager step reads the resultant off the subresultant PRS it already runs
   (`Cassini.Poly.Resultant.prsAndResultant`), and `cassini-bench` measures it (§8.5).
 
+* Fixed: `D` through a `RootSum` applied every form to one fixed root variable, so a `RootSum`
+  nested in another's form conflated the two roots, and the derivative of
+  `RootSum[#^2 - 3 &, Function[a, RootSum[#^2 - 5 &, Function[b, a b Log[x - b]]]]]` lost `a`.
+  Each level takes a root variable free of its form, bound by name where a nested pure function's
+  slot would capture it (regression case 0156).
+
 * Fixed: `Integrate` took a number or a built-in constant as its variable, so `Integrate[x, E]` was
   `E x`. It leaves the call unevaluated with `Integrate::ilim`, before threading or nesting, as WL
   15.0.1 does (regression case 0155).
