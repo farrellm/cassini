@@ -16,7 +16,7 @@ import Cassini.Poly.Fraction qualified as Frac
 import Cassini.Poly.GCD (Rung (..), gcdRational, gcdUni, gcdWith, prsEuclidean, prsPrimitive, prsSubresultant, rungs)
 import Cassini.Poly.Multi (Lex, Multi)
 import Cassini.Poly.Multi qualified as Multi
-import Cassini.Poly.Resultant (discriminantIn, resultant, resultantIn, resultantLarge, resultantReducing)
+import Cassini.Poly.Resultant (discriminantIn, prsAndResultant, resultant, resultantIn, resultantLarge, resultantReducing)
 import Cassini.Poly.Uni (Uni)
 import Cassini.Poly.Uni qualified as Uni
 import Data.Euclidean qualified as E
@@ -134,6 +134,9 @@ tests =
         [ testProperty "the one-pass pseudo-remainder is the textbook loop's, over ℤ and over ℚ[x, y, z]" $
             forAll ((,) <$> genSparseUni (chooseInteger (-4, 4)) <*> genSparseUni (chooseInteger (-4, 4))) samePrem
               .&&. forAll ((,) <$> genSparseUni genMulti <*> genSparseUni genMulti) samePrem,
+          testProperty "the resultant read off the subresultant PRS is the resultant, over ℤ and over ℚ[x, y, z]" $
+            forAll ((,) <$> genSparseUni (chooseInteger (-4, 4)) <*> genSparseUni (chooseInteger (-4, 4))) sameResultant
+              .&&. forAll ((,) <$> genUni genMulti <*> genUni genMulti) sameResultant,
           testProperty "for q ≠ 0, p q / q = p" $
             forAll genMulti $ \p -> forAll genMulti $ \q ->
               not (Multi.isZero q) ==> E.divide (p S.* q) q === Just p,
@@ -361,6 +364,9 @@ genSparseUni :: (Eq a, S.Semiring a) => Gen a -> Gen (Uni a)
 genSparseUni g = do
   k <- chooseInt (0, 12)
   Uni.fromCoefficients <$> vectorOf k (oneof [pure S.zero, g])
+
+sameResultant :: (Eq a, UnitNormal a, Show a) => (Uni a, Uni a) -> Property
+sameResultant (a, b) = prsAndResultant a b === (prsSubresultant a b, resultant a b)
 
 samePrem :: (Eq a, S.Ring a, Show a) => (Uni a, Uni a) -> Property
 samePrem (a, b) = Uni.pseudoRemainder a b === snd (Uni.pseudoQuotRem a b)

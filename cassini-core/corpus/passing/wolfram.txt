@@ -18,6 +18,7 @@ wolfram/And/PropertiesAndRelations/3
 wolfram/And/PropertiesAndRelations/8
 wolfram/And/Scope/2
 wolfram/And/Scope/3
+wolfram/Apart/Applications/1
 wolfram/Apart/Options/Modulus/1
 wolfram/Apart/Scope/BasicUses/1
 wolfram/Apart/Scope/BasicUses/5
@@ -207,6 +208,8 @@ wolfram/CompoundExpression/BasicExamples/1
 wolfram/CompoundExpression/BasicExamples/2
 wolfram/CompoundExpression/BasicExamples/3
 wolfram/CompoundExpression/Scope/1
+wolfram/ConditionalExpression/BasicExamples/2
+wolfram/ConditionalExpression/Scope/3
 wolfram/Condition/BasicExamples/1
 wolfram/Condition/BasicExamples/2
 wolfram/ConvolutionLayer/PropertiesAndRelations/1
@@ -303,6 +306,7 @@ wolfram/Do/Scope/5
 wolfram/Do/Scope/8
 wolfram/D/PossibleIssues/2
 wolfram/D/PossibleIssues/5
+wolfram/D/PropertiesAndRelations/5
 wolfram/D/PropertiesAndRelations/7
 wolfram/Drop/BasicExamples/1
 wolfram/Drop/BasicExamples/2
@@ -342,6 +346,8 @@ wolfram/D/Scope/SymbolicFunctions/7
 wolfram/D/Scope/VectorValuedFunctions/1
 wolfram/D/Scope/VectorValuedFunctions/2
 wolfram/E/BasicExamples/1
+wolfram/EllipticF/PossibleIssues/1
+wolfram/EllipticK/PossibleIssues/2
 wolfram/E/PropertiesAndRelations/1
 wolfram/Equal/BasicExamples/1
 wolfram/Equal/Scope/NumericEqualities/1
@@ -542,6 +548,7 @@ wolfram/Fold/Scope/3
 wolfram/Fold/Scope/7
 wolfram/Fold/Scope/8
 wolfram/FreeQ/Applications/1
+wolfram/FreeQ/Applications/2
 wolfram/FreeQ/BasicExamples/1
 wolfram/FreeQ/BasicExamples/2
 wolfram/FreeQ/Scope/1
@@ -634,6 +641,7 @@ wolfram/HoldFirst/PropertiesAndRelations/4
 wolfram/HoldFirst/PropertiesAndRelations/5
 wolfram/HoldForm/BasicExamples/1
 wolfram/HoldForm/BasicExamples/2
+wolfram/HoldForm/BasicExamples/4
 wolfram/HoldPattern/BasicExamples/1
 wolfram/HoldPattern/BasicExamples/2
 wolfram/HoldPattern/BasicExamples/3
@@ -672,6 +680,9 @@ wolfram/Integer/Scope/1
 wolfram/Integer/Scope/2
 wolfram/Integer/Scope/3
 wolfram/Integer/Scope/5
+wolfram/Integrate/PossibleIssues/IndefiniteIntegrals/1
+wolfram/Integrate/PossibleIssues/IndefiniteIntegrals/6
+wolfram/Integrate/Scope/DefiniteIntegrals/10
 wolfram/Join/BasicExamples/1
 wolfram/Join/BasicExamples/2
 wolfram/Join/GeneralizationsAndExtensions/1
@@ -1178,6 +1189,7 @@ wolfram/PascalBinomial/BasicExamples/2
 wolfram/Pattern/BasicExamples/1
 wolfram/Pattern/Scope/1
 wolfram/Pi/BasicExamples/1
+wolfram/Piecewise/Scope/11
 wolfram/PlotHighlighting/BasicExamples/2
 wolfram/PlotHighlighting/Scope/NamedEffects/2
 wolfram/Plus/BasicExamples/1

@@ -4,6 +4,37 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* Rational integration (DESIGN.md §6.2 tier 2, §6.5, milestone 3b): `Cassini.Integrate.Rational`
+  integrates any rational function over ℚ, by Hermite reduction (Mack's linear version) and the
+  Lazard–Rioboo–Trager algorithm, its logarithmic part a formal sum over the roots of polynomials
+  over ℚ. The builtin `Integrate[f, x]` is linear and reaches it for a rational function of `x`
+  over ℚ, writing each logarithmic term as `RootSum[R(#) &, # Log[S(#, x)] &]`; the new `RootSum`
+  evaluates to logarithms at the rational roots of `R`, and `D` distributes over it. Every rational
+  integrand over ℚ of the Rubi test suite's independent suites, 271 of them and now vendored in
+  `corpus/vendor/rubi/`, is solved and checked by `D ∘ ∫ ≡ id`, exactly.
+  The Lazard–Rioboo–Trager step reads the resultant off the subresultant PRS it already runs
+  (`Cassini.Poly.Resultant.prsAndResultant`), and `cassini-bench` measures it (§8.5).
+
+* Fixed: `Integrate` expanded a power of a linear base before integrating it, at a cost growing
+  faster than `k²`, so `Integrate[(1 + x)^3000, x]` took 3 s and `(1 + x)^1000000` did not finish.
+  For `k ≥ 3` or `k ≤ −2` it writes `(a x + b)^(k+1)/(a (k+1))`, as WL 15.0.1 does, also as a term
+  of a sum or times factors free of `x` (regression case 0157).
+
+* Fixed: `D` through a `RootSum` applied every form to one fixed root variable, so a `RootSum`
+  nested in another's form conflated the two roots, and the derivative of
+  `RootSum[#^2 - 3 &, Function[a, RootSum[#^2 - 5 &, Function[b, a b Log[x - b]]]]]` lost `a`.
+  Each level takes a root variable free of its form, bound by name where a nested pure function's
+  slot would capture it (regression case 0156).
+
+* Fixed: `Integrate` took a number or a built-in constant as its variable, so `Integrate[x, E]` was
+  `E x`. It leaves the call unevaluated with `Integrate::ilim`, before threading or nesting, as WL
+  15.0.1 does (regression case 0155).
+
+* Fixed: `Together` returned a sum with no denominator in it as written, so
+  `Together[(x + 1)^2 - x^2 - 2 x - 1]` was not 0 and `Together[2 x + 2]` was not `2 (1 + x)`. It
+  combines such a sum as it combines any other, its numerator expanded, as WL 15.0.1 does
+  (regression case 0154).
+
 * Gosper's algorithm (DESIGN.md §6.3, milestone 3a), as a library: `Cassini.Summation.Gosper` decides
   whether a hypergeometric term, given by its term ratio, has a hypergeometric antidifference, and
   returns it as a rational multiple of the term. It runs over ℚ and over ℚ(v₁, …, vₖ), the instances

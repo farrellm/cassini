@@ -68,6 +68,7 @@ library
     Cassini.Eval
     Cassini.Eval.Kernel
     Cassini.Eval.Message
+    Cassini.Integrate.Rational
     Cassini.Number
     Cassini.Number.Integer
     Cassini.Pattern
@@ -149,6 +150,7 @@ test-suite cassini-test
     Test.Cassini.Core.Traversal
     Test.Cassini.Eval
     Test.Cassini.Integer
+    Test.Cassini.Integrate
     Test.Cassini.Logic
     Test.Cassini.Message
     Test.Cassini.Number
@@ -179,6 +181,7 @@ test-suite cassini-test
     , cassini-core
     , cassini-prelude
     , containers ^>=0.7
+    , directory ^>=1.3.10.1
     , effectful-core ^>=2.6.1.0
     , filepath ^>=1.5.5.0
     , hashable ^>=1.5.1
@@ -289,6 +292,7 @@ benchmark cassini-bench
     Bench.Core
     Bench.EndToEnd
     Bench.Eval
+    Bench.Integrate
     Bench.Pattern
     Bench.Poly
     Bench.Simplify

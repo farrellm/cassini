@@ -1,7 +1,9 @@
 {-# LANGUAGE PatternSynonyms #-}
 {-# LANGUAGE ViewPatterns #-}
 
--- | Differentiation: @D@ and @Derivative@ (DESIGN.md §4.9).
+-- | Differentiation: @D@ and @Derivative@ (DESIGN.md §4.9); and the
+-- integration of rational functions over ℚ, @Integrate@ and @RootSum@
+-- (§6.2 tier 2, §6.5), over "Cassini.Integrate.Rational".
 --
 -- @D@ is a rule table, not a Haskell @case@ on the shape of an expression:
 -- each rule below is its own built-in downvalue on @D@, tried in order, and
@@ -14,21 +16,40 @@
 -- or the one built-in subvalue below that differentiates a function given by
 -- a user's definitions or a pure function. @Derivative@ is not @Protected@,
 -- as in WL, so a user's derivative is an ordinary subvalue.
+--
+-- @Integrate[f, x]@ is linear, and integrates a rational function of @x@
+-- over ℚ completely: its logarithmic part is written as @RootSum@s, which
+-- evaluate to explicit logarithms at the roots that factorization over ℚ
+-- finds, and stay symbolic over the rest (§6.5). @D@ distributes over a
+-- @RootSum@'s second argument.
 module Cassini.Builtins.Calculus (definitions) where
 
-import Cassini.Attributes (Attribute (..))
-import Cassini.Builtins.Define (Definition, args, define, down, isList, sub)
-import Cassini.Core.Expr (Expr, apply, exprArgs, mkApp, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Sym, pattern Times)
+import Cassini.Algebra.Rational (Q (..))
+import Cassini.Attributes (Attribute (..), member)
+import Cassini.Builtins.Define (Definition, args, define, down, isList, message, sub)
+import Cassini.Builtins.Polynomial.RationalTerm (fromUniQ, integerParts, toUniQ)
+import Cassini.Core.Expr (Expr, apply, exprArgs, mkApp, mkRational, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Sym, pattern Times)
 import Cassini.Core.Symbol (Symbol, sDerivative, sFunction, sList, sPlus, sPower, sSlot, sTimes, symbol, systemSymbol)
 import Cassini.Eval.Kernel (Kernel, evaluate, lookupSymbol)
-import Cassini.Rules (Origin (..), Rule (..), ValueKind (..), ruleSetToList, rulesOf)
+import Cassini.Integrate.Rational (Result (..), integrateRational)
+import Cassini.Poly.Convert (fromPolynomial, rationalVariables, toPolynomial, toRationalFunction, variables)
+import Cassini.Poly.Factor (factorRational)
+import Cassini.Poly.GCD (withinDenseLimit)
+import Cassini.Poly.Multi (Lex, varList)
+import Cassini.Poly.Multi qualified as Multi
+import Cassini.Poly.Uni (Uni)
+import Cassini.Poly.Uni qualified as Uni
+import Cassini.Rules (Origin (..), Rule (..), SymbolInfo (..), ValueKind (..), ruleSetToList, rulesOf)
 import Cassini.Simplify.Elementary (Fn (Log), fnSymbol)
 import Cassini.Structure (Binding (..), Parameters (..), Scoping (Shielding), Slots (..), freeOf, functionForm, substituteAll, substituteFree)
+import Data.List (partition, unsnoc)
 import Data.Map.Strict qualified as Map
+import Data.Ratio ((%))
+import Data.Semiring qualified as S
 import Data.Vector qualified as V
 import Effectful (Eff, (:>))
 
--- | @D@ and @Derivative@, with WL's attributes.
+-- | @D@, @Derivative@, @Integrate@ and @RootSum@, with WL's attributes.
 definitions :: [Definition]
 definitions =
   [ define
@@ -43,9 +64,15 @@ definitions =
         down (pure . sumRule),
         down (pure . productRule),
         down (pure . powerRule),
+        down rootSumRule,
         down (pure . chainRule)
       ],
-    define "Derivative" [NHoldAll, ReadProtected] [sub (pure . derivativeOrder), sub derivativeOfDefinition]
+    define "Derivative" [NHoldAll, ReadProtected] [sub (pure . derivativeOrder), sub derivativeOfDefinition],
+    define
+      "Integrate"
+      [Protected, ReadProtected]
+      [down integrateDefinition],
+    define "RootSum" [Protected] [down rootSumRoots]
   ]
 
 sD :: Symbol
@@ -158,6 +185,20 @@ powerRule e = do
   let baseTerm = Times [n, Power u (Plus [n, Int_ (-1)]), dOf u x]
       exponentTerm = Times [f, apply (fnSymbol Log) [u], dOf n x]
   Just (if freeOf n x then baseTerm else if freeOf u x then exponentTerm else Plus [baseTerm, exponentTerm])
+
+-- | @D[RootSum[f, g], x]@, for @f@ free of @x@, is
+-- @RootSum[f, D[g[#], x] &]@: the derivative goes through the sum to each
+-- term (§6.5). The form is applied to a fresh variable, differentiated and
+-- evaluated, and the variable made the slot again.
+rootSumRule :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
+rootSumRule e = case single e of
+  Just (Call h [f, g], x)
+    | h == sRootSum,
+      freeOf f x -> do
+        let v = rootVariable [g]
+        body <- evaluate (dOf (atRoot v g) x)
+        pure (Just (apply sRootSum [f, asFunction v body]))
+  _ -> pure Nothing
 
 -- | The chain rule, for any other head @h@:
 -- @D[h[g1, …, gn], x]@ is the sum, over each @gi@ that depends on the
@@ -313,3 +354,195 @@ splits = go []
   where
     go _ [] = []
     go before (y : ys) = (reverse before, y, ys) : go (y : before) ys
+
+-- * Integrate
+
+sIntegrate, sRootSum :: Symbol
+sIntegrate = systemSymbol "Integrate"
+sRootSum = systemSymbol "RootSum"
+
+-- | @#1@.
+slot1 :: Expr
+slot1 = apply sSlot [Int_ 1]
+
+-- | The variable a @RootSum@'s forms are applied to, to be read or
+-- differentiated, and made the slot again after: the first of
+-- @root@, @root1@, @root2@, … that is free of the given expressions, so a
+-- @RootSum@ nested in another's form does not conflate its root with the
+-- outer one's.
+rootVariable :: [Expr] -> Expr
+rootVariable es =
+  fromMaybe (candidate 0) (find (\v -> all (`freeOf` v) es) (map candidate [0 ..]))
+  where
+    candidate :: Int -> Expr
+    candidate k = Sym (symbol "Cassini`Private`" (if k == 0 then "root" else "root" <> show k))
+
+-- | A @RootSum@'s form applied to a root variable.
+atRoot :: Expr -> Expr -> Expr
+atRoot v f = mkApp f (V.singleton v)
+
+-- | A body in the root variable @v@ as a pure function: of the slot, unless
+-- @v@ occurs inside a pure function in the body, whose own slot would
+-- capture it, and then of @v@ by name.
+asFunction :: Expr -> Expr -> Expr
+asFunction v body
+  | insideFunction body = apply sFunction [apply sList [v], body]
+  | otherwise = apply sFunction [substituteAll body [(v, slot1)]]
+  where
+    insideFunction = \case
+      Call h as | h == sFunction -> not (all (`freeOf` v) as)
+      App h as -> insideFunction h || any insideFunction as
+      _ -> False
+
+-- | @Integrate@: unevaluated, with @Integrate::ilim@, when a variable is a
+-- number or a built-in constant (a symbol with the @Constant@ attribute,
+-- such as @E@ or @Pi@), checked before anything threads or nests, so
+-- @Integrate[{x, x^2}, E]@ and @Integrate[x, x, E]@ stay whole, as in WL
+-- 15.0.1; otherwise 'integrateSeveral', 'integrateOverList' and
+-- 'integrateRule', the first that applies.
+integrateDefinition :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
+integrateDefinition e = case args e of
+  _ : vs@(_ : _) ->
+    filterM invalidVariable vs >>= \case
+      v : _ -> Nothing <$ message "Integrate" "ilim" [v]
+      [] -> pure (integrateSeveral e <|> integrateOverList e <|> integrateRule e)
+  _ -> pure Nothing
+  where
+    invalidVariable = \case
+      Num _ -> pure True
+      Sym s -> member Constant . (.siAttributes) <$> lookupSymbol s
+      _ -> pure False
+
+-- | @Integrate[f, x, …, y]@ is @Integrate[Integrate[f, y], x, …]@: the
+-- last variable innermost, as WL nests a multiple integral.
+integrateSeveral :: Expr -> Maybe Expr
+integrateSeveral e = case args e of
+  f : vs@(_ : _ : _) | Just (outer, y) <- unsnoc vs -> Just (apply sIntegrate (apply sIntegrate [f, y] : outer))
+  _ -> Nothing
+
+-- | @Integrate[{f, g, …}, x]@ is @{Integrate[f, x], …}@, as in WL 15.0.1.
+integrateOverList :: Expr -> Maybe Expr
+integrateOverList e = case args e of
+  [Call l fs, x] | l == sList -> Just (apply sList [apply sIntegrate [f, x] | f <- fs])
+  _ -> Nothing
+
+-- | @Integrate[f, x]@ for a symbol @x@: 'integrateIn'. A definite integral,
+-- @Integrate[f, {x, a, b}]@, is not built and stays unevaluated.
+integrateRule :: Expr -> Maybe Expr
+integrateRule e = case args e of
+  [f, x@(Sym _)] -> integrateIn x f
+  _ -> Nothing
+
+-- | An antiderivative in @x@, if every part of @f@ is one of: free of @x@
+-- (@c@ integrates to @c x@); a power @x^k@ for an integer @k ≠ −1@, which
+-- integrates to @x^(k+1)/(k+1)@ whatever the size of @k@, where a dense
+-- polynomial would stop at the dense limit; a power of a linear base
+-- (see 'linearPower'), alone or times factors free of @x@, which is
+-- integrated as a power and not expanded; a rational function of @x@ alone over ℚ,
+-- integrated by "Cassini.Integrate.Rational"; a sum of those; or a product
+-- with factors free of @x@, which are taken out. Otherwise 'Nothing'. A
+-- rational function with a parameter in it, @1/(x + a)@, is outside: the
+-- algorithm is over ℚ (§6.2), and a coefficient field of rational functions
+-- under it is D43's.
+integrateIn :: Expr -> Expr -> Maybe Expr
+integrateIn x f
+  | freeOf f x = Just (Times [f, x])
+  | Power b (Int_ k) <- f, b == x, k /= -1 = Just (Times [mkRational (1 % (k + 1)), Power x (Int_ (k + 1))])
+  | Just g <- linearPower x f = Just g
+  | Plus ts <- f, any (isJust . linearPower x) ts = Plus <$> traverse (integrateIn x) ts
+  | Just (n, d) <- rationalIn x f = Just (writeIntegral x (integrateRational n d))
+  | otherwise = case f of
+      Plus ts -> Plus <$> traverse (integrateIn x) ts
+      Times fs -> do
+        let (free, dependent) = partition (`freeOf` x) fs
+        guard (not (null free))
+        rest <- integrateIn x (mkTimes dependent)
+        Just (Times (free <> [rest]))
+      _ -> Nothing
+
+-- | The antiderivative of @(a x + b)^k@, @a ≠ 0@ and @b@ rationals, as
+-- @(a x + b)^(k+1)/(a (k+1))@, for an integer @k ≥ 3@ or @k ≤ −2@, as WL
+-- 15.0.1 writes it, @Integrate[(2 x + 3)^7, x]@ being @(3 + 2 x)^8/16@; and
+-- of such a power times factors free of @x@. Read as a rational function, the
+-- power would be expanded first, at a cost that grows faster than @k²@, and
+-- @(1 + x)^1000000@ would not finish. WL expands @k = 2@ (@x + x^2 + x^3/3@),
+-- and @k = −1@ is a logarithm, so both are left to the rational case.
+linearPower :: Expr -> Expr -> Maybe Expr
+linearPower x = \case
+  Power b (Int_ k) | k >= 3 || k <= -2 -> do
+    (n, d) <- rationalIn x b
+    guard (Uni.deg n == 1 && Uni.deg d == 0)
+    let a = unQ (Uni.leadingCoefficient n / Uni.leadingCoefficient d)
+    Just (Times [mkRational (1 % (k + 1) / a), Power b (Int_ (k + 1))])
+  Times fs | (free@(_ : _), [g]) <- partition (`freeOf` x) fs -> (\r -> Times (free <> [r])) <$> linearPower x g
+  _ -> Nothing
+
+-- | A rational function of @x@ alone over ℚ, as numerator and denominator,
+-- within "Cassini.Poly.GCD"'s dense limit.
+rationalIn :: Expr -> Expr -> Maybe (Uni Q, Uni Q)
+rationalIn x f = do
+  let vs = rationalVariables f
+  guard (varList vs == [x])
+  (n, d) <- toRationalFunction @Lex vs f
+  guard (withinDenseLimit n && withinDenseLimit d)
+  (,) <$> toUniQ x n <*> toUniQ x d
+
+-- | An antiderivative as an expression: the rational part as a rational
+-- times a quotient of primitive integer polynomials, then one @RootSum@ per
+-- logarithmic term, which evaluates to logarithms where it can.
+writeIntegral :: Expr -> Result -> Expr
+writeIntegral x r =
+  let (n, d) = r.rationalPart
+      (cn, pn) = integerParts (inX n)
+      (cd, pd) = integerParts (inX d)
+      rational
+        | Uni.isZero n = []
+        | otherwise = [Times [mkRational (unQ (cn / cd)), fromPolynomial pn, Power (fromPolynomial pd) (Int_ (-1))]]
+      logs =
+        [ apply
+            sRootSum
+            [ apply sFunction [fromPolynomial (snd (integerParts (inSlot q)))],
+              apply sFunction [Times [slot1, apply (fnSymbol Log) [fromPolynomial (Multi.fromRecursive x (Uni.mapCoefficients inSlot s))]]]
+            ]
+        | (q, s) <- r.logPart
+        ]
+   in case rational <> logs of
+        [] -> Int_ 0
+        [t] -> t
+        ts -> Plus ts
+  where
+    inX = fromUniQ x
+    inSlot = fromUniQ slot1
+
+-- * RootSum
+
+-- | @RootSum[f, g]@, for @f@ a function whose value at a variable is a
+-- polynomial in it over ℚ of positive degree: @f@ is factored over ℚ, and
+-- each rational root @r@ of multiplicity @k@ gives @k g[r]@, as WL counts
+-- roots; what is left stays @RootSum[h, g]@, @h@ the product of the other
+-- factors. With no rational root the call is left as it is, so evaluation
+-- reaches a fixed point. WL 15.0.1 also writes a quadratic's roots as
+-- radicals, and sums a polynomial form by symmetric functions, which this
+-- does not (D57).
+rootSumRoots :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
+rootSumRoots e = case args e of
+  [f, g] -> do
+    let u = rootVariable [f, g]
+    value <- evaluate (atRoot u f)
+    pure $ do
+      let vs = variables value
+      guard (varList vs == [u])
+      p <- toPolynomial @Lex vs value
+      guard (withinDenseLimit p)
+      let (_, factors) = factorRational p
+          (linear, others) = partition ((== Just 1) . Multi.degreeIn u . fst) factors
+          root q = do
+            [c0, c1] <- traverse Multi.constantValue (Uni.coefficients (Multi.asRecursive u q))
+            Just (mkRational (unQ (S.negate c0 / c1)))
+      guard (not (null linear))
+      roots <- traverse (\(q, k) -> (,k) <$> root q) linear
+      let explicit = [Times [Int_ (toInteger k), mkApp g (V.singleton r0)] | (r0, k) <- roots]
+          rest = foldl' (S.*) S.one [q S.^ k | (q, k) <- others]
+          remaining = [apply sRootSum [asFunction u (fromPolynomial rest), g] | not (null others)]
+      Just (Plus (explicit <> remaining))
+  _ -> pure Nothing

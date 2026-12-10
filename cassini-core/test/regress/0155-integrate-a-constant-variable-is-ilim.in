@@ -1,0 +1,6 @@
+(* Integrate took a built-in constant as its variable: Integrate[x, E] was E x. WL 15.0.1 leaves it unevaluated with Integrate::ilim, as it does a number, and checks before threading over a list or nesting over several variables (checked 2026-12-09 through the Wolfram Cloud MCP). A symbol variable, Out[5], is unchanged. *)
+Integrate[x, E]
+Integrate[x, 2]
+Integrate[List[x, Power[x, 2]], Pi]
+Integrate[x, x, E]
+Integrate[x, y]

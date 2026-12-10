@@ -321,3 +321,8 @@ polynomial 24 D8
 0153-factor-with-a-modulus-that-is-not-prime-is-modp 1 Mathics3
 0153-factor-with-a-modulus-that-is-not-prime-is-modp 2 Mathics3
 0153-factor-with-a-modulus-that-is-not-prime-is-modp 3 Mathics3
+# Mathics3: Integrate[x, E] and Integrate[x, x, E] give no message, where WL
+# 15.0.1 issues Integrate::ilim for a built-in constant as the variable
+# (through the Wolfram Cloud MCP, 2026-12-10).
+0155-integrate-a-constant-variable-is-ilim 1 Mathics3
+0155-integrate-a-constant-variable-is-ilim 4 Mathics3

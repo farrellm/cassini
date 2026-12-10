@@ -24,11 +24,13 @@ module Cassini.Poly.Uni
     monomial,
     isZero,
     degree,
+    deg,
     leadingCoefficient,
     evaluate,
     derivative,
     extendedGcd,
     gcdMonic,
+    monic,
     squarefreePart,
     lowestTerms,
     scale,
@@ -140,6 +142,11 @@ isZero (Uni p) = V.null (P.unPoly p)
 -- | The degree; 'Nothing' for zero.
 degree :: Uni a -> Maybe Word
 degree (Uni p) = fst <$> P.leading p
+
+-- | The degree, with zero's taken as zero: the univariate algorithms
+-- compare degrees of non-zero polynomials, and a constant's is zero.
+deg :: Uni a -> Int
+deg = maybe 0 fromIntegral . degree
 
 -- | The leading coefficient; zero for zero.
 leadingCoefficient :: (Semiring a) => Uni a -> a

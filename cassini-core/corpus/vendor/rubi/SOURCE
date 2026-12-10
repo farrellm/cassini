@@ -1,0 +1,19 @@
+The Rubi test suite, https://github.com/RuleBasedIntegration/MathematicaSyntaxTestSuite
+(MIT; LICENSE beside this file), at commit 32b79cedb8a5a80e82e6db9f67e9cdf88cf11217.
+
+The files are its directory "0 Independent test suites", copied unchanged. Each
+problem is one line, {integrand, variable, steps, answer}; a problem commented out
+upstream stays commented out. Fetched, from cassini-core/, by:
+
+    sha=32b79cedb8a5a80e82e6db9f67e9cdf88cf11217
+    for f in Apostol Bondarenko Bronstein Charlwood Hearn Hebisch Jeffrey Moses \
+             Stewart Timofeev Welz Wester; do
+      curl -sSfL -o "corpus/vendor/rubi/$f Problems.m" \
+        "https://raw.githubusercontent.com/RuleBasedIntegration/MathematicaSyntaxTestSuite/$sha/0%20Independent%20test%20suites/$f%20Problems.m"
+    done
+    curl -sSfL -o corpus/vendor/rubi/LICENSE \
+      "https://raw.githubusercontent.com/RuleBasedIntegration/MathematicaSyntaxTestSuite/$sha/LICENSE"
+
+Test.Cassini.Integrate reads them (DESIGN.md §7.8, §10 milestone 3b): every
+integrand that is a rational function of its variable over Q must be integrated,
+and each answer is checked by D ∘ ∫ ≡ id, not against the answer written here.

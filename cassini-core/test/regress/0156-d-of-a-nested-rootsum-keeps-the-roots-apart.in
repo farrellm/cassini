@@ -1,0 +1,3 @@
+(* D through a RootSum applied each form to one fixed root variable, so a RootSum nested in another's form conflated the two roots: the inner form a b Log[x - b] differentiated to #^2/(x - #), losing the outer root a. Each level now takes a root variable free of its form, and one that occurs inside a nested pure function is bound by name, not made a slot the inner function would capture. Out[2] is the unnested case, unchanged. *)
+D[RootSum[Function[Plus[Power[Slot[1], 2], -3]], Function[a, RootSum[Function[Plus[Power[Slot[1], 2], -5]], Function[b, Times[a, b, Log[Plus[x, Times[-1, b]]]]]]]], x]
+D[RootSum[Function[Plus[Power[Slot[1], 2], -3]], Function[Times[Slot[1], Log[Plus[x, Times[-1, Slot[1]]]]]]], x]

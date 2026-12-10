@@ -1,0 +1,9 @@
+Out[1]: Integrate[x, E]
+Message[1]: Integrate::ilim
+Out[2]: Integrate[x, 2]
+Message[2]: Integrate::ilim
+Out[3]: Integrate[List[x, Power[x, 2]], Pi]
+Message[3]: Integrate::ilim
+Out[4]: Integrate[x, x, E]
+Message[4]: Integrate::ilim
+Out[5]: Times[x, y]
