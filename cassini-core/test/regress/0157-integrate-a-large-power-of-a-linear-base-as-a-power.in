@@ -1,0 +1,5 @@
+(* Integrate read a power of a linear base as a rational function and expanded it first, at a cost growing faster than k^2: (1 + x)^3000 took 3 s and (1 + x)^1000000 did not finish. WL 15.0.1 writes (a x + b)^(k+1)/(a (k+1)) for k >= 3 or k <= -2 (checked 2026-12-10 through the Wolfram Cloud MCP), also as a term of a sum; it expands k = 2, Out[4]. The hang itself, (1 + x)^1000000, is pinned in Test.Cassini.Integrate, not here: Mathics3 dies on it, past its own timeout, and the oracle loses the whole case. *)
+Integrate[Power[Plus[1, x], 50], x]
+Integrate[Plus[x, Power[Plus[3, Times[2, x]], 7]], x]
+Integrate[Power[Plus[1, x], -2], x]
+Integrate[Power[Plus[1, x], 2], x]

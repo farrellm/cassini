@@ -15,6 +15,11 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   The Lazard–Rioboo–Trager step reads the resultant off the subresultant PRS it already runs
   (`Cassini.Poly.Resultant.prsAndResultant`), and `cassini-bench` measures it (§8.5).
 
+* Fixed: `Integrate` expanded a power of a linear base before integrating it, at a cost growing
+  faster than `k²`, so `Integrate[(1 + x)^3000, x]` took 3 s and `(1 + x)^1000000` did not finish.
+  For `k ≥ 3` or `k ≤ −2` it writes `(a x + b)^(k+1)/(a (k+1))`, as WL 15.0.1 does, also as a term
+  of a sum or times factors free of `x` (regression case 0157).
+
 * Fixed: `D` through a `RootSum` applied every form to one fixed root variable, so a `RootSum`
   nested in another's form conflated the two roots, and the derivative of
   `RootSum[#^2 - 3 &, Function[a, RootSum[#^2 - 5 &, Function[b, a b Log[x - b]]]]]` lost `a`.

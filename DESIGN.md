@@ -3988,7 +3988,11 @@ and pinned in `test/Test/Cassini/Integrate.hs`.
 - **`Integrate[f, x]`**, `x` a symbol, is linear: a sum integrates term by term when every term
   does, and factors free of `x` come out of a product, so `Integrate[a x + 1/(x + 1), x]` is
   `a x^2/2 + Log[1 + x]`. What it integrates is a term free of `x`, a power `x^k` for an integer
-  `k ≠ −1` (as a power, so `x^(10^7)` is not stopped by the dense limit), and a rational function of
+  `k ≠ −1` (as a power, so `x^(10^7)` is not stopped by the dense limit), a power `(a x + b)^k` of a
+  linear base over ℚ for `k ≥ 3` or `k ≤ −2`, written `(a x + b)^(k+1)/(a (k+1))` as WL writes it
+  and not expanded first, at a cost growing faster than `k²` (WL expands `k = 2`, and so does the
+  rational case; WL sometimes clears a rational coefficient out of the base, `(2 + x)^6/192` for
+  `(x/2 + 1)^5`, and sometimes not, so the base is kept as written), and a rational function of
   `x` alone over ℚ, read as `Apart` reads one and integrated whole by `integrateRational`. The
   rational part is a rational times a quotient of primitive integer polynomials,
   `Integrate[1/(2 x + 1)^2, x]` being `-1/(2 (1 + 2 x))` as in WL; each logarithmic term is

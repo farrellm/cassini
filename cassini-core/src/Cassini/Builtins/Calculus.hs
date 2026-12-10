@@ -436,7 +436,9 @@ integrateRule e = case args e of
 -- | An antiderivative in @x@, if every part of @f@ is one of: free of @x@
 -- (@c@ integrates to @c x@); a power @x^k@ for an integer @k ≠ −1@, which
 -- integrates to @x^(k+1)/(k+1)@ whatever the size of @k@, where a dense
--- polynomial would stop at the dense limit; a rational function of @x@ alone over ℚ,
+-- polynomial would stop at the dense limit; a power of a linear base
+-- (see 'linearPower'), alone or times factors free of @x@, which is
+-- integrated as a power and not expanded; a rational function of @x@ alone over ℚ,
 -- integrated by "Cassini.Integrate.Rational"; a sum of those; or a product
 -- with factors free of @x@, which are taken out. Otherwise 'Nothing'. A
 -- rational function with a parameter in it, @1/(x + a)@, is outside: the
@@ -446,6 +448,8 @@ integrateIn :: Expr -> Expr -> Maybe Expr
 integrateIn x f
   | freeOf f x = Just (Times [f, x])
   | Power b (Int_ k) <- f, b == x, k /= -1 = Just (Times [mkRational (1 % (k + 1)), Power x (Int_ (k + 1))])
+  | Just g <- linearPower x f = Just g
+  | Plus ts <- f, any (isJust . linearPower x) ts = Plus <$> traverse (integrateIn x) ts
   | Just (n, d) <- rationalIn x f = Just (writeIntegral x (integrateRational n d))
   | otherwise = case f of
       Plus ts -> Plus <$> traverse (integrateIn x) ts
@@ -455,6 +459,23 @@ integrateIn x f
         rest <- integrateIn x (mkTimes dependent)
         Just (Times (free <> [rest]))
       _ -> Nothing
+
+-- | The antiderivative of @(a x + b)^k@, @a ≠ 0@ and @b@ rationals, as
+-- @(a x + b)^(k+1)/(a (k+1))@, for an integer @k ≥ 3@ or @k ≤ −2@, as WL
+-- 15.0.1 writes it, @Integrate[(2 x + 3)^7, x]@ being @(3 + 2 x)^8/16@; and
+-- of such a power times factors free of @x@. Read as a rational function, the
+-- power would be expanded first, at a cost that grows faster than @k²@, and
+-- @(1 + x)^1000000@ would not finish. WL expands @k = 2@ (@x + x^2 + x^3/3@),
+-- and @k = −1@ is a logarithm, so both are left to the rational case.
+linearPower :: Expr -> Expr -> Maybe Expr
+linearPower x = \case
+  Power b (Int_ k) | k >= 3 || k <= -2 -> do
+    (n, d) <- rationalIn x b
+    guard (Uni.deg n == 1 && Uni.deg d == 0)
+    let a = unQ (Uni.leadingCoefficient n / Uni.leadingCoefficient d)
+    Just (Times [mkRational (1 % (k + 1) / a), Power b (Int_ (k + 1))])
+  Times fs | (free@(_ : _), [g]) <- partition (`freeOf` x) fs -> (\r -> Times (free <> [r])) <$> linearPower x g
+  _ -> Nothing
 
 -- | A rational function of @x@ alone over ℚ, as numerator and denominator,
 -- within "Cassini.Poly.GCD"'s dense limit.

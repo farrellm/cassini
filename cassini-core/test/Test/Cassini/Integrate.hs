@@ -140,6 +140,15 @@ tests =
               @?= [(o, ["Integrate::ilim"]) | o <- ["Integrate[x, E]", "Integrate[x, 2]", "Integrate[List[x, Power[x, 2]], Pi]", "Integrate[x, x, E]"]],
           testCase "a power of x past the dense limit, times a factor free of x, integrates as a power" $
             evalInfix "Integrate[2 x^(10^7), x]" @?= "Times[Rational[2, 10000001], Power[x, 10000001]]",
+          testCase "a power of a linear base integrates as a power, as WL writes it, for k >= 3 or k <= -2" $
+            map evalInfix ["Integrate[(2 x + 3)^7, x]", "Integrate[(1 + x)^-5, x]", "Integrate[(1 + x)^(10^6), x]", "Integrate[x + 3 (1 + x)^20, x]"]
+              @?= [ "Times[Rational[1, 16], Power[Plus[3, Times[2, x]], 8]]",
+                    "Times[Rational[-1, 4], Power[Plus[1, x], -4]]",
+                    "Times[Rational[1, 1000001], Power[Plus[1, x], 1000001]]",
+                    "Plus[Times[Rational[1, 2], Power[x, 2]], Times[Rational[1, 7], Power[Plus[1, x], 21]]]"
+                  ],
+          testCase "a square of a linear base is expanded, not integrated as a power, as in WL" $
+            evalInfix "Integrate[(1 + x)^2, x]" @?= "Times[Rational[1, 3], Plus[Times[3, x], Times[3, Power[x, 2]], Power[x, 3]]]",
           testCase "a rational function past the dense limit stays" $
             evalInfix "Integrate[1/(x^(2^21) + 1), x]" @?= "Integrate[Power[Plus[1, Power[x, 2097152]], -1], x]",
           testCase "Integrate threads over a list" $
