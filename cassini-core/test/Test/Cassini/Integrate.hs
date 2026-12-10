@@ -52,11 +52,9 @@ tests =
     [ testGroup
         "Integrate (§7.3)"
         [ testProperty "D ∘ ∫ ≡ id over generated rational functions" $
-            forAll genRational $
-              \(a, d) -> differentiatesBack (a, d),
+            forAll genRational differentiatesBack,
           testProperty "D ∘ ∫ ≡ id over denominators with repeated factors" $
-            forAll genRepeated $
-              \(a, d) -> differentiatesBack (a, d),
+            forAll genRepeated differentiatesBack,
           testCase "the check is not vacuous: an argument with its residue's sign flipped is caught" $ do
             let f = "(x^4 - 3 x^2 + 6)/(x^6 - 5 x^4 + 5 x^2 + 4)"
                 r = integrate f
@@ -74,7 +72,7 @@ tests =
         [ testCase "Example 2.1.2: ∫ 1/(x² + 1)² has rational part x/(2(x² + 1))" $ do
             let r = integrate "1/(x^2 + 1)^2"
             r.rationalPart @?= (uq [0, 1 % 2], uq [1, 0, 1])
-            checks "1/(x^2 + 1)^2" r,
+            checks "1/(x^2 + 1)^2",
           testCase "Example 2.1.3: ∫ 1/(x³ + x) needs no √−1, as (2.2): log x − log(x² + 1)/2" $
             -- residue 1 at one zero of the denominator, and −1/2 at two
             (integrate "1/(x^3 + x)").logPart
@@ -97,20 +95,17 @@ tests =
             -- R = 45796 (4t² + 1)³: each residue is taken at three zeros
             squarefreeDecomposition (rtResultant a d) @?= [uq [1], uq [1], uq [1 % 4, 0, 1]]
             logPartOf a d @?= [(uq [1 % 4, 0, 1], uuq [[0, -4], [-3], [0, 2], [1]])]
-            checks "(x^4 - 3 x^2 + 6)/(x^6 - 5 x^4 + 5 x^2 + 4)" (integrate "(x^4 - 3 x^2 + 6)/(x^6 - 5 x^4 + 5 x^2 + 4)"),
+            checks "(x^4 - 3 x^2 + 6)/(x^6 - 5 x^4 + 5 x^2 + 4)",
           testCase "Example 2.5.2: (12x + 6)/(x² − 1), and the sum over the roots of t² − 16 of t log(x − 1/2 − 3t/8)" $ do
             let r = integrate "36/(x^5 - 2 x^4 - 2 x^3 + 4 x^2 + x - 2)"
             r @?= Result (uq [6, 12], uq [-1, 0, 1]) [(uq [-16, 0, 1], uuq [[-(1 % 2), -(3 % 8)], [1]])]
-            checks "36/(x^5 - 2 x^4 - 2 x^3 + 4 x^2 + x - 2)" r,
+            checks "36/(x^5 - 2 x^4 - 2 x^3 + 4 x^2 + x - 2)",
           testCase "Theorem 2.5.1 with a PRS that skips a degree: ∫ 1/(x⁴ + 1), one sum over the roots of t⁴ + 1/256" $ do
             let (a, d) = ratQ "1/(x^4 + 1)"
-                t = Uni.monomial 1 S.one :: Uni Q
-                overT = Uni.mapCoefficients Uni.constant
-                aT = overT a S.- Uni.mapCoefficients (S.* t) (overT (Uni.derivative d))
             -- no member of degree 2, and R has no root of multiplicity 2
-            map Uni.degree (prsSubresultant (overT d) aT) @?= map Just [4, 3, 1, 0]
+            map Uni.degree (uncurry prsSubresultant (rtPair a d)) @?= map Just [4, 3, 1, 0]
             map fst (logPartOf a d) @?= [uq [1 % 256, 0, 0, 0, 1]]
-            checks "1/(x^4 + 1)" (integrate "1/(x^4 + 1)"),
+            checks "1/(x^4 + 1)",
           testCase "∫ dx/(x³ − 2) needs ∛2: one sum over the roots of t³ − 1/108" $
             map fst (integrate "1/(x^3 - 2)").logPart @?= [uq [-(1 % 108), 0, 0, 1]]
         ],
@@ -122,7 +117,7 @@ tests =
           testCase "a zero denominator is read as one" $
             integrateRational (uq [2]) (uq []) @?= Result (uq [0, 2], uq [1]) [],
           testCase "an improper fraction keeps its polynomial part" $
-            checks "(x^4 + 1)/(x^2 - 1)" (integrate "(x^4 + 1)/(x^2 - 1)"),
+            checks "(x^4 + 1)/(x^2 - 1)",
           testCase "an input not in lowest terms is reduced first" $
             integrate "(x^2 - 1)/(x - 1)" @?= Result (uq [0, 1, 1 % 2], uq [1]) []
         ],
@@ -183,8 +178,8 @@ differentiatesBack (a, d) =
    in counterexample (show (Uni.coefficients a, Uni.coefficients d) <> " ↦ " <> show r) (derivativeOf r == frac (a, d))
 
 -- | Assert that the antiderivative differentiates back to the integrand.
-checks :: Text -> Result -> Assertion
-checks f r = derivativeOf r @?= frac (ratQ f)
+checks :: Text -> Assertion
+checks f = derivativeOf (integrate f) @?= frac (ratQ f)
 
 -- | The derivative of an antiderivative, in ℚ(x).
 derivativeOf :: Result -> F
@@ -210,7 +205,7 @@ logDerivative (q, s) =
 -- degree @n@, by Newton's identities.
 powerSums :: Uni Q -> [Q]
 powerSums q0 =
-  let q = Uni.scale (recip (Uni.leadingCoefficient q0)) q0
+  let q = Uni.monic q0
       n = maybe 0 fromIntegral (Uni.degree q) :: Int
       -- a(n − i), the coefficient i below the leading one
       below i = Uni.coefficient (fromIntegral (n - i)) q
@@ -237,13 +232,16 @@ inX = Multi.fromRecursive 'x' . Uni.mapCoefficients Multi.constant
 frac :: (Uni Q, Uni Q) -> F
 frac (n, d) = Frac.fraction (inX n) (inX d)
 
--- | The Rothstein–Trager resultant @resultant_x(D, A − tD′)@, made monic.
-rtResultant :: Uni Q -> Uni Q -> Uni Q
-rtResultant a d =
+-- | @D@ and @A − tD′@, polynomials in @x@ over ℚ[t].
+rtPair :: Uni Q -> Uni Q -> (Uni (Uni Q), Uni (Uni Q))
+rtPair a d =
   let t = Uni.monomial 1 S.one :: Uni Q
       overT = Uni.mapCoefficients Uni.constant
-      r = resultant (overT d) (overT a S.- Uni.mapCoefficients (S.* t) (overT (Uni.derivative d)))
-   in Uni.scale (recip (Uni.leadingCoefficient r)) r
+   in (overT d, overT a S.- Uni.mapCoefficients (S.* t) (overT (Uni.derivative d)))
+
+-- | The Rothstein–Trager resultant @resultant_x(D, A − tD′)@, made monic.
+rtResultant :: Uni Q -> Uni Q -> Uni Q
+rtResultant a d = Uni.monic (uncurry resultant (rtPair a d))
 
 -- * Inputs
 

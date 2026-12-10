@@ -29,6 +29,7 @@ module Cassini.Poly.Uni
     derivative,
     extendedGcd,
     gcdMonic,
+    monic,
     squarefreePart,
     lowestTerms,
     scale,

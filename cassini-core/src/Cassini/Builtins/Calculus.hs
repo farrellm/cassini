@@ -28,7 +28,7 @@ import Cassini.Algebra.Rational (Q (..))
 import Cassini.Attributes (Attribute (..), member)
 import Cassini.Builtins.Define (Definition, args, define, down, isList, message, sub)
 import Cassini.Builtins.Polynomial.RationalTerm (P, integerParts)
-import Cassini.Core.Expr (Expr, apply, exprArgs, mkApp, mkRational, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Sym, pattern Times)
+import Cassini.Core.Expr (Expr, apply, exprArgs, mkApp, mkRational, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Sym, pattern Times)
 import Cassini.Core.Symbol (Symbol, sDerivative, sFunction, sList, sPlus, sPower, sSlot, sTimes, symbol, systemSymbol)
 import Cassini.Eval.Kernel (Kernel, evaluate, lookupSymbol)
 import Cassini.Integrate.Rational (Result (..), integrateRational)
@@ -195,9 +195,8 @@ rootSumRule e = case single e of
   Just (Call h [f, g], x)
     | h == sRootSum,
       freeOf f x -> do
-        let u = rootVariable
-        body <- evaluate (dOf (mkApp g (V.singleton u)) x)
-        pure (Just (apply sRootSum [f, apply sFunction [substituteAll body [(u, slot1)]]]))
+        body <- evaluate (dOf (atRoot g) x)
+        pure (Just (apply sRootSum [f, asFunction body]))
   _ -> pure Nothing
 
 -- | The chain rule, for any other head @h@:
@@ -370,6 +369,14 @@ slot1 = apply sSlot [Int_ 1]
 rootVariable :: Expr
 rootVariable = Sym (symbol "Cassini`Private`" "root")
 
+-- | A @RootSum@'s form applied to 'rootVariable'.
+atRoot :: Expr -> Expr
+atRoot f = mkApp f (V.singleton rootVariable)
+
+-- | A body in 'rootVariable' as a pure function of the slot.
+asFunction :: Expr -> Expr
+asFunction body = apply sFunction [substituteAll body [(rootVariable, slot1)]]
+
 -- | @Integrate@: unevaluated, with @Integrate::ilim@, when a variable is a
 -- number or a built-in constant (a symbol with the @Constant@ attribute,
 -- such as @E@ or @Pi@), checked before anything threads or nests, so
@@ -424,13 +431,11 @@ integrateIn x f
   | Power b (Int_ k) <- f, b == x, k /= -1 = Just (Times [mkRational (1 % (k + 1)), Power x (Int_ (k + 1))])
   | Just (n, d) <- rationalIn x f = Just (writeIntegral x (integrateRational n d))
   | otherwise = case f of
-      Call h ts | h == sPlus -> Plus <$> traverse (integrateIn x) ts
-      Call h fs | h == sTimes -> do
+      Plus ts -> Plus <$> traverse (integrateIn x) ts
+      Times fs -> do
         let (free, dependent) = partition (`freeOf` x) fs
         guard (not (null free))
-        -- one dependent factor is integrated as itself, not as Times[g], so
-        -- a power of x past the dense limit still reaches the power case
-        rest <- integrateIn x (case dependent of [g] -> g; _ -> Times dependent)
+        rest <- integrateIn x (mkTimes dependent)
         Just (Times (free <> [rest]))
       _ -> Nothing
 
@@ -491,10 +496,11 @@ rootSumRoots :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
 rootSumRoots e = case args e of
   [f, g] -> do
     let u = rootVariable
-    value <- evaluate (mkApp f (V.singleton u))
+    value <- evaluate (atRoot f)
     pure $ do
-      guard (varList (variables value) == [u])
-      p <- toPolynomial @Lex (variables value) value
+      let vs = variables value
+      guard (varList vs == [u])
+      p <- toPolynomial @Lex vs value
       guard (withinDenseLimit p)
       let (_, factors) = factorRational p
           (linear, others) = partition ((== Just 1) . Multi.degreeIn u . fst) factors
@@ -505,6 +511,6 @@ rootSumRoots e = case args e of
       roots <- traverse (\(q, k) -> (,k) <$> root q) linear
       let explicit = [Times [Int_ (toInteger k), mkApp g (V.singleton r0)] | (r0, k) <- roots]
           rest = foldl' (S.*) S.one [q S.^ k | (q, k) <- others]
-          remaining = [apply sRootSum [apply sFunction [substituteAll (fromPolynomial rest) [(u, slot1)]], g] | not (null others)]
+          remaining = [apply sRootSum [asFunction (fromPolynomial rest), g] | not (null others)]
       Just (Plus (explicit <> remaining))
   _ -> pure Nothing

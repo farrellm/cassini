@@ -24,8 +24,8 @@ module Cassini.Integrate.Rational
 where
 
 import Cassini.Algebra.Rational (Q)
-import Cassini.Poly.Resultant (prsSubresultant, resultant)
-import Cassini.Poly.Uni (Uni)
+import Cassini.Poly.Resultant (primitivePart, prsSubresultant, resultant)
+import Cassini.Poly.Uni (Uni, monic)
 import Cassini.Poly.Uni qualified as Uni
 import Data.Euclidean qualified as E
 import Data.Semiring qualified as S
@@ -67,13 +67,11 @@ integrateRational a0 d0 =
   let d1 = if Uni.isZero d0 then S.one else d0
       (a, d) = Uni.lowestTerms a0 d1
       (p, a') = E.quotRem a d
+      -- h is proper, as A/D and g′ are; and g in lowest terms stays so
+      -- with a polynomial added
       ((gn, gd), (hn, hd)) = hermiteReduce a' d
-      -- h's numerator is already below its denominator in degree: the
-      -- reduction keeps the integrand proper
-      (q, r) = E.quotRem hn hd
-      polynomial = antiderivative (p S.+ q)
-      rational = Uni.lowestTerms (gn S.+ polynomial S.* gd) gd
-   in Result {rationalPart = rational, logPart = if Uni.isZero r then [] else logPartOf r hd}
+      rational = (gn S.+ antiderivative p S.* gd, gd)
+   in Result {rationalPart = rational, logPart = if Uni.isZero hn then [] else logPartOf hn hd}
 
 -- | The antiderivative of a polynomial with no constant term.
 antiderivative :: Uni Q -> Uni Q
@@ -100,15 +98,15 @@ hermiteReduce a0 d0 = go (Uni.scale (recip (Uni.leadingCoefficient d0)) a0) dMin
     dStar = E.quot d dMinus0
     -- each step's B over its D⁻, collected; every D⁻ divides the first
     go a dMinus acc
-      | degreeOf dMinus == 0 = (sumOver dMinus0 acc, Uni.lowestTerms a dStar)
+      | degreeOf dMinus == 0 = (overDMinus0 acc, Uni.lowestTerms a dStar)
       | otherwise =
           let dMinus2 = Uni.gcdMonic dMinus (Uni.derivative dMinus)
               dMinusStar = E.quot dMinus dMinus2
               (b, c) = diophantine (S.negate (E.quot (dStar S.* Uni.derivative dMinus) dMinus)) dMinusStar a
               a' = c S.- E.quot (Uni.derivative b S.* dStar) dMinusStar
            in go a' dMinus2 ((b, dMinus) : acc)
-    sumOver common fs =
-      Uni.lowestTerms (foldl' (S.+) S.zero [b S.* E.quot common den | (b, den) <- fs]) common
+    overDMinus0 fs =
+      Uni.lowestTerms (foldl' (S.+) S.zero [b S.* E.quot dMinus0 den | (b, den) <- fs]) dMinus0
 
 -- | @(s, t)@ with @s a + t b = c@ and @deg s < deg b@, for @a@ and @b@
 -- coprime and @b@ non-constant (Bronstein's @ExtendedEuclidean@ in its
@@ -160,15 +158,8 @@ logPartOf a d =
     -- correction, the source's footnote to the theorem: Rₘ itself may vanish
     -- at α where Sᵢ does not.
     argument i qi
-      | i == degreeOf d = [Uni.mapCoefficients Uni.constant (monic d)]
-      | otherwise =
-          [monicModulo qi (primitiveInX m) | m <- take 1 (filter (\m -> Uni.degree m == Just (fromIntegral i)) (drop 1 prs))]
-
--- | Over ℚ[t], a polynomial in @x@ divided by the GCD of its coefficients.
-primitiveInX :: Uni (Uni Q) -> Uni (Uni Q)
-primitiveInX s =
-  let g = foldl' Uni.gcdMonic S.zero (Uni.coefficients s)
-   in if Uni.isZero g then s else Uni.mapCoefficients (`E.quot` g) s
+      | i == degreeOf d = [overT (monic d)]
+      | otherwise = maybeToList (monicModulo qi . primitivePart <$> find ((== i) . degreeOf) (drop 1 prs))
 
 -- | Each coefficient reduced modulo @q@, then the polynomial made monic in
 -- @x@ by the inverse of its leading coefficient modulo @q@.
@@ -202,12 +193,6 @@ squarefreeDecomposition p
               dd' = E.quot dd a S.- Uni.derivative c'
            in a : yun c' dd'
     dropTrailing = reverse . dropWhile ((== 0) . degreeOf) . reverse
-
--- | Divided by its leading coefficient; zero stays zero.
-monic :: Uni Q -> Uni Q
-monic p
-  | Uni.isZero p = p
-  | otherwise = Uni.scale (recip (Uni.leadingCoefficient p)) p
 
 -- | The degree, zero for zero.
 degreeOf :: Uni a -> Int
