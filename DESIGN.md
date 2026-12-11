@@ -3588,6 +3588,27 @@ The layers, tried in order:
    this layer never proves `Just False`. It is what decides `Sin[x]^2 + Cos[x]^2 - 1`. It needs no
    new import: `Cassini.Zero` reaches it by evaluating, exactly as layer 2 reaches automatic
    simplification.
+
+   3″ and 3‴ (milestone 3c) come before 3′, in the order 3‴, 3″, 3′; the first to prove zero
+   decides, and neither proves `Just False`.
+
+   3‴. **Common powers.** If some generalized variable is a power whose exponent is not an
+   integer, every power `b^e` is written through one fresh variable per base `b` and per
+   non-numeric part `m` of a term `c m` of `e`: `t = b^(m/Q)`, `Q` the least common denominator of
+   those `c`s, so `b^(c m) = t^(c Q)`; and where `m` is 1, `t^Q` is reduced to `b`. Under principal
+   powers `b^(p/Q) = (b^(1/Q))^p` and `b^(m₁ + m₂) = b^m₁ b^m₂` hold identically, so a zero
+   numerator proves `Just True`. This is what decides an antiderivative with `(1 + x)^(3/2)` in it
+   against an integrand with `Sqrt[1 + x]`, and `a^(2 k x) = (a^(k x))^2`; layer 3 reads each power
+   as a variable of its own.
+
+   3″. **Circular atoms.** If some generalized variable has a circular head, the circular functions
+   are written as sines and cosines of their arguments, each argument held whole; the numerator is
+   read as a polynomial in them, and every `Cos[a]^k`, `k ≥ 2`, rewritten by
+   `Cos[a]^2 = 1 - Sin[a]^2`. Zero proves `Just True`. Two arguments that differ by a constant are
+   dependent variables here, so nothing is proved false. This decides `Sin[a]^3 =
+   Sin[a](1 - Cos[a]^2)` at `a = π/12 - 3x`, which 3′ loses: it expands `Sin[π/12 - 3x]` by the
+   sum formula into `Sin[π/12]` and `Cos[π/12]`, and its reduction does not recover the identity.
+   It has 3′'s budget, counted with each circular function a single term.
 4. **`Nothing`.**
 
 **As built at 2a.** Layer 3 reads the evaluated expression with `rationalVariables` and
@@ -3684,6 +3705,45 @@ vocabulary. A few hundred hand-written rules — polynomials, rational functions
 denominator, exponentials, logarithms, basic trigonometric forms — cover most of what a person
 types. Porting the full Rubi corpus is a separate project, its scale recorded in
 `notes/cas-haskell.md`.
+
+**As built at 3c.** The rules are a few dozen, not a few hundred: one per reduction formula or
+substitution rather than Rubi's one per integrand shape, because the evaluator's own `Expand`,
+`TrigReduce` and `D` do the work Rubi writes out as rules. They are text in the infix syntax,
+`Int[lhs…, x_Symbol] := rhs /; condition`, one a line in `Cassini.Integrate.Rules`, loaded at
+startup as built-in downvalues of a private head `` Cassini`Integrate`Int ``, so the matcher, the
+rule index and the ladder (§4.2, §4.5) are the rewriting engine and there is no other.
+
+- **The loader** parses each rule with `Cassini.Syntax.Parser` and resolves a name to `System``
+  only when the registry defines it and it is not one of the vocabulary's; every other name,
+  pattern variables included, is in `` Cassini`Integrate` ``, so no rule can read a user's symbol.
+  A left-hand side is not evaluated, as `SetDelayed` would evaluate its arguments, so it is written
+  in evaluated form: `x_^-1`, since `1/x_` reads as `Times[1, Power[x_, -1]]` and matches nothing.
+  A rule that does not read is skipped, and `cassini-test` checks that none is.
+- **Order** is the ladder's: within the built-in rung, specificity, then definition order. Rubi
+  orders its rules by hand; here the conditions are written to be exclusive where order would
+  matter, and the catch-alls (`Int[u_, x_Symbol]` that rewrites `Tan`, `Cot`, `Sec` and `Csc`
+  into sines and cosines, that linearizes by `TrigReduce`, or that expands) are the least specific.
+- **The side-condition vocabulary** is natives in the same context: `IntegerQ`, `OddQ`, `EvenQ`,
+  `IGtQ`, `ILtQ` on integers; `EqQ` and `NeQ` by `isZero` of the difference (§5.6), so `NeQ[m, -1]`
+  holds for a symbol `m`; `LinQ` and `PolyQ`, a polynomial of degree 1 and any polynomial in `x`;
+  `TrigPowersQ` and `TrigQuotientQ`, which say whether `TrigReduce` or a substitution takes a
+  product of sines and cosines; and `FreeFactors` and `NonfreeFactors`. They are WL's names where
+  WL has the predicate, but never WL's symbols: `System`IntegerQ` is not defined, and a
+  vocabulary name resolves to its own context whatever the registry later defines.
+- **`Integrate[f, x]` tries tier 2 first**, then evaluates `Int[f, x]`; the answer is the
+  integral when no `Int` is left in it, and otherwise the call stays. So a rational function over
+  ℚ keeps 3b's answer and forms, and a rule never sees one whole. `Int`'s one native downvalue,
+  after the rules, is the same tier-2 integration, which is how a substitution reaches it for a
+  subproblem in the new variable.
+- **The families and their methods.** Linearity, and the factors free of `x` out of a product;
+  powers of `x` and of a linear `v`; a polynomial times a power of `v` or of `Log[v]`, by
+  substituting `t = v` and expanding; `F^v` and `F^v G^w`, and a power of `x` times `F^v` by
+  parts; `Log[v]^n` and `x^m Log[c x]^n` by parts; sines and cosines of a linear `v`, a power of `x`
+  times one by parts, non-negative powers and products linearized by `TrigReduce`; `Sin^m Cos^n`
+  with an odd power by `t = Cos[v]` or `t = Sin[v]`, both even with one negative by writing the
+  other in it, both negative by `t = Tan[v]`, and a negative even power alone by its reduction
+  formula; and a power of `x` times a quotient of sines and cosines by parts.
+- **A generic answer** for a symbolic exponent, `∫xⁿ = x^(n+1)/(n+1)`, as WL gives it (D22).
 
 **Tier 2: rational functions, done properly** — a complete algorithm for a decidable subproblem,
 finite work with a definite end. `references/papers/textbooks/bronstein2005_*.pdf` ch. 2: Hermite
@@ -4015,6 +4075,21 @@ and pinned in `test/Test/Cassini/Integrate.hs`.
   x]` is `RootSum[#^2 + 1 &, #/(x - #) &]`. WL writes the roots of that quadratic out as well.
 
 The forms WL has that 3b does not build are D57.
+
+**Milestone 3c's result forms**, three checked against WL 15.0.1 through the Wolfram Cloud MCP
+(2026-12-10) and pinned in `test/Test/Cassini/Integrate.hs`: `Integrate[Sin[x], x]` is `-Cos[x]`,
+`Integrate[x^n, x]` is `x^(1 + n)/(1 + n)` (D22), and `Integrate[E^(2 x), x]` is `E^(2 x)/2`, as
+in WL. What the rules integrate (§6.2) is no longer left unevaluated, so 3b's "a parameter in a
+denominator stays" now holds for a denominator that is not a power of a linear one:
+`Integrate[1/(x + a), x]` is `Log[a + x]`, as in WL, and `Integrate[1/(x^2 + a), x]` stays. Other
+forms are the rules' own. `Integrate[Log[x], x]` is `-x + x Log[x]`, as the 14.1 documentation
+shows it (`wolfram/Log/Scope/Integration/1`), where WL 15.0.1 writes `x (-1 + Log[x])`.
+`Integrate[Tan[x], x]` is `-Log[Cos[x]]`, as in WL, but `Integrate[Sec[x], x]` is
+`(Log[1 + Sin[x]] - Log[-1 + Sin[x]])/2` where WL 15.0.1 writes `ArcCoth[Sin[x]]`, and a power of
+a sine or cosine comes back in sines and cosines, never in `Tan` or `Sec`. Each of these forms
+was checked in WL 15.0.1 through the Wolfram Cloud MCP on 2026-12-11. Each is checked by `D ∘ ∫ ≡ id`, not by its form (§7.8). An integral whose
+antiderivative needs a D21 function, `∫ x Tan[x]`, whose answer has `PolyLog`, stays
+unevaluated.
 
 ---
 
@@ -4506,6 +4581,26 @@ each is either removed or turned into a D-number.
   *not run*, which D58 reports in its own count. Speed is gated by the benchmarks (§8), not here. The check in `cassini-test` stays: it
   covers the rational class completely, and the ratchet holds only what has passed. The nightly
   cost of the full run is D58's.
+- **Rubi, as built at 3c.** `corpus/Test/Corpus/Rubi.hs` is the source, with a runner of its own:
+  a problem is one evaluation, not a session, and its comparison is the check, not a script's
+  output. The reader and the check are `test-support/Test/Rubi.hs`, shared with `cassini-test`'s
+  rational problems (3b) and `cassini-slow`'s tier-1 list (§10, 3c), and the exact check in ℚ(x)
+  is `test-support/Test/Integrate.hs`. The answer to a rational integrand over ℚ is always
+  `integrateRational`'s whole (§6.2), so its exact check is that of the library's result.
+  - **The scope rule reads names.** The parser resolves a name the registry does not define to
+    `Global``, so a WL function Cassini lacks is recognised by its spelling: a name of more than one
+    character that begins with a capital, or `I`. Rubi's parameters are single letters (`a`, `m`,
+    `A`, `F`), so none is mistaken. An inexact number does not parse (D9), and a problem that does
+    not parse is out of scope, and counted as unreadable; at the vendored commit there is one,
+    `x/E^(0.1*x)`, and `--verbose` names it.
+  - **`corpus/fetch.sh --rubi`** clones the suite at the vendored commit; without the flag the
+    script fetches Mathics3's suite alone, so the nightly corpus job does not pull Rubi in.
+  - **Threads.** Problems run on as many threads as the runner has cores (`--jobs N` to say
+    otherwise), each in a kernel of its own, so the run is a pool and not a sequence.
+  - **Any failed problem fails the run**, listed or not: a failure is a bug and is never a
+    divergence, so nothing would be gained by waiting for it to be in the ratchet.
+  - **The ratchet** is `corpus/passing/rubi.txt`, the solved IDs. The per-folder table the run
+    prints, in scope over total and the five outcomes, is what §10 records.
 - **SymPy: structural, or semantic where the generator marks the case**, for results whose normal
   form SymPy does not share with WL (partial-fraction order, factor order, sign normalization).
 
@@ -5614,6 +5709,62 @@ joins `cassini-corpus` (§7.8) under its ratchet, with no failed problem. Its so
 and in-scope counts per folder are recorded here, against which every later milestone or track
 that changes `Integrate` records its own.
 
+**Done 2026-12-10.** The problem list is `slow/tier1-problems.txt`, committed before the rules: the
+346 problems of the vendored independent suites that `slow/Test/Tier1.hs` classifies as tier 1's,
+18 polynomial, 33 with one linear denominator, 42 exponential, 28 logarithmic and 225
+trigonometric, the classifier pinned against the list. Before the rules, rational integration
+solved 42 of them. **The recorded number is 341 of 346**, none undecided and none failed; the five
+unsolved need `PolyLog` (D21), `∫ x Tan[x]` among them. Reaching it took two layers of `isZero`
+(§5.6, 3‴ and 3″), without which right answers were undecided.
+
+The full Rubi suite, with `corpus/passing/rubi.txt` holding the 9,092 solved, ran in 275 s on eight
+threads, none past the budget and none failed. In scope is over all problems in the folder;
+*slow* counts ratchet problems past five seconds (D58):
+
+| Folder | In scope | Solved | Undecided | Unsolved | Slow |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| 0 Independent test suites | 1,864 / 1,869 | 696 | 1 | 1,167 | 0 |
+| 1 Algebraic functions | 25,623 / 25,697 | 5,780 | 90 | 19,753 | 4 |
+| 2 Exponentials | 960 / 965 | 49 | 0 | 911 | 0 |
+| 3 Logarithms | 3,051 / 3,085 | 44 | 0 | 3,007 | 0 |
+| 4 Trig functions | 20,554 / 22,472 | 2,523 | 376 | 17,655 | 10 |
+| 5 Inverse trig functions | 4,105 / 4,585 | 0 | 0 | 4,105 | 0 |
+| 6 Hyperbolic functions | 4,764 / 5,079 | 0 | 0 | 4,764 | 0 |
+| 7 Inverse hyperbolic functions | 1 / 6,552 | 0 | 0 | 1 | 0 |
+| 8 Special functions | 97 / 1,949 | 0 | 0 | 97 | 0 |
+| **Total** | **61,019 / 72,253** | **9,092** | **467** | **51,460** | **14** |
+
+The 467 undecided are `isZero`'s gaps (§5.6), of two kinds: a rational integrand with
+parameters, answered with a `RootSum` that §7.8's exact check over ℚ cannot read; and sines and
+cosines of `c + d x` in high powers or with arguments in a ratio, `Sin[a + b x]` beside
+`Sin[2 a + 2 b x]`, which 3″ reads as independent and 3′ skips for its budget. That budget is the
+gap: the check of `∫ Sin[a + b x]^3 Sin[2 a + 2 b x]^3`, undecided, is 0 under `Simplify`,
+which has no budget. Folder 7's scope
+is one problem because no inverse hyperbolic function is defined yet, so their names look
+System's and are out of scope; the same holds for most of folder 8. A problem solved within five
+seconds on one run and not on another is why the ratchet's grace limit exists: 14 such ran past
+five seconds here, all inside twenty.
+
+The Wolfram documentation corpus (§7.9), extracted from 14.1, gains ten cases: the integration
+examples of `Sin`, `Cos`, `Tan`, `Exp` and `Log`, `Integrate`'s first basic example, and four
+more of `Integrate`'s, each equal to the documented output. No ratchet case of any source broke.
+
+- **Tests.** `cassini-test` checks that every rule reads, three answers against WL 15.0.1, and one
+  integrand per family by `D ∘ ∫ ≡ id`; `test/Test/Cassini/Zero.hs` covers the two new layers.
+- **No bug fixed, so no regression case**: the run found no failed problem, and the rules and
+  layers are new behaviour.
+- **No benchmark**: the milestone names none. Loading the rules into `standardState` moved the
+  end-to-end workload's allocation by +0.3%, and the `Integrate` group's by none.
+
+The departures it found are recorded in their sections:
+
+- rules one per method rather than Rubi's one per integrand shape, the private head and its
+  vocabulary, and tier 2 first (§6.2);
+- the forms the rules give, and a parameter in a linear denominator now integrated (§6.5, D57);
+- the zero test's layers 3‴ and 3″ (§5.6);
+- the Rubi source's own runner, its scope by names, and failure on any failed problem (§7.8);
+- the generic answer kept (D22).
+
 #### 3d — side relations (§6.1)
 
 Buchberger, `GroebnerBasis` and `PolynomialReduce`. Waits for 2a. **Done when**
@@ -5705,7 +5856,7 @@ answer, not a deletion.
 | D19 | No `TrigToExp`/`ExpToTrig`, and no `E^(I π) → -1` (§4.12) | exact complex numbers in `Number` (§3.1), a neighbour of D9 |
 | D20 | No complex numbers: `I` is a symbol, and `Re`, `Im`, `Conjugate`, `Arg` and `DirectedInfinity` directions other than `±1` are absent. The open choice is a Gaussian-rational `Number` constructor versus symbolic `I` with `I^2 → -1` | D19's trigger; or `Solve` needing the roots of a quadratic with negative discriminant |
 | D21 | No special functions beyond §4.11: `Gamma`, `Pochhammer`, `Erf`, `Ei`, `PolyLog` absent. The inverse hyperbolic functions (`ArcSinh` … `ArcCsch`) are elementary but absent too; they would join §4.11 by its pattern. **Fired 2026-12-07 at milestone 3a, and deferred again:** 3a is the library milestone, and `Cassini.Summation.Gosper` returns the rational `y(n)` of `z(n) = y(n) t(n)`, which needs no special function. `Pochhammer` and `Gamma` are needed to write `z(n)` as a closed form, which is the `Sum` builtin's work for a symbolic bound (§6.5), and that is not built | the `Sum` builtin for a symbolic bound (§6.5) being built — Gosper's closed forms need `Pochhammer`/`Gamma` first; transcendental Risch (§6.2) proving a result non-elementary, where `Erf`/`Ei` would be the answer |
-| D22 | No conditional results (`ConditionalExpression`, `Piecewise`): a generic answer is returned, e.g. `∫xⁿ` assumes `n ≠ -1` | tier-1 integration rules (§6.2) or `Solve` (§6.5) needing to report a case split rather than drop it |
+| D22 | No conditional results (`ConditionalExpression`, `Piecewise`): a generic answer is returned, e.g. `∫xⁿ` assumes `n ≠ -1`. **Considered 2026-12-10 at milestone 3c, and kept:** the tier-1 rules (§6.2) return the generic answer, as WL 15.0.1's `Integrate[x^n, x]` does, `x^(1 + n)/(1 + n)`; a side condition `NeQ[n, -1]` holds for a symbol `n`, because `isZero` proves `n + 1` not identically zero. No rule needed to report a split, so the trigger did not fire | tier-1 integration rules (§6.2) or `Solve` (§6.5) needing to report a case split rather than drop it |
 | D23 | **Confirmed 2026-11-11** against WL 15.0.1: `f[x_] := (If[True, Return[1]]; 2)` gives `f[0]` as `1`, and a `Return` in a `Do` inside `g` exits the loop and not `g`, as §4.13 reads the page. **Answered 2026-09-25:** `Return` is `UReturn`, caught by the innermost loop or user-rule application, per `wolfram_ref_return.html` (§4.13) | the regression case for `Return` inside `If` in a compound body disagreeing with §4.13 |
 | D24 | Radical normalization extracts prime-power factors, and merges coefficients, only for primes below a bound `B`, **set at 1024 with the elementary-functions track**, which built §4.15's steps 1–6, and does not split radicands with two or more distinct prime factors (§4.15), so it is canonical only for radicands that are a prime below `B` or a power of one | an oracle (§7.5) or zero-test case failing because two spellings of one radical survived |
 | D25 | Infinities absorb only numbers: `x + Infinity` stays a sum, where WL gives `Infinity` (`wolfram_ref_directedinfinity.html`), because `x` may itself be infinite (§4.15, §4.8). The unabsorbed terms are guarded against Cohen's cancellations, which would otherwise assume them finite; one case, an infinity-bearing base under non-numeric exponents, is left unmerged (§4.15) | an assumptions mechanism that can state "`x` is finite" (with D18's), or oracle comparisons (§7.5) where the whitelist entry dominates |
@@ -5740,8 +5891,8 @@ answer, not a deletion.
 | D54 | **Opened 2026-11-29, in milestone 2a's triage.** `Equal` decides a polynomial, rational or trigonometric identity through `isZero`'s layers 3 and 3′ (§4.14, §5.6): `(x + 1)^2 == x^2 + 2 x + 1` is `True`, as §10's 2a criterion asks. WL 15.0.1 leaves it unevaluated until it is expanded (`wolfram/Equal/Scope/SymbolicEqualities/2`). Only `True` is ever decided where WL leaves an equation; `False` still waits for a free-symbol-free difference. **Cost, 2026-11-30, in PR 34's review:** deciding more must not hang where WL answers at once by leaving the equation alone. Layer 3 shows a non-identity non-zero by one exact evaluation mod a prime before it would expand, and layer 3′ is skipped past a budget on the expansion's size (§5.6). A large *true* identity still costs its expansion, uncapped | an equation solver (`Solve`, §6.4) or a user program that needs an identity left as an equation, as WL leaves it |
 | D55 | **Trigger fired 2026-12-04, at 2b, and deferred again.** `Factor` exists, and none of the forms listed below was built with it: each is a reading of the input (a product of differences, a power of `x^(1/2)`, a common exponential factor) that `Factor` does not make either. 2b's triage added one case of the same kind, `Factor` reading `x^s` and `x^(2 s/3)` as powers of `x^(s/3)`. The trigger is now the second. **Opened 2026-11-29, in milestone 2a's triage.** WL forms of 2a's builtins it does not build (§6.5): `Resultant` and `Discriminant` of factored input as a product of differences; `Coefficient` by a symbolic exponent (`x^s x` by `x^s` is `x`); `Together` and `FactorSquareFree` reading `x` as `(x^(1/2))^2` and `x^(-2/5)` as a denominator, and `Together` taking a common exponential factor out of a numerator; `Together`'s `Modulus` and `Trig` options; and `Exponent` of one term over a denominator in the form, which WL answers (`{1}` for `a x/(3 + x^3)`) though it leaves `(1 + x)/(3 + x)` unevaluated. Ten corpus cases are listed | milestone 2b's `Factor`, which the factored forms need; or a corpus case outside this list |
 | D56 | **Opened 2026-12-04, in milestone 2b.** 2b's limits. Factorization in several variables by Kronecker substitution gives up past an image of degree 2^8 or 2^14 sub-multisets of its factors, and keeps the polynomial whole, so `Factor` is then a factorization but not a complete one (§5.5); homogeneous inputs and those linear in a variable are exempt. Univariate recombination is exponential (§5.5 step 4), with no van Hoeij. The `Modulus` option is built for `Factor` only: `Apart`, `PolynomialGCD`, `Cancel`, `Together`, `Expand`, `Coefficient`, `Exponent`, `Numerator`, `Denominator`, `Resultant`, `Discriminant`, `FactorSquareFree` and `Variables` stay unevaluated with it, and `TrigReduce` gives no `TrigReduce::modn`. `Apart` does not decompose in a variable that occurs as an algebraic function of `x` or as two exponentials of one base (`2^x` and `4^x`). `Factor` reads no inexact coefficients. 29 corpus cases are listed | a corpus case or user input that is a polynomial in several variables left whole, which makes evaluation and multivariate Hensel lifting (§5.5) the next step; or a measurement putting the `Modulus` option among the most-wanted missing behaviours |
-| D57 | **Opened 2026-12-09, in milestone 3b.** 3b's limits (§6.5). `RootSum` resolves only rational roots. WL 15.0.1 writes a quadratic factor's roots as radicals (`RootSum[(# - 1)^2 (#^2 + 1) &, Log[x - #] # &]` is `2 Log[-1 + x] + I Log[-I + x] - I Log[I + x]`), sums a form that is a polynomial by symmetric functions (`RootSum[#^3 - 2 &, #^2 &]` is 0), and leaves the whole call when the form is a symbol with no definition (`RootSum[(# - 1)^2 (#^2 + 1) &, f]`), where here the rational root is taken out. So `Integrate`'s logarithmic part stays a `RootSum` where WL writes logarithms of radicals or `ArcTan`s: `Integrate[1/(x^2 + 1), x]` is `RootSum[1 + 4 #^2 &, # Log[2 # + x] &]`, not `ArcTan[x]`. Rioboo's algorithm (`bronstein2005_*.pdf` §2.8) is the way to real arctangents. A rational function with a parameter in a denominator, `1/(x + a)`, a definite integral, and a rational function past the dense limit stay unevaluated: the first needs §6.2's algorithm over ℚ(v₁, …, vₖ), the coefficient field D43 also waits on, which `Cassini.Poly.Fraction` now supplies but whose every operation reduces by a multivariate GCD (§5.3). `RootSum` also factors its polynomial over ℚ each time it is evaluated, and the kernel keeps no mark of an expression already evaluated, so an answer that keeps a `RootSum` pays a factorization on every evaluation that reaches it. The fix waits on this row: a quadratic's roots as radicals reshape `rootSumRoots`, and a shared `rationalRoots` beside `Cassini.Poly.Dispersion.integerRoots` would serve both; splitting the linear factors off in `writeIntegral` only moves the cost | a corpus case, a user, or the tier-1 rules (3c) needing `Integrate`'s real form or a parameter; or the transcendental Risch track, whose integrands carry their tower's generators as parameters; or a profile with `RootSum`'s factorization in it |
-| D58 | **Opened 2026-12-09, planning 3c.** The full Rubi suite (§7.8) runs in `cassini-corpus` every night, in full, like the other fetched corpora (§2.8, D45). It has 72,253 problems under a five-second limit each. A problem left unevaluated costs little, but the bound is about 100 hours, past GitHub's six-hour job limit, so the run's time is recorded with each count, and the run is bounded. It is its own job in `nightly.yml`, apart from the oracle and the other corpora, so a run cut short loses nothing of theirs, with a `timeout-minutes` of 330. Inside that, `cassini-corpus` gives the Rubi source a budget of five hours of wall clock, and runs the ratchet's solved IDs first, so the budget never leaves a regression unchecked while the solved problems alone fit in it; their twenty-second grace limit (§7.8) is spent from the same budget, and only by a solved problem that passes five seconds. A problem the budget does not reach is reported as *not run*, in its own count, and is not a failure; the counts are written for the rest. The job and the budget land with the source, in 3c | the nightly run of the suite taking more than an hour, or any run reaching the budget, which makes the choice one of sharding it by folder across runs, running it weekly, or running only the in-scope problems that are not yet solved; or the *slow* count (§7.8) growing from night to night, or a ratchet failure past the grace limit that a re-run does not reproduce, which makes the choice one of replacing the wall-clock limit with a count of evaluation steps |
+| D57 | **Opened 2026-12-09, in milestone 3b.** 3b's limits (§6.5). `RootSum` resolves only rational roots. WL 15.0.1 writes a quadratic factor's roots as radicals (`RootSum[(# - 1)^2 (#^2 + 1) &, Log[x - #] # &]` is `2 Log[-1 + x] + I Log[-I + x] - I Log[I + x]`), sums a form that is a polynomial by symmetric functions (`RootSum[#^3 - 2 &, #^2 &]` is 0), and leaves the whole call when the form is a symbol with no definition (`RootSum[(# - 1)^2 (#^2 + 1) &, f]`), where here the rational root is taken out. So `Integrate`'s logarithmic part stays a `RootSum` where WL writes logarithms of radicals or `ArcTan`s: `Integrate[1/(x^2 + 1), x]` is `RootSum[1 + 4 #^2 &, # Log[2 # + x] &]`, not `ArcTan[x]`. Rioboo's algorithm (`bronstein2005_*.pdf` §2.8) is the way to real arctangents. A rational function with a parameter in a denominator, `1/(x + a)`, a definite integral, and a rational function past the dense limit stay unevaluated: the first needs §6.2's algorithm over ℚ(v₁, …, vₖ), the coefficient field D43 also waits on, which `Cassini.Poly.Fraction` now supplies but whose every operation reduces by a multivariate GCD (§5.3). `RootSum` also factors its polynomial over ℚ each time it is evaluated, and the kernel keeps no mark of an expression already evaluated, so an answer that keeps a `RootSum` pays a factorization on every evaluation that reaches it. The fix waits on this row: a quadratic's roots as radicals reshape `rootSumRoots`, and a shared `rationalRoots` beside `Cassini.Poly.Dispersion.integerRoots` would serve both; splitting the linear factors off in `writeIntegral` only moves the cost. **Fired 2026-12-10 at milestone 3c, and deferred again:** the tier-1 rules integrate a parameter in a power of a linear denominator, `1/(x + a)` being `Log[a + x]`, by substitution and the power rule, which is what the Rubi problems with a parameter in a denominator mostly are; a parameter in a quadratic one, `1/(x^2 + a)`, still stays. One rational problem of the independent suites, `(a x + b)/(1 + x^2)`, is answered with a `RootSum` and a parameter, and is undecided: §7.8's exact check is over ℚ. The real form waits as before; no rule needed it | a corpus case, a user, or the tier-1 rules (3c) needing `Integrate`'s real form or a parameter; or the transcendental Risch track, whose integrands carry their tower's generators as parameters; or a profile with `RootSum`'s factorization in it |
+| D58 | **Opened 2026-12-09, planning 3c.** The full Rubi suite (§7.8) runs in `cassini-corpus` every night, in full, like the other fetched corpora (§2.8, D45). It has 72,253 problems under a five-second limit each. A problem left unevaluated costs little, but the bound is about 100 hours, past GitHub's six-hour job limit, so the run's time is recorded with each count, and the run is bounded. It is its own job in `nightly.yml`, apart from the oracle and the other corpora, so a run cut short loses nothing of theirs, with a `timeout-minutes` of 330. Inside that, `cassini-corpus` gives the Rubi source a budget of five hours of wall clock, and runs the ratchet's solved IDs first, so the budget never leaves a regression unchecked while the solved problems alone fit in it; their twenty-second grace limit (§7.8) is spent from the same budget, and only by a solved problem that passes five seconds. A problem the budget does not reach is reported as *not run*, in its own count, and is not a failure; the counts are written for the rest. The job and the budget land with the source, in 3c. **Landed 2026-12-10 in 3c:** the full run took 275 s on eight threads, with 14 *slow* and none *not run* (§10, 3c), far inside the trigger | the nightly run of the suite taking more than an hour, or any run reaching the budget, which makes the choice one of sharding it by folder across runs, running it weekly, or running only the in-scope problems that are not yet solved; or the *slow* count (§7.8) growing from night to night, or a ratchet failure past the grace limit that a re-run does not reproduce, which makes the choice one of replacing the wall-clock limit with a count of evaluation steps |
 
 ### 11.3 Provenance
 

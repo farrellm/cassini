@@ -20,6 +20,24 @@
 --    numerator non-zero at a point modulo a prime: a symbolic difference
 --    that is not an identity is answered at the cost of reading it, not of
 --    expanding it, so @(x + 1)^20000 == 0@ does not hang;
+-- 3‴. when a generalized variable is a power with an exponent that is not
+--    an integer, each base's powers written through one variable: for a
+--    base @b@ and the non-numeric part @m@ of a term @c m@ of an exponent,
+--    @t = b^(m/Q)@, @Q@ the least common denominator of the @c@s, so that
+--    @b^(c m) = t^(c Q)@; and for @m = 1@, @t^Q = b@ reduces the numerator.
+--    Under principal powers, @b^(p/Q) = (b^(1/Q))^p@ and
+--    @b^(m₁ + m₂) = b^m₁ b^m₂@ hold identically, so zero proves 'True';
+--    nothing here proves 'False'. This decides @D[(1 + x)^(3/2)] =
+--    3/2 Sqrt[1 + x]@ and @a^(2 k x) = (a^(k x))^2@;
+-- 3″. when a generalized variable has a circular head, each argument held
+--    whole: the circular functions written as sines and cosines, the
+--    numerator read as a polynomial in them, and every @Cos[a]^k@, @k ≥ 2@,
+--    rewritten by @Cos[a]^2 = 1 - Sin[a]^2@. Zero proves 'True', and
+--    nothing here proves 'False': two arguments that differ by a constant
+--    are dependent variables. Skipped past layer 3′'s budget, counted with
+--    each function a single term. This decides an identity in one argument
+--    that layer 3′ loses by expanding the argument, @Sin[a]^3 =
+--    Sin[a] (1 - Cos[a]^2)@ for @a = π/12 - 3x@;
 -- 3′. when a generalized variable has a circular or hyperbolic head,
 --    @Cassini`TrigZero@, whose built-in downvalue is @Simplify_trig@
 --    (§4.12): 0 proves 'True', and nothing here proves 'False'. Skipped,
@@ -31,15 +49,16 @@
 module Cassini.Zero (isZero, sTrigZero) where
 
 import Cassini.Attributes (Attribute (Constant, Protected), member)
-import Cassini.Core.Expr (Expr, apply, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Sym, pattern Times)
+import Cassini.Core.Expr (Expr, apply, mkApp, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Sym, pattern Times)
 import Cassini.Core.Symbol (Symbol, sComplexInfinity, sDirectedInfinity, sIndeterminate, symbol, systemSymbol)
 import Cassini.Eval.Kernel (Kernel, evaluate, lookupSymbol, quietly)
-import Cassini.Number (Number (NInt))
-import Cassini.Poly.Convert (nonZeroAtSample, rationalVariables, toRationalFunction)
+import Cassini.Number (Number (NInt), toRational')
+import Cassini.Poly.Convert (fromPolynomial, nonZeroAtSample, rationalVariables, toRationalFunction)
 import Cassini.Poly.Multi (Lex, varList)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Rules (SymbolInfo (..), ValueKind (OwnValue), hasRulesOf)
 import Cassini.Structure (angleTerms)
+import Data.Map.Strict qualified as Map
 import Effectful (Eff, (:>))
 
 -- | Whether an expression is zero, by the layers above.
@@ -67,11 +86,134 @@ isZero e = case e of
                 Just _ -> notIdenticallyZero
                 Nothing -> trigonometric vs v
 
+-- | Layers 3‴, 3″ and 3′, the first to prove zero.
+trigonometric :: (Kernel :> es) => Multi.Vars Expr -> Expr -> Eff es (Maybe Bool)
+trigonometric vs v = firstProof [commonPowers vs v, circularAtoms vs v, trigZero vs v]
+  where
+    firstProof = \case
+      [] -> pure Nothing
+      m : ms ->
+        m >>= \case
+          Just True -> pure (Just True)
+          _ -> firstProof ms
+
+-- | Layer 3‴: 'Just' 'True' when the numerator is 0 with each base's
+-- powers written through one variable, and reduced by @t^Q = b@.
+commonPowers :: (Kernel :> es) => Multi.Vars Expr -> Expr -> Eff es (Maybe Bool)
+commonPowers vs v
+  | any fractionalPower (varList vs),
+    not (null keys) = do
+      w <- evaluate (substitute v)
+      let ws = rationalVariables w
+      case fst <$> toRationalFunction @Lex ws w of
+        Nothing -> pure Nothing
+        Just n -> do
+          r <- evaluate (reduce (fromPolynomial n))
+          let rs = rationalVariables r
+          pure $ case fst <$> toRationalFunction @Lex rs r of
+            Just m | Multi.isZero m -> Just True
+            _ -> Nothing
+  | otherwise = pure Nothing
+  where
+    fractionalPower = \case
+      Power _ (Int_ _) -> False
+      Power _ _ -> True
+      _ -> False
+    -- each (base, monomial) with the least common denominator of its
+    -- coefficients, and its variable
+    keys =
+      zipWith
+        (\i ((b, m), q) -> ((b, m), (q, Sym (symbol "Cassini`Zero`" ("t" <> show i)))))
+        [1 :: Int ..]
+        (Map.toList (Map.fromListWith lcm [((b, m), denominator c) | Power b e <- powers v, radicalFree b, (c, m) <- exponentTerms e]))
+    keyMap = Map.fromList keys
+    powers u = case u of
+      Power b e | not (isInteger e) -> u : powers b <> powers e
+      App h as -> powers h <> concatMap powers (toList as)
+      _ -> []
+    isInteger = \case
+      Int_ _ -> True
+      _ -> False
+    radicalFree b = null (powers b)
+    -- an exponent's terms, each a rational coefficient and the rest (1 for
+    -- a number)
+    exponentTerms e = map term (case e of Plus ts -> ts; _ -> [e])
+    term = \case
+      Num n -> (toRational' n, Int_ 1)
+      Times (Num n : rest) -> (toRational' n, mkTimes rest)
+      t -> (1, t)
+    substitute u = case u of
+      Power b e
+        | not (isInteger e),
+          Just parts <- traverse (\(c, m) -> (\(q, t) -> Power t (Int_ (numerator (c * fromInteger q)))) <$> Map.lookup (b, m) keyMap) (exponentTerms e) ->
+            Times parts
+      App h as -> mkApp (substitute h) (fmap substitute as)
+      _ -> u
+    -- t^k, k ≥ Q, for a numeric exponent's variable: t^(k mod Q) b^(k div Q)
+    reductions = Map.fromList [(t, (q, b)) | ((b, Int_ 1), (q, t)) <- keys]
+    reduce u = case u of
+      Power t (Int_ k) | Just r <- reduced t k -> r
+      Sym _ | Just r <- reduced u 1 -> r
+      App h as -> mkApp (reduce h) (fmap reduce as)
+      _ -> u
+    reduced t k = do
+      (q, b) <- Map.lookup t reductions
+      guard (k >= q)
+      Just (Times [Power t (Int_ (k `mod` q)), Power b (Int_ (k `div` q))])
+
+-- | Layer 3″: 'Just' 'True' when the numerator, in the sines and cosines of
+-- the arguments as written, is 0 modulo @Sin[a]^2 + Cos[a]^2 - 1@ for each
+-- argument @a@.
+circularAtoms :: (Kernel :> es) => Multi.Vars Expr -> Expr -> Eff es (Maybe Bool)
+circularAtoms vs v
+  | any circularHead (varList vs),
+    atomCost v <= trigonometricBudget = do
+      w <- evaluate (sinCos v)
+      let ws = rationalVariables w
+      case fst <$> toRationalFunction @Lex ws w of
+        Nothing -> pure Nothing
+        Just n -> do
+          r <- evaluate (reduceCos (fromPolynomial n))
+          let rs = rationalVariables r
+          pure $ case fst <$> toRationalFunction @Lex rs r of
+            Just m | Multi.isZero m -> Just True
+            _ -> Nothing
+  | otherwise = pure Nothing
+  where
+    circularHead = \case
+      App (Sym f) _ -> f `elem` circular
+      _ -> False
+    circular = [sSin, sCos, sTan, sCot, sSec, sCsc]
+    sSin = systemSymbol "Sin"
+    sCos = systemSymbol "Cos"
+    sTan = systemSymbol "Tan"
+    sCot = systemSymbol "Cot"
+    sSec = systemSymbol "Sec"
+    sCsc = systemSymbol "Csc"
+    sinE a = apply sSin [a]
+    cosE a = apply sCos [a]
+    over u w = Times [u, Power w (Int_ (-1))]
+    sinCos = \case
+      Call f [a]
+        | f == sTan -> over (sinE (sinCos a)) (cosE (sinCos a))
+        | f == sCot -> over (cosE (sinCos a)) (sinE (sinCos a))
+        | f == sSec -> Power (cosE (sinCos a)) (Int_ (-1))
+        | f == sCsc -> Power (sinE (sinCos a)) (Int_ (-1))
+      App h as -> mkApp (sinCos h) (fmap sinCos as)
+      u -> u
+    reduceCos = \case
+      Power (Call f [a]) (Int_ k)
+        | f == sCos,
+          k >= 2 ->
+            Times [Power (cosE a) (Int_ (k `mod` 2)), Power (Plus [Int_ 1, Times [Int_ (-1), Power (sinE a) (Int_ 2)]]) (Int_ (k `div` 2))]
+      App h as -> mkApp h (fmap reduceCos as)
+      u -> u
+
 -- | Layer 3′: 'Just' 'True' when @Cassini`TrigZero@ simplifies the
 -- expression to 0. Its messages are its own working, so they are kept off
 -- the queue.
-trigonometric :: (Kernel :> es) => Multi.Vars Expr -> Expr -> Eff es (Maybe Bool)
-trigonometric vs v
+trigZero :: (Kernel :> es) => Multi.Vars Expr -> Expr -> Eff es (Maybe Bool)
+trigZero vs v
   | any trigonometricHead (varList vs),
     expansionCost v <= trigonometricBudget =
       quietly Nothing (evaluate (apply sTrigZero [v])) <&> \case
@@ -104,7 +246,16 @@ trigonometricBudget = 5000
 -- formula doubles them per term. Each partial result is capped just past
 -- 'trigonometricBudget', so a large exponent costs nothing to bound.
 expansionCost :: Expr -> Integer
-expansionCost e = let (t, d) = go e in t * max 1 d
+expansionCost = costWith True
+
+-- | 'expansionCost' with each circular or hyperbolic function one term of
+-- degree one: layer 3″'s, which holds every argument whole.
+atomCost :: Expr -> Integer
+atomCost = costWith False
+
+-- | 'expansionCost', with arguments expanded or held whole.
+costWith :: Bool -> Expr -> Integer
+costWith expandArguments e = let (t, d) = go e in t * max 1 d
   where
     cap = min (trigonometricBudget + 1)
     go = \case
@@ -112,7 +263,7 @@ expansionCost e = let (t, d) = go e in t * max 1 d
       Plus ts -> let rs = map go ts in (cap (sum (map fst rs)), cap (foldl' max 0 (map snd rs)))
       Times fs -> let rs = map go fs in (cap (product (map fst rs)), cap (sum (map snd rs)))
       Power b (Int_ n) -> let (t, d) = go b in (multisets t (abs n), cap (abs n * d))
-      Call f [a] | f `elem` circularAndHyperbolic -> let ms = multipliers a in (cap (2 ^ max 0 (length ms - 1) * product (map (\m -> m `div` 2 + 1) ms)), cap (sum ms))
+      Call f [a] | expandArguments, f `elem` circularAndHyperbolic -> let ms = multipliers a in (cap (2 ^ max 0 (length ms - 1) * product (map (\m -> m `div` 2 + 1) ms)), cap (sum ms))
       _ -> (1, 1)
     -- An integer multiple other than 1 is a multiple angle, and any other
     -- term stands as it is (Cassini.Structure.angleTerms).

@@ -41,15 +41,18 @@ import Cassini.Builtins.Structural qualified as Structural
 import Cassini.Core.Expr (apply, mkRational, pattern Int_, pattern Str, pattern Sym)
 import Cassini.Core.Symbol (Symbol, globalSymbol, parseName, sBlankNullSequence, sDivide, sSequence, symName, systemSymbol)
 import Cassini.Eval.Kernel (KernelState (..), emptyState, symbolEntry)
+import Cassini.Integrate.Rules qualified as IntegrateRules
 import Cassini.Rules (BuiltinId (..), Origin (..), RuleBody (..), SymbolInfo (..), ValueKind (..), insertRule, mkRule, rulesAt)
 import Data.HashSet qualified as HashSet
 import Data.IntMap.Strict qualified as IntMap
 import Optics.Core ((%), (%~))
 
--- | Every builtin, installed into an empty state. Each session, script and
--- corpus case starts from this.
+-- | Every builtin, installed into an empty state, with the tier-1
+-- integration rules and their vocabulary ("Cassini.Integrate.Rules"), which
+-- are not @System`@ symbols and so not 'definitions'. Each session, script
+-- and corpus case starts from this.
 standardState :: KernelState
-standardState = install definitions emptyState
+standardState = IntegrateRules.loadRules resolveName (install (definitions <> IntegrateRules.definitions <> [Calculus.intDefinition]) emptyState)
 
 -- | Every builtin definition, in installation order.
 definitions :: [Definition]

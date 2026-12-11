@@ -10,11 +10,11 @@ relative paths (`test/regress`, `corpus/wolfram-docs`, `oracle/cases`) resolve f
 | `cassini-core.cabal` | The library, the `intern` flag, `cassini-test`, `cassini-slow`, `cassini-corpus`, `cassini-oracle` and `cassini-bench`. |
 | `src/`, `src-intern/` | The library. `src-intern/{hash,weak}` are the two implementations of `Cassini.Core.Intern`, selected by the `intern` flag (§3.4). |
 | `test/` | The fast suite `cassini-test`, with the regression corpus `test/regress/` and golden traces `test/trace/` (§7). |
-| `slow/` | `cassini-slow`: factorization and the modular GCD rungs at size, each case under a timeout; nightly, never per commit (§7.1, D45). |
-| `test-support/` | `Test.Script`, the script-format comparison that `cassini-corpus` and `cassini-oracle` share; and `Test.Inputs`, the pseudo-random polynomials that `cassini-bench` and `cassini-slow` share. |
+| `slow/` | `cassini-slow`: factorization and the modular GCD rungs at size, and milestone 3c's tier-1 integration problem list `tier1-problems.txt`, each case under a timeout; nightly, never per commit (§7.1, D45). |
+| `test-support/` | `Test.Script`, the script-format comparison that `cassini-corpus` and `cassini-oracle` share; `Test.Inputs`, the pseudo-random polynomials that `cassini-bench` and `cassini-slow` share; and `Test.Rubi` and `Test.Integrate`, the Rubi suite's reader and its `D ∘ ∫ ≡ id` check, which `cassini-test`, `cassini-slow` and `cassini-corpus` share. |
 | `bench/` | `cassini-bench`, its committed baselines `bench/baseline/` and the allocation gate `bench/check-allocation.py` (§8). |
 | `oracle/` | `cassini-oracle`: differential testing against Mathics3 and SymPy (§7.5), with their cases (`cases/`, `sympy/`), their Python sides and the whitelist. |
-| `corpus/` | Imported test corpora (§7.8–§7.9): the `cassini-corpus` suite, its ratchets `passing/<source>.txt`, its manifest `divergences.txt`, the vendored Expreduce and SymPy corpora `vendor/expreduce/` and `vendor/sympy/`, the Rubi suite's independent suites `vendor/rubi/` (read by `cassini-test`, not `cassini-corpus`: §7.8), `fetch.sh` for the fetched ones, the extractors in `tools/`, and `scope-analysis.md`, a dated measurement of what the out-of-scope Wolfram cases are missing, with `tools/scope_report.py`, which produces it. `fetched/` and `wolfram-docs/` are gitignored. |
+| `corpus/` | Imported test corpora (§7.8–§7.9): the `cassini-corpus` suite, its ratchets `passing/<source>.txt`, its manifest `divergences.txt`, the vendored Expreduce and SymPy corpora `vendor/expreduce/` and `vendor/sympy/`, the Rubi suite's independent suites `vendor/rubi/` (read by `cassini-test`, `cassini-slow` and `cassini-corpus`: §7.8), `fetch.sh` for the fetched ones, the extractors in `tools/`, and `scope-analysis.md`, a dated measurement of what the out-of-scope Wolfram cases are missing, with `tools/scope_report.py`, which produces it. `fetched/` and `wolfram-docs/` are gitignored. |
 
 ## Rules
 
@@ -89,15 +89,23 @@ Run them from the repository root, which is no package's directory: name the tar
   `python3 cassini-core/bench/check-allocation.py cassini-core/bench/baseline/ghc-9.12.4-hash.csv /abs/out.csv`,
   or against `-intern.csv` after a `-f intern` run. CI's step 8 gates only the end-to-end workload:
   `--benchmark-options='-p EndToEnd --hide-progress --csv …'`, then `check-allocation.py --only All.EndToEnd`.
-- The corpus ratchet: `cabal test cassini-corpus`, over four sources, skipping any that is absent:
-  `wolfram` (`corpus/wolfram-docs/`), `expreduce` and `sympy` (vendored, always present) and
-  `mathics` (`corpus/fetched/mathics/`). For triage, run its binary (`cabal list-bin cassini-corpus
-  --enable-tests`) **from this directory**, with `--source NAME`, `--page NAME`, `--verbose`, and
+- The corpus ratchet: `cabal test cassini-corpus`, over five sources, skipping any that is absent:
+  `wolfram` (`corpus/wolfram-docs/`), `expreduce` and `sympy` (vendored, always present),
+  `mathics` (`corpus/fetched/mathics/`) and `rubi` (the independent suites vendored, the rest in
+  `corpus/fetched/rubi/`). The full Rubi suite takes about five minutes on eight cores; for anything
+  else pass `--test-options='--source …'`, or `--page 4_Trig_functions` for one Rubi folder. For
+  triage, run its binary (`cabal list-bin cassini-corpus --enable-tests`) **from this directory**, with `--source NAME`, `--page NAME`, `--verbose`, and
   `--write-passing FILE` to diff against `corpus/passing/<source>.txt`.
 - Mathics3's test suite: `corpus/fetch.sh $PWD/../.venv/bin/python`, from this directory, clones it
   at its pinned commit and extracts its sessions; about ten seconds. Expreduce's sessions are
   regenerated from the vendored files by the command in `corpus/vendor/expreduce/SOURCE`. Both
-  extractors need Mathics3 and import `extract_wolfram_docs.py`'s parser and normalizer.
+  extractors need Mathics3 and import `extract_wolfram_docs.py`'s parser and normalizer. The Rubi
+  suite: `corpus/fetch.sh --rubi`, which only clones.
+- Rubi triage: a solved problem is added to `corpus/passing/rubi.txt` after its answer is read,
+  as for any ratchet (`--write-passing`, then diff). An *undecided* problem is a gap in `isZero`
+  (§5.6), never a divergence; a *failed* one is a bug, and fails the run whether listed or not.
+  `cassini-slow`'s tier-1 test writes every listed problem's outcome and answer to the file
+  `CASSINI_TIER1_REPORT` names.
 - An Expreduce or Mathics3 case is one input of a session its neighbours share, and its scope
   covers every input before it. An expected value there was evaluated by Mathics3, so a failure
   can be the normalizer's: read the source's test before blaming the evaluator. Their tests

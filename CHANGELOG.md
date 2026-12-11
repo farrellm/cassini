@@ -4,6 +4,24 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* The tier-1 integration rules (DESIGN.md §6.2 tier 1, §6.5, milestone 3c):
+  `Cassini.Integrate.Rules` is a few dozen rules in the Wolfram Language, loaded as built-in
+  downvalues of a private head, with natives for their side conditions. `Integrate[f, x]` tries
+  rational integration first and the rules after it, so it now integrates polynomials and powers
+  of linear bases with parameters, exponentials, logarithms, and sines, cosines, tangents,
+  cotangents, secants and cosecants of a linear argument, their powers and products, and a
+  polynomial times any of them. Of the 346 problems of the Rubi test suite's independent suites
+  in those families, committed before the rules, 341 are solved and checked by `D ∘ ∫ ≡ id` in
+  `cassini-slow`; the other five need `PolyLog` (D21).
+* The full Rubi test suite, 72,253 problems, is a `cassini-corpus` source under a ratchet
+  (§7.8, D58), with 9,092 of its 61,019 in-scope problems solved and none failed: its independent
+  suites run from the vendored copy, and `corpus/fetch.sh --rubi` fetches the rest, which a nightly
+  job of its own runs under a five-hour budget.
+* `isZero` gains two layers that prove zero (§5.6): 3‴ writes each base's powers through one
+  variable, so `D[(1 + x)^(3/2), x] == 3/2 Sqrt[1 + x]` and `a^(2 k x) == (a^(k x))^2` are
+  `True`; 3″ holds each circular function's argument whole, so `Tan[Pi/4 + 3 x]^2 + 1 ==
+  Sec[Pi/4 + 3 x]^2` is `True`, which expanding the argument lost.
+
 * Rational integration (DESIGN.md §6.2 tier 2, §6.5, milestone 3b): `Cassini.Integrate.Rational`
   integrates any rational function over ℚ, by Hermite reduction (Mack's linear version) and the
   Lazard–Rioboo–Trager algorithm, its logarithmic part a formal sum over the roots of polynomials
