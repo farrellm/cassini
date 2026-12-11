@@ -4082,11 +4082,12 @@ The forms WL has that 3b does not build are D57.
 in WL. What the rules integrate (§6.2) is no longer left unevaluated, so 3b's "a parameter in a
 denominator stays" now holds for a denominator that is not a power of a linear one:
 `Integrate[1/(x + a), x]` is `Log[a + x]`, as in WL, and `Integrate[1/(x^2 + a), x]` stays. Other
-forms are the rules' own and are not WL's: `Integrate[Log[x], x]` is `-x + x Log[x]` where WL
-writes `x (-1 + Log[x])`, `Integrate[Tan[x], x]` is `-Log[Cos[x]]` as in WL but
-`Integrate[Sec[x], x]` is `(Log[1 + Sin[x]] - Log[-1 + Sin[x]])/2` where WL writes
-`2 ArcTanh[Tan[x/2]]`, and a power of a sine or cosine comes back in sines and cosines, never in
-`Tan` or `Sec`. Each is checked by `D ∘ ∫ ≡ id`, not by its form (§7.8). An integral whose
+forms are the rules' own. `Integrate[Log[x], x]` is `-x + x Log[x]`, as the 14.1 documentation
+shows it (`wolfram/Log/Scope/Integration/1`), where WL 15.0.1 writes `x (-1 + Log[x])`.
+`Integrate[Tan[x], x]` is `-Log[Cos[x]]`, as in WL, but `Integrate[Sec[x], x]` is
+`(Log[1 + Sin[x]] - Log[-1 + Sin[x]])/2` where WL 15.0.1 writes `ArcCoth[Sin[x]]`, and a power of
+a sine or cosine comes back in sines and cosines, never in `Tan` or `Sec`. Each of these forms
+was checked in WL 15.0.1 through the Wolfram Cloud MCP on 2026-12-11. Each is checked by `D ∘ ∫ ≡ id`, not by its form (§7.8). An integral whose
 antiderivative needs a D21 function, `∫ x Tan[x]`, whose answer has `PolyLog`, stays
 unevaluated.
 
@@ -5743,6 +5744,10 @@ is one problem because no inverse hyperbolic function is defined yet, so their n
 System's and are out of scope; the same holds for most of folder 8. A problem solved within five
 seconds on one run and not on another is why the ratchet's grace limit exists: 14 such ran past
 five seconds here, all inside twenty.
+
+The Wolfram documentation corpus (§7.9), extracted from 14.1, gains ten cases: the integration
+examples of `Sin`, `Cos`, `Tan`, `Exp` and `Log`, `Integrate`'s first basic example, and four
+more of `Integrate`'s, each equal to the documented output. No ratchet case of any source broke.
 
 - **Tests.** `cassini-test` checks that every rule reads, three answers against WL 15.0.1, and one
   integrand per family by `D ∘ ∫ ≡ id`; `test/Test/Cassini/Zero.hs` covers the two new layers.
