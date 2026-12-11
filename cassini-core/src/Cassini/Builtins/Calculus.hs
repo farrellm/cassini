@@ -21,17 +21,19 @@
 -- over ℚ completely: its logarithmic part is written as @RootSum@s, which
 -- evaluate to explicit logarithms at the roots that factorization over ℚ
 -- finds, and stay symbolic over the rest (§6.5). @D@ distributes over a
--- @RootSum@'s second argument.
-module Cassini.Builtins.Calculus (definitions) where
+-- @RootSum@'s second argument. What that does not integrate goes to the
+-- tier-1 rules, "Cassini.Integrate.Rules" (§6.2).
+module Cassini.Builtins.Calculus (definitions, intDefinition) where
 
 import Cassini.Algebra.Rational (Q (..))
 import Cassini.Attributes (Attribute (..), member)
-import Cassini.Builtins.Define (Definition, args, define, down, isList, message, sub)
+import Cassini.Builtins.Define (Definition (..), args, define, down, isList, message, sub)
 import Cassini.Builtins.Polynomial.RationalTerm (fromUniQ, integerParts, toUniQ)
 import Cassini.Core.Expr (Expr, apply, exprArgs, mkApp, mkRational, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Sym, pattern Times)
 import Cassini.Core.Symbol (Symbol, sDerivative, sFunction, sList, sPlus, sPower, sSlot, sTimes, symbol, systemSymbol)
 import Cassini.Eval.Kernel (Kernel, evaluate, lookupSymbol)
 import Cassini.Integrate.Rational (Result (..), integrateRational)
+import Cassini.Integrate.Rules (sInt)
 import Cassini.Poly.Convert (fromPolynomial, rationalVariables, toPolynomial, toRationalFunction, variables)
 import Cassini.Poly.Factor (factorRational)
 import Cassini.Poly.GCD (withinDenseLimit)
@@ -74,6 +76,11 @@ definitions =
       [down integrateDefinition],
     define "RootSum" [Protected] [down rootSumRoots]
   ]
+
+-- | @Int@'s native downvalue ('intRule'). Not among 'definitions', which
+-- are @System`@ symbols: @Int@ is the tier-1 rules' private head.
+intDefinition :: Definition
+intDefinition = Definition sInt [] [down (pure . intRule)]
 
 sD :: Symbol
 sD = systemSymbol "D"
@@ -405,7 +412,9 @@ integrateDefinition e = case args e of
   _ : vs@(_ : _) ->
     filterM invalidVariable vs >>= \case
       v : _ -> Nothing <$ message "Integrate" "ilim" [v]
-      [] -> pure (integrateSeveral e <|> integrateOverList e <|> integrateRule e)
+      [] -> case integrateSeveral e <|> integrateOverList e of
+        Just r -> pure (Just r)
+        Nothing -> integrateRule e
   _ -> pure Nothing
   where
     invalidVariable = \case
@@ -426,10 +435,24 @@ integrateOverList e = case args e of
   [Call l fs, x] | l == sList -> Just (apply sList [apply sIntegrate [f, x] | f <- fs])
   _ -> Nothing
 
--- | @Integrate[f, x]@ for a symbol @x@: 'integrateIn'. A definite integral,
+-- | @Integrate[f, x]@ for a symbol @x@: 'integrateIn', 3b's rational
+-- integration, when it applies; otherwise the tier-1 rules
+-- ("Cassini.Integrate.Rules"), by evaluating @Int[f, x]@, whose value is
+-- the integral when no @Int@ is left in it. A definite integral,
 -- @Integrate[f, {x, a, b}]@, is not built and stays unevaluated.
-integrateRule :: Expr -> Maybe Expr
+integrateRule :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
 integrateRule e = case args e of
+  [f, x@(Sym _)]
+    | Just r <- integrateIn x f -> pure (Just r)
+    | otherwise -> do
+        r <- evaluate (apply sInt [f, x])
+        pure (if freeOf r (Sym sInt) then Just r else Nothing)
+  _ -> pure Nothing
+
+-- | @Int[f, x]@'s one native downvalue, after the rules: 'integrateIn'. A
+-- rule reaches rational integration through it for a subproblem.
+intRule :: Expr -> Maybe Expr
+intRule e = case args e of
   [f, x@(Sym _)] -> integrateIn x f
   _ -> Nothing
 

@@ -115,10 +115,27 @@ problemLines = filter ("{" `T.isPrefixOf`) . lines . toText . uncomment (0 :: In
 
 -- | A problem's integrand and variable, read by the infix parser. 'Nothing'
 -- when the line does not read as a list whose second element is a symbol.
+--
+-- Only @{integrand, x}@ is read: the answer, often far longer than the
+-- integrand, is never used (§7.8), so the line is cut at its second comma
+-- outside brackets.
 parseProblem :: Problem -> Maybe (Expr, Expr)
-parseProblem p = case parseExpr resolveName p.probLine of
-  Right (Call l (integrand : x@(Sym _) : _)) | l == sList -> Just (integrand, x)
+parseProblem p = case parseExpr resolveName (integrandAndVariable p.probLine) of
+  Right (Call l [integrand, x@(Sym _)]) | l == sList -> Just (integrand, x)
   _ -> Nothing
+
+-- | @{integrand, x, steps, answer}@ cut to @{integrand, x}@.
+integrandAndVariable :: Text -> Text
+integrandAndVariable line = go (0 :: Int) (0 :: Int) 0 (toString line)
+  where
+    go depth commas i = \case
+      [] -> line
+      c : cs
+        | c `elem` ("([{" :: String) -> go (depth + 1) commas (i + 1) cs
+        | c `elem` (")]}" :: String) -> go (depth - 1) commas (i + 1) cs
+        | c == ',' && depth == 1 && commas == 1 -> T.take i line <> "}"
+        | c == ',' && depth == 1 -> go depth (commas + 1) (i + 1) cs
+        | otherwise -> go depth commas (i + 1) cs
 
 -- | The scope rule (§7.8), applied to the integrand alone: every @System`@
 -- symbol it mentions is defined by the registry, and it holds no inexact

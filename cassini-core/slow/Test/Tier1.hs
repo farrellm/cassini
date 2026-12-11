@@ -30,6 +30,7 @@ import Cassini.Core.Symbol (systemSymbol)
 import Cassini.Eval (evaluateTop, runEvalPure)
 import Cassini.Eval.Kernel (defaultConfig)
 import Cassini.Structure (freeOf)
+import Cassini.Syntax.FullForm (fullForm)
 import Data.List qualified as List
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
@@ -47,7 +48,7 @@ listFile = "slow/tier1-problems.txt"
 -- (§10, milestone 3c). It is pinned, so a change that solves more records
 -- it, and one that solves fewer fails.
 recordedSolved :: Int
-recordedSolved = 42
+recordedSolved = 341
 
 tests :: TestTree
 tests =
@@ -65,18 +66,20 @@ tests =
         listed <- committed
         problems <- Map.fromList . map (\p -> (p.probId, p)) <$> independentProblems
         outcomes <- forM listed $ \(i, fam) -> case Map.lookup i problems >>= parseProblem of
-          Nothing -> pure (i, fam, Failed "not read")
+          Nothing -> pure (i, fam, Failed "not read", "")
           Just (integrand, x) ->
             -- the corpus's five seconds, with the ratchet's grace (§7.8)
-            timeout 20_000_000 (let (o, _) = judge integrand x in o `seq` pure o)
-              <&> (i,fam,)
-              . fromMaybe Unsolved
-        let bad = [i <> " (" <> fam <> "): " <> outcomeName o <> detail o | (i, fam, o) <- outcomes, o `notElem` [Solved, Unsolved]]
+            timeout 20_000_000 (let (o, a) = judge integrand x in o `seq` pure (o, fullForm a))
+              <&> \r -> let (o, a) = fromMaybe (Unsolved, "timed out") r in (i, fam, o, a)
+        -- CASSINI_TIER1_REPORT=FILE writes every problem's outcome and answer, for triage.
+        whenJustM (lookupEnv "CASSINI_TIER1_REPORT") $ \f ->
+          writeFileText f (unlines [T.intercalate "\t" [i, fam, outcomeName o, maybe "" (.probLine) (Map.lookup i problems), a] | (i, fam, o, a) <- outcomes])
+        let bad = [i <> " (" <> fam <> "): " <> outcomeName o <> detail o | (i, fam, o, _) <- outcomes, o `notElem` [Solved, Unsolved]]
             detail = \case
               Failed why -> ", " <> why
               _ -> ""
-            solved = length [() | (_, _, Solved) <- outcomes]
-            perFamily = Map.toList (Map.fromListWith (<>) [(fam, [o]) | (_, fam, o) <- outcomes])
+            solved = length [() | (_, _, Solved, _) <- outcomes]
+            perFamily = Map.toList (Map.fromListWith (<>) [(fam, [o]) | (_, fam, o, _) <- outcomes])
             summary = T.intercalate "; " [fam <> " " <> show (length (filter (== Solved) os)) <> "/" <> show (length os) | (fam, os) <- perFamily]
         unless (null bad) $ assertFailure (toString (unlines bad))
         when (solved /= recordedSolved) $ assertFailure (toString ("solved " <> show solved <> ", recorded " <> show recordedSolved <> ": " <> summary))

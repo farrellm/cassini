@@ -13,6 +13,7 @@ import Cassini.Algebra.Rational (Q (..))
 import Cassini.Core.Expr (apply, pattern Call, pattern Int_, pattern Plus, pattern Sym, pattern Times)
 import Cassini.Core.Symbol (globalSymbol, sList, systemSymbol)
 import Cassini.Integrate.Rational (Result (..), hermiteReduce, integrateRational, logPartOf, squarefreeDecomposition)
+import Cassini.Integrate.Rules (ruleErrors)
 import Cassini.Poly.Resultant (prsSubresultant, resultant)
 import Cassini.Poly.Uni (Uni)
 import Cassini.Poly.Uni qualified as Uni
@@ -141,10 +142,12 @@ tests =
             evalInfix "Integrate[{x, 1/x, 3}, x]" @?= "List[Times[Rational[1, 2], Power[x, 2]], Log[x], Times[3, x]]",
           testCase "several variables, the last innermost" $
             evalInfix "Integrate[x y, x, y]" @?= "Times[Rational[1, 4], Power[x, 2], Power[y, 2]]",
-          testCase "an integrand that is no rational function over ℚ stays" $
-            evalInfix "Integrate[Sin[x], x]" @?= "Integrate[Sin[x], x]",
-          testCase "a parameter in a denominator stays (D43)" $
-            evalInfix "Integrate[1/(x + a), x]" @?= "Integrate[Power[Plus[a, x], -1], x]",
+          testCase "an integrand neither the rules nor rational integration integrate stays" $
+            evalInfix "Integrate[Sin[x^2], x]" @?= "Integrate[Sin[Power[x, 2]], x]",
+          testCase "a parameter in a linear denominator: the tier-1 rules (§6.2)" $
+            evalInfix "Integrate[1/(x + a), x]" @?= "Log[Plus[a, x]]",
+          testCase "a parameter in a quadratic denominator stays (D43)" $
+            evalInfix "Integrate[1/(x^2 + a), x]" @?= "Integrate[Power[Plus[a, Power[x, 2]], -1], x]",
           testCase "a definite integral stays" $
             evalInfix "Integrate[x, {x, 0, 1}]" @?= "Integrate[x, List[x, 0, 1]]",
           -- WL 15.0.1 counts a root with its multiplicity
@@ -160,6 +163,34 @@ tests =
               @?= "RootSum[Function[Plus[Power[Slot[1], 2], 1]], Function[Times[Slot[1], Power[Plus[Times[-1, Slot[1]], x], -1]]]]",
           testCase "D undoes Integrate where every residue is rational" $
             evalInfix "Together[D[Integrate[(x^3 + 2)/(x^2 (x - 1)^2 (x + 3)), x], x] - (x^3 + 2)/(x^2 (x - 1)^2 (x + 3))]" @?= "0"
+        ],
+      testGroup
+        "the tier-1 rules (§6.2)"
+        [ testCase "every rule reads as Int[…] := …" $
+            ruleErrors resolveName @?= [],
+          -- WL 15.0.1 (Wolfram Cloud, 2026-12-10)
+          testCase "Integrate[Sin[x], x] is -Cos[x], as in WL" $
+            evalInfix "Integrate[Sin[x], x]" @?= "Times[-1, Cos[x]]",
+          testCase "Integrate[x^n, x] is the generic answer, as in WL (D22)" $
+            evalInfix "Integrate[x^n, x]" @?= "Times[Power[Plus[1, n], -1], Power[x, Plus[1, n]]]",
+          testCase "Integrate[E^(2 x), x] is E^(2 x)/2, as in WL" $
+            evalInfix "Integrate[E^(2 x), x]" @?= "Times[Rational[1, 2], Power[E, Times[2, x]]]",
+          testCase "each family differentiates back"
+            $ forM_
+              [ "x^3 Log[2 x + 1]^2",
+                "(a + b x)^7 x^2",
+                "x^2 E^(a x)",
+                "a^x b^x",
+                "x Sin[3 x + 1]^2 Cos[3 x + 1]",
+                "Tan[x]^4",
+                "Sec[2 x]^3",
+                "x Sec[x]^2",
+                "Sin[x]^2/Cos[x]^4",
+                "x^2/(a + b x)^3"
+              ]
+            $ \f -> evalInfix ("Simplify[D[Integrate[" <> f <> ", x], x] - (" <> f <> ")] == 0") @?= "True",
+          testCase "a rule's Int left in the answer leaves Integrate unevaluated" $
+            evalInfix "Integrate[x Tan[x], x]" @?= "Integrate[Times[Tan[x], x], x]"
         ],
       rubi
     ]
