@@ -28,7 +28,8 @@
 --    Under principal powers, @b^(p/Q) = (b^(1/Q))^p@ and
 --    @b^(m₁ + m₂) = b^m₁ b^m₂@ hold identically, so zero proves 'True';
 --    nothing here proves 'False'. This decides @D[(1 + x)^(3/2)] =
---    3/2 Sqrt[1 + x]@ and @a^(2 k x) = (a^(k x))^2@;
+--    3/2 Sqrt[1 + x]@ and @a^(2 k x) = (a^(k x))^2@. Each expansion is
+--    skipped past a budget of its own ('powersBudget');
 -- 3″. when a generalized variable has a circular head, each argument held
 --    whole: the circular functions written as sines and cosines, the
 --    numerator read as a polynomial in them, and every @Cos[a]^k@, @k ≥ 2@,
@@ -105,16 +106,22 @@ commonPowers vs v
     not (null keys) = do
       w <- evaluate (substitute v)
       let ws = rationalVariables w
-      case fst <$> toRationalFunction @Lex ws w of
+      case fst <$> withinBudget w (toRationalFunction @Lex ws w) of
         Nothing -> pure Nothing
         Just n -> do
           r <- evaluate (reduce (fromPolynomial n))
           let rs = rationalVariables r
-          pure $ case fst <$> toRationalFunction @Lex rs r of
+          pure $ case fst <$> withinBudget r (toRationalFunction @Lex rs r) of
             Just m | Multi.isZero m -> Just True
             _ -> Nothing
   | otherwise = pure Nothing
   where
+    -- each expansion only while its largest integer power is within
+    -- 'powersBudget', so that one after the substitution, @(t + 1)^20000@
+    -- from @(Sqrt[x] + 1)^20000@, or after the reduction,
+    -- @t (1 + x)^100000@ from @(1 + x)^(200001/2)@, is 'Nothing' rather
+    -- than a hang
+    withinBudget u m = if powersCost u <= powersBudget then m else Nothing
     fractionalPower = \case
       Power _ (Int_ _) -> False
       Power _ _ -> True
@@ -246,18 +253,41 @@ trigonometricBudget = 5000
 -- formula doubles them per term. Each partial result is capped just past
 -- 'trigonometricBudget', so a large exponent costs nothing to bound.
 expansionCost :: Expr -> Integer
-expansionCost = costWith True
+expansionCost = costWith trigonometricBudget True
 
 -- | 'expansionCost' with each circular or hyperbolic function one term of
 -- degree one: layer 3″'s, which holds every argument whole.
 atomCost :: Expr -> Integer
-atomCost = costWith False
+atomCost = costWith trigonometricBudget False
 
--- | 'expansionCost', with arguments expanded or held whole.
-costWith :: Bool -> Expr -> Integer
-costWith expandArguments e = let (t, d) = go e in t * max 1 d
+-- | Layer 3‴'s budget on 'powersCost'. Within it every power measured
+-- expanded in under three seconds (@(t + y + z)^100@, 1.4 s;
+-- @(t + w + y + z)^40@, 2.1 s); past it the time climbs steeply
+-- (@(t + y + z)^200@, 28 s), and @(Sqrt[x] + 1)^20000 == 0@, unbudgeted,
+-- did not finish. Like layer 3′'s, the layer proves only 'True', so
+-- skipping it is 'Nothing' (D54).
+powersBudget :: Integer
+powersBudget = 1000000
+
+-- | The largest 'atomCost' of an integer power of a sum in an expression,
+-- capped just past 'powersBudget': layer 3‴'s, before it expands. Only a
+-- power is counted, the short notation for a long expansion; a sum of
+-- products is written out, and bounding it with the rest left 12 solved
+-- Rubi problems undecided whose expansion took 0.2 s, among them one at
+-- 1.7·10⁶ by that bound (DESIGN.md §5.6).
+powersCost :: Expr -> Integer
+powersCost = \case
+  u@(Power (Plus _) (Int_ _)) -> costWith powersBudget False u
+  Power b e -> max (powersCost b) (powersCost e)
+  App h as -> foldl' (\c a -> max c (powersCost a)) (powersCost h) as
+  _ -> 0
+
+-- | 'expansionCost' under a budget, with arguments expanded or held whole.
+-- Each partial result is capped just past the budget.
+costWith :: Integer -> Bool -> Expr -> Integer
+costWith budget expandArguments e = let (t, d) = go e in t * max 1 d
   where
-    cap = min (trigonometricBudget + 1)
+    cap = min (budget + 1)
     go = \case
       Num _ -> (1, 0)
       Plus ts -> let rs = map go ts in (cap (sum (map fst rs)), cap (foldl' max 0 (map snd rs)))
@@ -273,7 +303,7 @@ costWith expandArguments e = let (t, d) = go e in t * max 1 d
     multisets t n = loop 1 1
       where
         loop acc k
-          | k >= t || acc > trigonometricBudget = cap acc
+          | k >= t || acc > budget = cap acc
           | otherwise = loop (acc * (n + k) `div` k) (k + 1)
 
 -- | The internal head layer 3′ evaluates, protected, in a context no user

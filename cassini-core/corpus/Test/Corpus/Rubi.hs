@@ -24,7 +24,7 @@ module Test.Corpus.Rubi
 where
 
 import Control.Concurrent (forkIO, getNumCapabilities)
-import Control.Exception (evaluate)
+import Control.Exception (evaluate, finally, try)
 import Data.HashSet qualified as HashSet
 import Data.List (partition)
 import Data.Map.Strict qualified as Map
@@ -125,7 +125,9 @@ runRubi opts ratchet = do
 
 -- | Judge problems on @n@ threads, in order, until a deadline: each problem
 -- under its limit in seconds, and those not started by the deadline not
--- run. A problem past its limit is unsolved.
+-- run. A problem past its limit is unsolved, and one whose evaluation throws
+-- is failed, so that one exception neither kills a thread nor leaves the
+-- pool waiting on it.
 runPool :: Int -> Double -> (Problem -> Int) -> [Problem] -> IO (Map Text Result)
 runPool n deadline limit problems = do
   queue <- newIORef problems
@@ -137,11 +139,16 @@ runPool n deadline limit problems = do
             Nothing -> pure ()
             Just p -> do
               now <- getMonotonicTime
-              r <- if now >= deadline then pure NotRun else judgeTimed p
+              r <-
+                if now >= deadline
+                  then pure NotRun
+                  else
+                    try (judgeTimed p) <&> \case
+                      Left (ex :: SomeException) -> Ran (Failed ("threw: " <> show ex)) 0
+                      Right res -> res
               atomicModifyIORef' results (\m -> (Map.insert p.probId r m, ()))
               loop
-    loop
-    putMVar done ()
+    loop `finally` putMVar done ()
   replicateM_ n (takeMVar done)
   readIORef results
   where

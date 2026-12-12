@@ -1,0 +1,5 @@
+(* The rule Int[F^v G^w] divided by D[v, x] Log[F] + D[w, x] Log[G] without checking it, so a product whose coefficient sum is zero gave DirectedInfinity[] with Power::infy. The rule now requires !EqQ[sum, 0], as Rubi's NeQ does; when the zero test proves the sum zero, Integrate stays unevaluated. WL 15.0.1 gives x for Out[1] and Out[2] (checked 2026-12-11 through the Wolfram Cloud MCP): it evaluates the integrand to a constant first, which cassini does not. Out[3] and Out[4] are the rule's ordinary answers, unchanged. 2^x (1/2)^x is not here: the zero test cannot decide Log[1/2] + Log[2], because cassini does not evaluate Log[1/2] to -Log[2] as WL does. *)
+Integrate[Times[Power[a, x], Power[b, Times[-1, x, Log[a], Power[Log[b], -1]]]], x]
+Integrate[Times[Power[E, x], Power[2, Times[-1, x, Power[Log[2], -1]]]], x]
+Integrate[Times[Power[2, x], Power[3, x]], x]
+Integrate[Times[Power[a, x], Power[b, Times[2, x]]], x]

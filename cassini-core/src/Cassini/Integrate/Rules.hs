@@ -221,7 +221,7 @@ ruleTexts =
     "Int[u_*v_^m_, x_Symbol] := ReplaceAll[Int[Expand[ReplaceAll[u, x -> (x - Coefficient[v, x, 0])/D[v, x]]*x^m], x], x -> v]/D[v, x] /; FreeQ[m, x] && LinQ[v, x] && v =!= x && PolyQ[u, x] && !FreeQ[u, x]",
     -- Exponentials of a linear v, and a power of x times one, by parts.
     "Int[F_^v_, x_Symbol] := F^v/(D[v, x]*Log[F]) /; FreeQ[F, x] && LinQ[v, x]",
-    "Int[F_^v_*G_^w_, x_Symbol] := F^v*G^w/(D[v, x]*Log[F] + D[w, x]*Log[G]) /; FreeQ[{F, G}, x] && LinQ[v, x] && LinQ[w, x]",
+    "Int[F_^v_*G_^w_, x_Symbol] := F^v*G^w/(D[v, x]*Log[F] + D[w, x]*Log[G]) /; FreeQ[{F, G}, x] && LinQ[v, x] && LinQ[w, x] && !EqQ[D[v, x]*Log[F] + D[w, x]*Log[G], 0]",
     "Int[x_^m_.*F_^v_, x_Symbol] := x^m*F^v/(D[v, x]*Log[F]) - m/(D[v, x]*Log[F])*Int[x^(m - 1)*F^v, x] /; FreeQ[F, x] && LinQ[v, x] && IGtQ[m, 0]",
     -- Logarithms of a linear v: a power, by parts; a power of x times a
     -- power of Log[c x], by parts; and a polynomial times a power of

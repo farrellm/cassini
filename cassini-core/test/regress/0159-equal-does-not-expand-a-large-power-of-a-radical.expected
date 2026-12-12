@@ -1,0 +1,4 @@
+Out[1]: Equal[Power[Plus[1, Power[x, Rational[1, 2]]], 20000], 0]
+Out[2]: Equal[Power[Plus[1, x], Rational[200001, 2]], 0]
+Out[3]: 3
+Out[4]: True

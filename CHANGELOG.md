@@ -37,6 +37,18 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   faster than `k²`, so `Integrate[(1 + x)^3000, x]` took 3 s and `(1 + x)^1000000` did not finish.
   For `k ≥ 3` or `k ≤ −2` it writes `(a x + b)^(k+1)/(a (k+1))`, as WL 15.0.1 does, also as a term
   of a sum or times factors free of `x` (regression case 0157).
+* Fixed: the tier-1 rule for `F^v G^w` divided by `D[v, x] Log[F] + D[w, x] Log[G]` without
+  checking it, so `Integrate[E^x 2^(-x/Log[2]), x]` was `DirectedInfinity[]` with `Power::infy`.
+  The rule now requires the sum not to be zero, and `Integrate` stays unevaluated when the zero
+  test proves it is (regression case 0158). `2^x (1/2)^x` still gives a zero denominator: the zero
+  test cannot decide `Log[1/2] + Log[2]`.
+* Fixed: the zero test's layer 3‴ expanded with no bound, so `(Sqrt[x] + 1)^20000 == 0` and
+  `(1 + x)^(200001/2) == 0` did not finish, and nor did the integration rules' `EqQ` and `NeQ` on
+  them. Each of its expansions is now skipped past a budget, for an undecided answer, as layer 3′'s
+  is (regression case 0159).
+* Fixed: in `cassini-corpus`, an exception from one Rubi problem killed its worker thread, and the
+  run then waited forever without printing its table or ratchet result. The problem is now recorded
+  as failed, and the worker always signals the main thread when it stops.
 
 * Fixed: `D` through a `RootSum` applied every form to one fixed root variable, so a `RootSum`
   nested in another's form conflated the two roots, and the derivative of

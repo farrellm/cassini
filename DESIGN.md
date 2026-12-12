@@ -3636,8 +3636,20 @@ residue in `{Sin[x], Cos[x]}` proves nothing about `Sin[x]^2 + Cos[x]^2 - 1`. It
 bound reads a sine's or cosine's argument as §4.12's expansion does: `Sin[n₁θ₁ + … + nₖθₖ]` has at
 most 2ᵏ⁻¹ ∏(⌊|nᵢ|/2⌋ + 1) terms of degree Σ|nᵢ|, so `Sin[1000000 x] == 0` is not expanded either. Within
 that budget every input measured took under a second, and past it the time climbs steeply:
-`(Sin[x] + Cos[y] + Sin[z])^16` took 0.7 s, its 32nd power 13 s. Skipping a layer that proves only
-`Just True` is never a wrong answer. Every layer's answers are checked by §7.3's `Zero`
+`(Sin[x] + Cos[y] + Sin[z])^16` took 0.7 s, its 32nd power 13 s. Layer 3‴ has a budget of its own,
+checked before each of its two expansions, the substitution's and the reduction's after it. It
+passed 3c's review without one, and `(Sqrt[x] + 1)^20000 == 0`, read as `(t + 1)^20000`, did not
+finish, nor did `(1 + x)^(200001/2) == 0`, which the reduction `t² = 1 + x` makes
+`t (1 + x)^100000`; the rules' `EqQ` and `NeQ` (§6.5) hung with them. The budget bounds only the
+largest integer power of a sum, by the same terms-times-degree bound with each circular function a
+single term, at 10⁶. A power is the short notation for a long expansion; a sum of products is
+written out, and an antiderivative's derivative is one. Bounding the whole expression failed on
+both sides: 3′'s 5,000 on the original expression left 207 solved Rubi problems undecided, and 10⁶
+on each expansion's input left 12, whose expansions took 0.2 s at a bound of 1.7·10⁶, while
+`(t + y + z)^200`, at 4·10⁶, took 28 s. Within the budget every power measured took under three
+seconds, `(t + w + y + z)^40` the slowest at 2.1 s. As for layer 3, a large written-out identity
+still costs its expansion (D54). Skipping a layer that proves only `Just True` is never a wrong
+answer. Every layer's answers are checked by §7.3's `Zero`
 row against the numeric test evaluator, at 1,000 tests on four random seeds.
 
 **There is no random-evaluation layer yet.** It would help only where layer 3 cannot decide — the

@@ -1,0 +1,5 @@
+(* Layer 3‴ of the zero test wrote each base's fractional powers through one variable and expanded the result with no bound, so (Sqrt[x] + 1)^20000 == 0, which it reads as (t + 1)^20000, did not finish, and nor did (1 + x)^(200001/2) == 0, which its reduction t^2 = 1 + x makes t (1 + x)^100000. The EqQ and NeQ conditions of the integration rules hung with it. Each expansion is now skipped past a budget, and the comparison stays unevaluated, as in WL 15.0.1 (checked 2026-12-11 through the Wolfram Cloud MCP). Identities within the budget are still proved. *)
+Equal[Power[Plus[Power[x, Rational[1, 2]], 1], 20000], 0]
+Equal[Power[Plus[1, x], Rational[200001, 2]], 0]
+If[Equal[Power[Plus[Power[x, Rational[1, 2]], 1], 20000], 0], 1, 2, 3]
+Equal[D[Power[Plus[1, x], Rational[3, 2]], x], Times[Rational[3, 2], Power[Plus[1, x], Rational[1, 2]]]]
