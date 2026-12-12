@@ -2333,7 +2333,12 @@ MuPAD disagreeing, so each rule names the column it reproduces, and those rows a
 - **Exponential and logarithm.** `E^(c·Log[z]) → z^c` for numeric `c`: the principal `z^c` is
   *defined* as `E^(c·Log[z])`, so this is an identity. `Log[1] → 0`; `Log[E^r] → r` for rational
   `r`, with `Log[E] → 1` the case `r = 1`; `Log[0]` is `Left LogOfZero`. `Log[E^x]` for symbolic
-  `x` is left alone. **The two-argument form** is a definition, as in WL, which rewrites it on
+  `x` is left alone. `Log[p/q] → -Log[q/p]` for `0 < p < q`, and `(1/n)^e → n^(-e)` for an integer
+  `n > 1` and a non-numeric `e`, a sum negated term by term, both as WL 15.0.1 writes them
+  (`Log[1/2]` is `-Log[2]`, `(1/3)^(-a - b)` is `3^(a + b)`; `Log[3/2]` and `(2/3)^x` stay). Without
+  them `Log[1/2] + Log[2]` was not 0 and `2^x (1/2)^x` not 1, and the tier-1 rule for `F^v G^w`
+  (§6.5) divided by the first, which the zero test could not decide. WL's `Log[-r] → I π + Log[r]`
+  waits on complex numbers. **The two-argument form** is a definition, as in WL, which rewrites it on
   evaluation (`wolfram/HoldPattern/BasicExamples/3`): `Log[b, z] → Log[z]/Log[b]`, except that
   `Log[b, b^r] → r` for rational `r` where that is an identity. Every power of a positive radical
   qualifies: `b` and `z` positive rationals times positive integers to rational powers, whose

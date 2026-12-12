@@ -40,12 +40,15 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 * Fixed: the tier-1 rule for `F^v G^w` divided by `D[v, x] Log[F] + D[w, x] Log[G]` without
   checking it, so `Integrate[E^x 2^(-x/Log[2]), x]` was `DirectedInfinity[]` with `Power::infy`.
   The rule now requires the sum not to be zero, and `Integrate` stays unevaluated when the zero
-  test proves it is (regression case 0158). `2^x (1/2)^x` still gives a zero denominator: the zero
-  test cannot decide `Log[1/2] + Log[2]`.
+  test proves it is (regression case 0158).
 * Fixed: the zero test's layer 3‴ expanded with no bound, so `(Sqrt[x] + 1)^20000 == 0` and
   `(1 + x)^(200001/2) == 0` did not finish, and nor did the integration rules' `EqQ` and `NeQ` on
   them. Each of its expansions is now skipped past a budget, for an undecided answer, as layer 3′'s
   is (regression case 0159).
+* Fixed: `(1/2)^x` and `Log[1/2]` stayed as written, so `Log[1/2] + Log[2]` was not 0 and
+  `Integrate[2^x (1/2)^x, x]` had a zero denominator. As in WL 15.0.1, `(1/n)^e` is now `n^(-e)`
+  for a non-numeric `e`, and `Log[p/q]` is `-Log[q/p]` for `0 < p < q`, so the product is 1 and
+  its integral `x` (regression case 0160).
 * Fixed: the Rubi corpus counted an answer holding a `RootSum` as solved by an exact check that
   integrates the integrand again and never reads the answer, so an answer the tier-1 rules wrote
   around a `RootSum`, for a rational integrand past the dense limit, could be counted solved

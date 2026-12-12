@@ -1,0 +1,8 @@
+Out[1]: Power[2, Times[-1, x]]
+Out[2]: Power[Rational[2, 3], x]
+Out[3]: Power[3, Plus[a, b]]
+Out[4]: Power[2, Plus[1, Times[-1, a]]]
+Out[5]: Times[-1, Log[Rational[3, 2]]]
+Out[6]: Log[Rational[3, 2]]
+Out[7]: 0
+Out[8]: x

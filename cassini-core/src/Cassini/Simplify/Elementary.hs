@@ -50,7 +50,7 @@ where
 import Cassini.Core.Expr (Expr, apply, exprArgs, mkApp, mkNumber, pattern App, pattern Call, pattern Infinity, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Str, pattern Sym, pattern Times)
 import Cassini.Core.Order (compareCanonical)
 import Cassini.Core.Symbol (Symbol, sDivide, sE, sFactorial, sIndeterminate, sMinus, sPi, sPlus, sPower, sSubtract, sTimes, systemSymbol)
-import Cassini.Number (Number (NInt), fromRational', normalize, toRational')
+import Cassini.Number (Number (NInt, NRat), fromRational', normalize, toRational')
 import Cassini.Number.Integer (multiplicity)
 import Cassini.Simplify.Automatic (Undefined (..), isASAE, simplifyDifference, simplifyFactorial, simplifyPower, simplifyQuotient)
 import Cassini.Simplify.Numeric (infinityPower, isUnmergedInfinite, simplifyProductE, simplifyRadical, simplifySumE)
@@ -155,15 +155,28 @@ simplifyExpPower b w = case b of
     _ -> Nothing
   _ -> Nothing
 
--- | §4.15's infinity pass, Cohen's 'simplifyPower', then §4.15's radicals
--- and 'simplifyExpPower': what @Power@'s built-in downvalue computes.
+-- | §4.15's infinity pass, Cohen's 'simplifyPower', then §4.15's radicals,
+-- @(1/n)^e → n^(-e)@ for a non-numeric @e@ and an integer @n > 1@, a sum
+-- @e@ negated term by term, and
+-- 'simplifyExpPower': what @Power@'s built-in downvalue computes. The
+-- reciprocal base is WL 15.0.1's: @(1/2)^x@ is @2^(-x)@, while
+-- @(2/3)^x@ stays, so that @2^x (1/2)^x@ is 1; a numeric exponent is the
+-- radicals' (@(1/2)^(1/3)@ is @2^(-1/3)@ already).
 simplifyPowerE :: Expr -> Expr -> Either Undefined Expr
 simplifyPowerE v w = flip fromMaybe (infinityPower v w) $ do
   r <- simplifyPower v w
   case r of
     Power (Num a) (Num b) -> fromMaybe (Right r) (simplifyRadical a b)
+    Power (Num (NRat q)) e
+      | numerator q == 1 -> negated e >>= power (Int_ (denominator q))
     Power b e -> fromMaybe (Right r) (simplifyExpPower b e)
     _ -> Right r
+  where
+    -- a sum term by term, as WL writes the exponent: (1/3)^(-a - b) is
+    -- 3^(a + b), and (1/2)^(a - 1) is 2^(1 - a)
+    negated = \case
+      Plus ts -> traverse negateE ts >>= plus
+      e -> negateE e
 
 -- | One node whose head and arguments are in normal form, to normal form.
 -- When a rule rewrites the node, the parts of its result that are new are
@@ -416,13 +429,21 @@ inverseTable =
       ]
 {-# NOINLINE inverseTable #-}
 
--- | @Log[1] → 0@, @Log[0]@ undefined, @Log[E^r] → r@ for rational @r@.
+-- | @Log[1] → 0@, @Log[0]@ undefined, @Log[E^r] → r@ for rational @r@, and
+-- @Log[p/q] → -Log[q/p]@ for @0 < p < q@, as WL 15.0.1 writes it
+-- (@Log[1/2]@ is @-Log[2]@, @Log[2/3]@ is @-Log[3/2]@), so that
+-- @Log[1/2] + Log[2]@ is 0.
 logRule :: Expr -> Either Undefined Expr
 logRule x = case x of
   Int_ 1 -> Right (Int_ 0)
   Int_ 0 -> Left LogOfZero
   Sym e | e == sE -> Right (Int_ 1)
   Power (Sym e) r@(Num _) | e == sE -> Right r
+  Num n
+    | NRat q <- n,
+      q > 0,
+      q < 1 ->
+        call Log (mkNumber (fromRational' (recip q))) >>= negateE
   _ -> Right (call' Log x)
 
 -- | @Log[b, 0]@, for a base other than 0 and 1.
