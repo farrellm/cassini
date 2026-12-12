@@ -23,7 +23,7 @@
 -- finds, and stay symbolic over the rest (§6.5). @D@ distributes over a
 -- @RootSum@'s second argument. What that does not integrate goes to the
 -- tier-1 rules, "Cassini.Integrate.Rules" (§6.2).
-module Cassini.Builtins.Calculus (definitions, intDefinition) where
+module Cassini.Builtins.Calculus (definitions, intDefinition, rationalIntegral) where
 
 import Cassini.Algebra.Rational (Q (..))
 import Cassini.Attributes (Attribute (..), member)
@@ -499,6 +499,14 @@ linearPower x = \case
     Just (Times [mkRational (1 % (k + 1) / a), Power b (Int_ (k + 1))])
   Times fs | (free@(_ : _), [g]) <- partition (`freeOf` x) fs -> (\r -> Times (free <> [r])) <$> linearPower x g
   _ -> Nothing
+
+-- | The antiderivative 'integrateIn' writes for a rational function of @x@
+-- alone over ℚ within the dense limit, unevaluated; 'Nothing' outside that
+-- case. The Rubi corpus's judge compares an answer holding a @RootSum@ with
+-- it, evaluated, to know that the answer is this one, which its exact check
+-- in ℚ(x) covers, and not one the tier-1 rules wrote (DESIGN.md §7.8).
+rationalIntegral :: Expr -> Expr -> Maybe Expr
+rationalIntegral x f = writeIntegral x . uncurry integrateRational <$> rationalIn x f
 
 -- | A rational function of @x@ alone over ℚ, as numerator and denominator,
 -- within "Cassini.Poly.GCD"'s dense limit.

@@ -46,6 +46,11 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   `(1 + x)^(200001/2) == 0` did not finish, and nor did the integration rules' `EqQ` and `NeQ` on
   them. Each of its expansions is now skipped past a budget, for an undecided answer, as layer 3′'s
   is (regression case 0159).
+* Fixed: the Rubi corpus counted an answer holding a `RootSum` as solved by an exact check that
+  integrates the integrand again and never reads the answer, so an answer the tier-1 rules wrote
+  around a `RootSum`, for a rational integrand past the dense limit, could be counted solved
+  however wrong. The check now applies only when the answer is the one rational integration
+  writes, and such an answer is otherwise undecided. No listed problem changed.
 * Fixed: in `cassini-corpus`, an exception from one Rubi problem killed its worker thread, and the
   run then waited forever without printing its table or ratchet result. The problem is now recorded
   as failed, and the worker always signals the main thread when it stops.

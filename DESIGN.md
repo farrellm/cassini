@@ -4569,8 +4569,14 @@ each is either removed or turned into a D-number.
   `rubi/4_Trig_functions/4.1_Sine/4.1.1.1_(a+b_sin)^n/12`. Each problem is one session,
   `Integrate[integrand, x]`, compared semantically as above under the corpus's five-second limit;
   an answer holding a `RootSum`, which `isZero` cannot see through, is checked as §7.3's
-  `Integrate` row checks one, exactly in ℚ(x), when its integrand is a rational function of `x`
-  over ℚ; to any other integrand, such an answer is *undecided*.
+  `Integrate` row checks one, exactly in ℚ(x), when it is the answer `Integrate`'s rational case
+  writes, which needs the integrand to be a rational function of `x` over ℚ within the dense
+  limit; any other such answer is *undecided*. The check integrates the integrand again and never
+  reads the answer, so it holds only for an answer that integration wrote whole. From 3c, an
+  integrand past the dense limit goes to the tier-1 rules, which can write a `RootSum` into an
+  answer of their own through `Integrate` on a subterm; until PR 42's review, such an answer was
+  checked as if rational integration had written it, so a wrong one could be counted *solved*.
+  Comparing the answer with the rational case's, evaluated, cost no listed problem.
   A problem the ratchet holds as solved runs instead under a grace limit of four times that,
   twenty seconds, because wall clock on a shared runner varies from run to run (D27 records the
   five-second limit moving counts) and a solved problem near the limit would otherwise fail the

@@ -28,6 +28,7 @@ module Test.Rubi
 where
 
 import Cassini.Builtins (standardState)
+import Cassini.Builtins.Calculus (rationalIntegral)
 import Cassini.Core.Expr (Expr, apply, pattern App, pattern Call, pattern Int_, pattern Plus, pattern Sym, pattern Times)
 import Cassini.Core.Symbol (Symbol (..), sList, systemSymbol)
 import Cassini.Eval (evaluateTop, runEvalPure)
@@ -181,10 +182,12 @@ outcomeName = \case
 
 -- | Integrate a problem's integrand in a fresh standard kernel, and judge
 -- the answer: unsolved when @Integrate@ is left in it; when it holds a
--- @RootSum@, checked exactly in ℚ(x) by §7.3's row when the integrand is a
--- rational function of @x@ over ℚ (whose answer is
--- "Cassini.Integrate.Rational"'s whole, §6.2) and undecided otherwise; and
--- else by 'isZero' of @D[answer, x] - integrand@. Pure: a caller bounds
+-- @RootSum@, checked exactly in ℚ(x) by §7.3's row when it is
+-- "Cassini.Integrate.Rational"'s answer whole, as @Integrate@ writes it
+-- for a rational function of @x@ over ℚ within the dense limit (§6.2), and
+-- undecided otherwise, since the check reads the integrand, not the
+-- answer, and an answer the tier-1 rules wrote around a @RootSum@ is
+-- another; and else by 'isZero' of @D[answer, x] - integrand@. Pure: a caller bounds
 -- its time by forcing the result under a timeout.
 judge :: Expr -> Expr -> (Outcome, Expr)
 judge integrand x = case runPureEff (runEvalPure defaultConfig standardState go) of
@@ -195,9 +198,13 @@ judge integrand x = case runPureEff (runEvalPure defaultConfig standardState go)
       answer <- evaluateTop (apply sIntegrate [integrand, x])
       if
         | mentions sIntegrate answer -> pure (Unsolved, answer)
-        | mentions sRootSum answer -> pure $ case rationalOf x integrand of
-            Just nd -> (if differentiatesBackExactly nd then Solved else Failed "the exact check in ℚ(x) fails", answer)
-            Nothing -> (Undecided, answer)
+        | mentions sRootSum answer -> do
+            rational <- traverse evaluateTop (rationalIntegral x integrand)
+            pure $ case rationalOf x integrand of
+              Just nd
+                | rational == Just answer ->
+                    (if differentiatesBackExactly nd then Solved else Failed "the exact check in ℚ(x) fails", answer)
+              _ -> (Undecided, answer)
         | otherwise -> do
             let difference = Plus [apply sD [answer, x], Times [Int_ (-1), integrand]]
             isZero difference >>= \case

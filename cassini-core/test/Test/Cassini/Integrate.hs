@@ -27,7 +27,7 @@ import System.FilePath (takeExtension, (</>))
 import Test.Integrate (derivativeOf, frac, rationalOf)
 import Test.Kernel (eval, ff, messageNames, parseInfix, std)
 import Test.QuickCheck (Gen, Property, chooseInt, chooseInteger, counterexample, forAll, frequency, vectorOf)
-import Test.Rubi (problemLines)
+import Test.Rubi (Outcome (..), judge, problemLines)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (Assertion, assertBool, assertFailure, testCase, (@?=))
 import Test.Tasty.QuickCheck (testProperty)
@@ -192,8 +192,19 @@ tests =
           testCase "a rule's Int left in the answer leaves Integrate unevaluated" $
             evalInfix "Integrate[x Tan[x], x]" @?= "Integrate[Times[Tan[x], x], x]"
         ],
-      rubi
+      rubi,
+      testGroup
+        "the Rubi judge on an answer holding a RootSum"
+        [ testCase "rational integration's whole answer is checked exactly in ℚ(x)" $
+            judged "1/(x^3 + x + 1)" @?= Solved,
+          testCase "rational integration's answer written another way is too" $
+            judged "1/(x^3 + x + 1) + x^5" @?= Solved,
+          testCase "any other is undecided: past the dense limit the exact check would read the integrand, not the answer" $
+            judged "1/(x^3 + x + 1) + x^(2^20)" @?= Undecided
+        ]
     ]
+  where
+    judged f = fst (judge (fst (eval std (parseInfix f))) (Sym (globalSymbol "x")))
 
 -- * D ∘ ∫ ≡ id, exactly
 
