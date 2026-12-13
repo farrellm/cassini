@@ -1,0 +1,2 @@
+Out[1]: Equal[Plus[-1, Times[Power[Plus[1, v], Rational[81, 2]], Power[Plus[1, w], Rational[81, 2]], Power[Plus[1, x], Rational[81, 2]], Power[Plus[1, y], Rational[81, 2]], Power[Plus[1, z], Rational[81, 2]]]], 0]
+Out[2]: True

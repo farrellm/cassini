@@ -3682,13 +3682,23 @@ passed 3c's review without one, and `(Sqrt[x] + 1)^20000 == 0`, read as `(t + 1)
 finish, nor did `(1 + x)^(200001/2) == 0`, which the reduction `t² = 1 + x` makes
 `t (1 + x)^100000`; the rules' `EqQ` and `NeQ` (§6.5) hung with them. The budget bounds only the
 largest integer power of a sum, by the same terms-times-degree bound with each circular function a
-single term, at 10⁶. A power is the short notation for a long expansion; a sum of products is
+single term, at 10⁶; within a product the factors' bounds multiply, since the expansion multiplies
+their terms. Taking the largest factor's instead, as PR 42 first did, let
+`(1 + x)^(81/2) … (1 + v)^(81/2) - 1 == 0`, five powers each within the budget, expand about 41⁵
+terms until the process died (regression case 0163). A power is the short notation for a long expansion; a sum of products is
 written out, and an antiderivative's derivative is one. Bounding the whole expression failed on
 both sides: 3′'s 5,000 on the original expression left 207 solved Rubi problems undecided, and 10⁶
 on each expansion's input left 12, whose expansions took 0.2 s at a bound of 1.7·10⁶, while
 `(t + y + z)^200`, at 4·10⁶, took 28 s. Within the budget every power measured took under three
 seconds, `(t + w + y + z)^40` the slowest at 2.1 s. As for layer 3, a large written-out identity
-still costs its expansion (D54). Skipping a layer that proves only `Just True` is never a wrong
+still costs its expansion (D54). Layer 3′'s first stage has a budget of its own too: its gate
+counts `Cos[a]^k` as one term, but the reduction makes it `(1 - Sin[a]^2)^⌊k/2⌋` times at most
+`Cos[a]`, of ⌊k/2⌋ + 1 terms, so `zeroByAtoms` bounds the reduced numerator's terms, each monomial
+the product of those counts, at 10⁵ before it reads it. Without the bound
+`Cos[5 a]^200 Cos[5 b]^200 Cos[5 c]^200 Cos[5 d]^200 - 1 == 0`, 101⁴ terms, did not finish
+(regression case 0164). Near the bound, `Cos[a]^90 Cos[b]^90 Cos[c]^90 - 1` at 97,336 terms, the
+stage takes 0.35 s; the Rubi suite's trigonometric folder reaches 25,794, and a bound of 20,000
+left four of its solved problems undecided. Skipping a layer that proves only `Just True` is never a wrong
 answer. Every layer's answers are checked by §7.3's `Zero`
 row against the numeric test evaluator, at 1,000 tests on four random seeds.
 

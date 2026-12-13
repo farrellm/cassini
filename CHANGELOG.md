@@ -27,6 +27,12 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   as it checks any other. Layer 2′ writes logarithms of rationals over one coprime basis, so
   `Log[4] == 2 Log[2]` is `True`, and a non-zero linear form in them, `Log[2] + Log[3] == 0`, is
   `False`.
+* Fixed: `isZero` could exhaust memory on a product of several powers of sums. Layer 3‴'s budget
+  took the largest factor's cost where the expansion multiplies them, so
+  `(1 + x)^(81/2) (1 + y)^(81/2) (1 + z)^(81/2) (1 + w)^(81/2) (1 + v)^(81/2) - 1 == 0` did not
+  finish; and layer 3′'s first stage expanded `Cos[a]^k` as `(1 - Sin[a]^2)^(k/2)` with no budget,
+  so `Cos[5 a]^200 Cos[5 b]^200 Cos[5 c]^200 Cos[5 d]^200 - 1 == 0` did not either. Both stay
+  unevaluated, as in WL (§5.6).
 
 * Rational integration (DESIGN.md §6.2 tier 2, §6.5, milestone 3b): `Cassini.Integrate.Rational`
   integrates any rational function over ℚ, by Hermite reduction (Mack's linear version) and the

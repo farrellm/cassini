@@ -1,0 +1,2 @@
+(* Layer 3′'s first stage, zeroByAtoms, rewrites each Cos[a]^k as (1 - Sin[a]^2)^(k/2), which the gate before it counts as one term, so Cos[5 a]^200 Cos[5 b]^200 Cos[5 c]^200 Cos[5 d]^200 - 1 expanded to 101^4 terms and the process ran out of memory (PR 42's review). zeroByAtoms now bounds the reduced numerator's terms first. WL 15.0.1 leaves it unevaluated (checked 2026-12-13 through the Wolfram Cloud MCP). *)
+Equal[Plus[Times[Power[Cos[Times[5, a]], 200], Power[Cos[Times[5, b]], 200], Power[Cos[Times[5, c]], 200], Power[Cos[Times[5, d]], 200]], -1], 0]

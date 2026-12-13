@@ -315,10 +315,16 @@ powersBudget = 1000000
 -- power is counted, the short notation for a long expansion; a sum of
 -- products is written out, and bounding it with the rest left 12 solved
 -- Rubi problems undecided whose expansion took 0.2 s, among them one at
--- 1.7·10⁶ by that bound (DESIGN.md §5.6).
+-- 1.7·10⁶ by that bound (DESIGN.md §5.6). A product multiplies its
+-- factors' costs: its expansion multiplies their terms, so @(1 + x)^40 …
+-- (1 + v)^40@, five factors each within the budget, is about 41⁵ terms,
+-- not 41.
 powersCost :: Expr -> Integer
 powersCost = \case
   u@(Power (Plus _) (Int_ _)) -> costWith powersBudget False u
+  Times fs -> case filter (> 0) (map powersCost fs) of
+    [] -> 0
+    cs -> foldl' (\c a -> min (powersBudget + 1) (c * a)) 1 cs
   Power b e -> max (powersCost b) (powersCost e)
   App h as -> foldl' (\c a -> max c (powersCost a)) (powersCost h) as
   _ -> 0
