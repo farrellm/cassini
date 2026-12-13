@@ -103,17 +103,8 @@ trigonometric vs v = firstProof [commonPowers vs v, circularAtoms vs v, trigZero
 commonPowers :: (Kernel :> es) => Multi.Vars Expr -> Expr -> Eff es (Maybe Bool)
 commonPowers vs v
   | any fractionalPower (varList vs),
-    not (null keys) = do
-      w <- evaluate (substitute v)
-      let ws = rationalVariables w
-      case fst <$> withinBudget w (toRationalFunction @Lex ws w) of
-        Nothing -> pure Nothing
-        Just n -> do
-          r <- evaluate (reduce (fromPolynomial n))
-          let rs = rationalVariables r
-          pure $ case fst <$> withinBudget r (toRationalFunction @Lex rs r) of
-            Just m | Multi.isZero m -> Just True
-            _ -> Nothing
+    not (null keys) =
+      zeroAfter withinBudget substitute reduce v
   | otherwise = pure Nothing
   where
     -- each expansion only while its largest integer power is within
@@ -121,7 +112,7 @@ commonPowers vs v
     -- from @(Sqrt[x] + 1)^20000@, or after the reduction,
     -- @t (1 + x)^100000@ from @(1 + x)^(200001/2)@, is 'Nothing' rather
     -- than a hang
-    withinBudget u m = if powersCost u <= powersBudget then m else Nothing
+    withinBudget u = powersCost u <= powersBudget
     fractionalPower = \case
       Power _ (Int_ _) -> False
       Power _ _ -> True
@@ -173,37 +164,18 @@ commonPowers vs v
 -- argument @a@.
 circularAtoms :: (Kernel :> es) => Multi.Vars Expr -> Expr -> Eff es (Maybe Bool)
 circularAtoms vs v
-  | any circularHead (varList vs),
-    atomCost v <= trigonometricBudget = do
-      w <- evaluate (sinCos v)
-      let ws = rationalVariables w
-      case fst <$> toRationalFunction @Lex ws w of
-        Nothing -> pure Nothing
-        Just n -> do
-          r <- evaluate (reduceCos (fromPolynomial n))
-          let rs = rationalVariables r
-          pure $ case fst <$> toRationalFunction @Lex rs r of
-            Just m | Multi.isZero m -> Just True
-            _ -> Nothing
+  | any (hasHeadIn circular) (varList vs),
+    atomCost v <= trigonometricBudget =
+      zeroAfter (const True) sinCos reduceCos v
   | otherwise = pure Nothing
   where
-    circularHead = \case
-      App (Sym f) _ -> f `elem` circular
-      _ -> False
-    circular = [sSin, sCos, sTan, sCot, sSec, sCsc]
-    sSin = systemSymbol "Sin"
-    sCos = systemSymbol "Cos"
-    sTan = systemSymbol "Tan"
-    sCot = systemSymbol "Cot"
-    sSec = systemSymbol "Sec"
-    sCsc = systemSymbol "Csc"
     sinE a = apply sSin [a]
     cosE a = apply sCos [a]
     over u w = Times [u, Power w (Int_ (-1))]
     sinCos = \case
       Call f [a]
-        | f == sTan -> over (sinE (sinCos a)) (cosE (sinCos a))
-        | f == sCot -> over (cosE (sinCos a)) (sinE (sinCos a))
+        | f == sTan, a' <- sinCos a -> over (sinE a') (cosE a')
+        | f == sCot, a' <- sinCos a -> over (cosE a') (sinE a')
         | f == sSec -> Power (cosE (sinCos a)) (Int_ (-1))
         | f == sCsc -> Power (sinE (sinCos a)) (Int_ (-1))
       App h as -> mkApp (sinCos h) (fmap sinCos as)
@@ -216,21 +188,42 @@ circularAtoms vs v
       App h as -> mkApp h (fmap reduceCos as)
       u -> u
 
+-- | Layers 3‴ and 3″'s shared step: 'Just' 'True' when the numerator of a
+-- rewrite of the expression, reduced, reads as the zero polynomial. Each
+-- of the two reads only when the expression it reads passes the layer's
+-- budget; nothing here proves 'False'.
+zeroAfter :: (Kernel :> es) => (Expr -> Bool) -> (Expr -> Expr) -> (Expr -> Expr) -> Expr -> Eff es (Maybe Bool)
+zeroAfter within rewrite reduction v = do
+  w <- evaluate (rewrite v)
+  case numeratorOf w of
+    Nothing -> pure Nothing
+    Just n -> do
+      r <- evaluate (reduction (fromPolynomial n))
+      pure $ case numeratorOf r of
+        Just m | Multi.isZero m -> Just True
+        _ -> Nothing
+  where
+    numeratorOf u
+      | within u = fst <$> toRationalFunction @Lex (rationalVariables u) u
+      | otherwise = Nothing
+
+-- | Whether an expression is a call of one of these heads.
+hasHeadIn :: [Symbol] -> Expr -> Bool
+hasHeadIn hs = \case
+  App (Sym f) _ -> f `elem` hs
+  _ -> False
+
 -- | Layer 3′: 'Just' 'True' when @Cassini`TrigZero@ simplifies the
 -- expression to 0. Its messages are its own working, so they are kept off
 -- the queue.
 trigZero :: (Kernel :> es) => Multi.Vars Expr -> Expr -> Eff es (Maybe Bool)
 trigZero vs v
-  | any trigonometricHead (varList vs),
+  | any (hasHeadIn circularAndHyperbolic) (varList vs),
     expansionCost v <= trigonometricBudget =
       quietly Nothing (evaluate (apply sTrigZero [v])) <&> \case
         Num (NInt 0) -> Just True
         _ -> Nothing
   | otherwise = pure Nothing
-  where
-    trigonometricHead = \case
-      App (Sym f) _ -> f `elem` circularAndHyperbolic
-      _ -> False
 
 -- | Layer 3′'s budget on 'expansionCost'. @Simplify_trig@ expands and
 -- reduces, at a cost that grows with the terms of the expansion and their
@@ -316,9 +309,27 @@ sTrigZero = symbol "Cassini`" "TrigZero"
 
 -- | The heads of §4.11's circular and hyperbolic functions.
 circularAndHyperbolic :: [Symbol]
-circularAndHyperbolic =
-  map systemSymbol ["Sin", "Cos", "Tan", "Cot", "Sec", "Csc", "Sinh", "Cosh", "Tanh", "Coth", "Sech", "Csch"]
+circularAndHyperbolic = circular <> map systemSymbol ["Sinh", "Cosh", "Tanh", "Coth", "Sech", "Csch"]
 {-# NOINLINE circularAndHyperbolic #-}
+
+-- | The heads of the six circular functions.
+circular :: [Symbol]
+circular = [sSin, sCos, sTan, sCot, sSec, sCsc]
+{-# NOINLINE circular #-}
+
+sSin, sCos, sTan, sCot, sSec, sCsc :: Symbol
+sSin = systemSymbol "Sin"
+{-# NOINLINE sSin #-}
+sCos = systemSymbol "Cos"
+{-# NOINLINE sCos #-}
+sTan = systemSymbol "Tan"
+{-# NOINLINE sTan #-}
+sCot = systemSymbol "Cot"
+{-# NOINLINE sCot #-}
+sSec = systemSymbol "Sec"
+{-# NOINLINE sSec #-}
+sCsc = systemSymbol "Csc"
+{-# NOINLINE sCsc #-}
 
 -- | A symbol with no value that is not a built-in constant: neither
 -- @Protected@ nor @Constant@, and with no own value.

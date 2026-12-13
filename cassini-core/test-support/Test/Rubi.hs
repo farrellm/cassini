@@ -15,9 +15,8 @@
 module Test.Rubi
   ( Problem (..),
     suiteFiles,
-    vendorDir,
-    fetchedDir,
     readProblems,
+    readSuite,
     problemLines,
     parseProblem,
     inScope,
@@ -99,6 +98,10 @@ readProblems file upstream = do
       folder = T.replace " " "_" (T.takeWhile (/= '/') (toText upstream))
   pure [Problem (base <> "/" <> show k) folder l | (k, l) <- zip [1 :: Int ..] (problemLines text)]
 
+-- | The problems of these files, as 'suiteFiles' gives them.
+readSuite :: [(FilePath, FilePath)] -> IO [Problem]
+readSuite files = concat <$> traverse (uncurry readProblems) files
+
 -- | The problems of a Rubi file: the lines that begin with @{@ once its
 -- comments are removed, so that a problem commented out upstream, on one
 -- line or within a comment of several, is not read.
@@ -144,11 +147,9 @@ integrandAndVariable line = go (0 :: Int) (0 :: Int) 0 (toString line)
 -- the registry does not define to @Global`@, so a WL function Cassini lacks
 -- is recognised by its name: one of more than one character beginning with
 -- a capital, which Rubi's parameters never are (@a@, @m@, @A@, @F@), or
--- @I@. 'False' for a problem that does not read.
-inScope :: Problem -> Bool
-inScope p = case parseProblem p of
-  Nothing -> False
-  Just (integrand, _) -> all known (symbols integrand)
+-- @I@.
+inScope :: Expr -> Bool
+inScope integrand = all known (symbols integrand)
   where
     known s = s.symContext /= "Global`" || not (looksSystem s.symName)
     looksSystem n = n == "I" || (T.length n > 1 && maybe False (isUpper . fst) (T.uncons n))

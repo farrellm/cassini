@@ -33,10 +33,11 @@ import Cassini.Structure (freeOf)
 import Cassini.Syntax.FullForm (fullForm)
 import Data.List qualified as List
 import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
 import Data.Text qualified as T
 import Effectful (runPureEff)
 import System.Timeout (timeout)
-import Test.Rubi (Outcome (..), Problem (..), judge, outcomeName, parseProblem, readProblems, suiteFiles)
+import Test.Rubi (Outcome (..), Problem (..), judge, outcomeName, parseProblem, readSuite, suiteFiles)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
 
@@ -59,8 +60,9 @@ tests =
         found <- classified
         whenJustM (lookupEnv "CASSINI_WRITE_TIER1") $ \_ ->
           writeFileText listFile (header <> unlines [i <> "\t" <> f | (i, f) <- found])
-        let missing = [i | (i, _) <- listed, i `notElem` map fst found]
-            extra = [i | (i, _) <- found, i `notElem` map fst listed]
+        let ids = Set.fromList . map fst
+            missing = [i | (i, _) <- listed, i `Set.notMember` ids found]
+            extra = [i | (i, _) <- found, i `Set.notMember` ids listed]
         (missing, extra, length listed) @?= ([], [], length found),
       testCase "every listed problem is solved or unsolved, none failed or undecided, and the solved are the recorded number" $ do
         listed <- committed
@@ -99,8 +101,7 @@ committed =
 -- | The independent suites' problems, which are vendored.
 independentProblems :: IO [Problem]
 independentProblems = do
-  files <- filter (("0 Independent" `List.isPrefixOf`) . snd) <$> suiteFiles
-  concat <$> traverse (uncurry readProblems) files
+  readSuite . filter (("0 Independent" `List.isPrefixOf`) . snd) =<< suiteFiles
 
 -- | The problems in a family, with it, in the suite's order.
 classified :: IO [(Text, Text)]

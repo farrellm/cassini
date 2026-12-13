@@ -412,9 +412,7 @@ integrateDefinition e = case args e of
   _ : vs@(_ : _) ->
     filterM invalidVariable vs >>= \case
       v : _ -> Nothing <$ message "Integrate" "ilim" [v]
-      [] -> case integrateSeveral e <|> integrateOverList e of
-        Just r -> pure (Just r)
-        Nothing -> integrateRule e
+      [] -> maybe (integrateRule e) (pure . Just) (integrateSeveral e <|> integrateOverList e)
   _ -> pure Nothing
   where
     invalidVariable = \case

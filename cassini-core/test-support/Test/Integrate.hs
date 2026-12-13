@@ -20,6 +20,7 @@ module Test.Integrate
 where
 
 import Cassini.Algebra.Rational (Q (..))
+import Cassini.Builtins.Polynomial.RationalTerm (toUniQ)
 import Cassini.Core.Expr (Expr)
 import Cassini.Integrate.Rational (Result (..), integrateRational)
 import Cassini.Poly.Convert (rationalVariables, toRationalFunction)
@@ -98,5 +99,4 @@ rationalOf x f = do
   let vs = rationalVariables f
   guard (varList vs `elem` [[], [x]])
   (n, d) <- toRationalFunction @Lex vs f
-  let toUni p = Uni.fromCoefficients <$> traverse Multi.constantValue (Uni.coefficients (Multi.asRecursive x p))
-  (,) <$> toUni n <*> toUni d
+  (,) <$> toUniQ x n <*> toUniQ x d

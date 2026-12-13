@@ -46,13 +46,13 @@
 module Cassini.Integrate.Rules
   ( sInt,
     definitions,
-    ruleTexts,
     loadRules,
     ruleErrors,
   )
 where
 
 import Cassini.Builtins.Define (Definition (..), args, down, truth)
+import Cassini.Builtins.Polynomial.RationalTerm (factorsOf)
 import Cassini.Core.Expr (Expr, apply, mkTimes, pattern Call, pattern Int_, pattern Plus, pattern Power, pattern Times)
 import Cassini.Core.Symbol (Symbol (..), sSetDelayed, symbol, systemSymbol)
 import Cassini.Eval.Kernel (Kernel, KernelState, evaluate, symbolEntry)
@@ -119,18 +119,12 @@ definitions =
   where
     difference u v = Plus [u, Times [Int_ (-1), v]]
     factorsBy free e = case args e of
-      [u, x] -> Just (mkTimes [f | f <- factors u, freeOf f x == free])
+      [u, x] -> Just (mkTimes [f | f <- factorsOf u, freeOf f x == free])
       _ -> Nothing
 
 -- | A vocabulary predicate: @True@ or @False@ for any arguments.
 predicate :: Text -> (forall es. (Kernel :> es) => [Expr] -> Eff es Bool) -> Definition
 predicate name f = Definition (private name) [] [down (\e -> Just . truth <$> f (args e))]
-
--- | A product's factors.
-factors :: Expr -> [Expr]
-factors = \case
-  Times fs -> fs
-  u -> [u]
 
 -- | Whether an expression is a polynomial in @x@, structurally: @x@, an
 -- expression free of it, and sums, products and non-negative integer
@@ -160,26 +154,25 @@ linear x v
 -- with an odd power and one argument is the substitution's, whose answer
 -- keeps the argument as written.
 trigPowers :: (Kernel :> es) => Expr -> Expr -> Eff es Bool
-trigPowers x u = do
-  let (trig, rest) = partition (isJust . sinCosPower) (factors u)
-      powers = mapMaybe sinCosPower trig
-      degree = sum [k | (_, _, k) <- powers]
-      arguments = ordNub [a | (_, a, _) <- powers]
-  linearArguments <- allM (linear x) arguments
-  pure
-    ( degree >= 2
-        && all (polynomial x) rest
-        && linearArguments
-        && all (\(_, _, k) -> k >= 1) powers
-        && (not (all (`freeOf` x) rest) || length arguments > 1 || all (\(_, _, k) -> even k) powers)
-    )
+trigPowers x u
+  | degree >= 2
+      && all (polynomial x) rest
+      && all (\(_, _, k) -> k >= 1) powers
+      && (not (all (`freeOf` x) rest) || length arguments > 1 || all (\(_, _, k) -> even k) powers) =
+      allM (linear x) arguments
+  | otherwise = pure False
+  where
+    (trig, rest) = partition (isJust . sinCosPower) (factorsOf u)
+    powers = mapMaybe sinCosPower trig
+    degree = sum [k | (_, _, k) <- powers]
+    arguments = ordNub [a | (_, a, _) <- powers]
 
 -- | Whether an expression is a product of integer powers of @Sin@ and
 -- @Cos@ of one argument linear in @x@, one of them negative: what the
 -- substitutions integrate, and what a polynomial times one is integrated
 -- by parts against.
 trigQuotient :: (Kernel :> es) => Expr -> Expr -> Eff es Bool
-trigQuotient x u = case traverse sinCosPower (factors u) of
+trigQuotient x u = case traverse sinCosPower (factorsOf u) of
   Just powers@(_ : _)
     | [a] <- ordNub [b | (_, b, _) <- powers],
       any (\(_, _, k) -> k < 0) powers ->
@@ -195,8 +188,14 @@ sinCosPower = \case
   _ -> Nothing
   where
     sinCos = \case
-      Call h [a] | h `elem` [systemSymbol "Sin", systemSymbol "Cos"] -> Just (h, a)
+      Call h [a] | h == sSin || h == sCos -> Just (h, a)
       _ -> Nothing
+
+sSin, sCos :: Symbol
+sSin = systemSymbol "Sin"
+{-# NOINLINE sSin #-}
+sCos = systemSymbol "Cos"
+{-# NOINLINE sCos #-}
 
 -- | The vocabulary's names, which resolve to @Cassini`Integrate`@ whatever
 -- the registry defines.
@@ -241,7 +240,7 @@ ruleTexts =
     -- linearized.
     "Int[u_, x_Symbol] := Int[Expand[TrigReduce[u]], x] /; TrigPowersQ[u, x]",
     -- A power of x times a quotient of sines and cosines, by parts.
-    "Int[x_^m_.*u_, x_Symbol] := x^m*Int[u, x] - m*Int[x^(m - 1)*Int[u, x], x] /; IGtQ[m, 0] && TrigQuotientQ[u, x]",
+    "Int[x_^m_.*u_, x_Symbol] := With[{w = Int[u, x]}, x^m*w - m*Int[x^(m - 1)*w, x]] /; IGtQ[m, 0] && TrigQuotientQ[u, x]",
     -- A negative even power of a sine or a cosine, reduced towards 0.
     "Int[Sin[v_]^n_, x_Symbol] := Cos[v]*Sin[v]^(n + 1)/(D[v, x]*(n + 1)) + (n + 2)/(n + 1)*Int[Sin[v]^(n + 2), x] /; LinQ[v, x] && EvenQ[n] && ILtQ[n, -1]",
     "Int[Cos[v_]^n_, x_Symbol] := -Sin[v]*Cos[v]^(n + 1)/(D[v, x]*(n + 1)) + (n + 2)/(n + 1)*Int[Cos[v]^(n + 2), x] /; LinQ[v, x] && EvenQ[n] && ILtQ[n, -1]",

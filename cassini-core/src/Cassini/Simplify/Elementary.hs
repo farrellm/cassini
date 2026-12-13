@@ -439,9 +439,8 @@ logRule x = case x of
   Int_ 0 -> Left LogOfZero
   Sym e | e == sE -> Right (Int_ 1)
   Power (Sym e) r@(Num _) | e == sE -> Right r
-  Num n
-    | NRat q <- n,
-      q > 0,
+  Num (NRat q)
+    | q > 0,
       q < 1 ->
         call Log (mkNumber (fromRational' (recip q))) >>= negateE
   _ -> Right (call' Log x)

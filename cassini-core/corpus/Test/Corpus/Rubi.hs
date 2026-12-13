@@ -23,6 +23,7 @@ module Test.Corpus.Rubi
   )
 where
 
+import Cassini.Core.Expr (Expr)
 import Control.Concurrent (forkIO, getNumCapabilities)
 import Control.Exception (evaluate, finally, try)
 import Data.HashSet qualified as HashSet
@@ -31,7 +32,7 @@ import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 import GHC.Clock (getMonotonicTime)
 import System.Timeout (timeout)
-import Test.Rubi (Outcome (..), Problem (..), inScope, judge, outcomeName, parseProblem, readProblems, suiteFiles)
+import Test.Rubi (Outcome (..), Problem (..), inScope, judge, outcomeName, parseProblem, readSuite, suiteFiles)
 import Text.Printf (printf)
 
 -- | What the driver passes on.
@@ -54,15 +55,15 @@ data Result
 -- each with why.
 runRubi :: RubiOptions -> HashSet Text -> IO ([Text], [(Text, Text)])
 runRubi opts ratchet = do
-  files <- suiteFiles
-  everything <- concat <$> traverse (uncurry readProblems) files
+  everything <- readSuite =<< suiteFiles
   let chosen = filter (\p -> null opts.rubiFolders || p.probFolder `elem` opts.rubiFolders) everything
-      -- each problem read once: reading a line reads its answer too
-      readable = [(p, isJust (parseProblem p), inScope p) | p <- chosen]
-      unreadable = length [() | (_, False, _) <- readable]
-      scoped = [p | (p, _, True) <- readable]
+      -- each problem parsed once, here
+      parsed = [(p, parseProblem p) | p <- chosen]
+      unreadable = [p | (p, Nothing) <- parsed]
+      scopedParsed = [(p, q) | (p, Just q@(integrand, _)) <- parsed, inScope integrand]
+      scoped = map fst scopedParsed
       scopedIds = HashSet.fromList (map (.probId) scoped)
-      (held, rest) = partition (\p -> HashSet.member p.probId ratchet) scoped
+      (held, rest) = partition (\(p, _) -> HashSet.member p.probId ratchet) scopedParsed
   n <- maybe getNumCapabilities pure opts.rubiJobs
   start <- getMonotonicTime
   results <- runPool n (start + opts.rubiBudget) (\p -> if HashSet.member p.probId ratchet then 20 else 5) (held <> rest)
@@ -85,19 +86,20 @@ runRubi opts ratchet = do
         Ran o t -> outcomeName o <> " after " <> toText (printf "%.1f" t :: String) <> " s"
         NotRun -> "not run"
   when opts.rubiVerbose $ do
-    for_ [p | (p, False, _) <- readable] $ \p ->
+    for_ unreadable $ \p ->
       putTextLn ("UNREADABLE " <> p.probId <> "\n  " <> p.probLine)
     for_ scoped $ \p -> case outcome p.probId of
       Just (Ran o t) | o /= Solved -> putTextLn (T.toUpper (outcomeName o) <> " " <> p.probId <> " (" <> toText (printf "%.1f" t :: String) <> " s)\n  " <> p.probLine <> detail o)
       _ -> pure ()
-  putTextLn ("rubi: " <> show (length scoped) <> " in scope of " <> show (length chosen) <> " problems (" <> show unreadable <> " unreadable), in " <> toText (printf "%.0f" (finish - start) :: String) <> " s on " <> show n <> " threads")
+  putTextLn ("rubi: " <> show (length scoped) <> " in scope of " <> show (length chosen) <> " problems (" <> show (length unreadable) <> " unreadable), in " <> toText (printf "%.0f" (finish - start) :: String) <> " s on " <> show n <> " threads")
   putTextLn (toText (printf "  %-40s %15s %8s %9s %8s %6s %7s %4s" ("folder" :: String) ("in scope" :: String) ("solved" :: String) ("undecided" :: String) ("unsolved" :: String) ("failed" :: String) ("not run" :: String) ("slow" :: String) :: String))
   let byFolder = Map.fromListWith (flip (<>)) [(p.probFolder, [p]) | p <- chosen]
   for_ (Map.toList byFolder) $ \(folder, ps) -> do
-    let rs = [(p, r) | p <- ps, HashSet.member p.probId scopedIds, Just r <- [outcome p.probId]]
+    -- only a problem in scope has a result
+    let rs = [(p, r) | p <- ps, Just r <- [outcome p.probId]]
         count f = length (filter (f . snd) rs)
         is o = \case
-          Ran o' _ -> outcomeName o' == o
+          Ran o' _ -> outcomeName o' == outcomeName o
           NotRun -> False
         slow (p, r) = case r of
           Ran Solved t -> t > 5 && HashSet.member p.probId ratchet
@@ -108,10 +110,10 @@ runRubi opts ratchet = do
           (toString folder)
           (length (filter ((`HashSet.member` scopedIds) . (.probId)) ps))
           (length ps)
-          (count (is "solved"))
-          (count (is "undecided"))
-          (count (is "unsolved"))
-          (count (is "failed"))
+          (count (is Solved))
+          (count (is Undecided))
+          (count (is Unsolved))
+          (count (is (Failed "")))
           (count (\case NotRun -> True; _ -> False))
           (length (filter slow rs)) ::
           String
@@ -128,7 +130,7 @@ runRubi opts ratchet = do
 -- run. A problem past its limit is unsolved, and one whose evaluation throws
 -- is failed, so that one exception neither kills a thread nor leaves the
 -- pool waiting on it.
-runPool :: Int -> Double -> (Problem -> Int) -> [Problem] -> IO (Map Text Result)
+runPool :: Int -> Double -> (Problem -> Int) -> [(Problem, (Expr, Expr))] -> IO (Map Text Result)
 runPool n deadline limit problems = do
   queue <- newIORef problems
   results <- newIORef Map.empty
@@ -137,13 +139,13 @@ runPool n deadline limit problems = do
     let loop =
           atomicModifyIORef' queue (\case [] -> ([], Nothing); p : ps -> (ps, Just p)) >>= \case
             Nothing -> pure ()
-            Just p -> do
+            Just (p, q) -> do
               now <- getMonotonicTime
               r <-
                 if now >= deadline
                   then pure NotRun
                   else
-                    try (judgeTimed p) <&> \case
+                    try (judgeTimed p q) <&> \case
                       Left (ex :: SomeException) -> Ran (Failed ("threw: " <> show ex)) 0
                       Right res -> res
               atomicModifyIORef' results (\m -> (Map.insert p.probId r m, ()))
@@ -152,10 +154,9 @@ runPool n deadline limit problems = do
   replicateM_ n (takeMVar done)
   readIORef results
   where
-    judgeTimed p = case parseProblem p of
-      Nothing -> pure (Ran Unsolved 0)
-      Just (integrand, x) -> do
-        t0 <- getMonotonicTime
-        r <- timeout (limit p * 1_000_000) (evaluate (fst (judge integrand x)) >>= \o -> o <$ evaluate (T.length (outcomeName o)))
-        t1 <- getMonotonicTime
-        pure (Ran (fromMaybe Unsolved r) (t1 - t0))
+    judgeTimed p (integrand, x) = do
+      t0 <- getMonotonicTime
+      -- Failed's text is strict, so the outcome in WHNF is whole
+      r <- timeout (limit p * 1_000_000) (evaluate (fst (judge integrand x)))
+      t1 <- getMonotonicTime
+      pure (Ran (fromMaybe Unsolved r) (t1 - t0))
