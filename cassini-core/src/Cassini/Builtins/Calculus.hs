@@ -31,7 +31,7 @@ import Cassini.Builtins.Define (Definition (..), args, define, down, isList, mes
 import Cassini.Builtins.Polynomial.RationalTerm (fromUniQ, integerParts, toUniQ)
 import Cassini.Core.Expr (Expr, apply, exprArgs, mkApp, mkRational, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Sym, pattern Times)
 import Cassini.Core.Symbol (Symbol, sDerivative, sFunction, sList, sPlus, sPower, sSlot, sTimes, symbol, systemSymbol)
-import Cassini.Eval.Kernel (Kernel, evaluate, lookupSymbol)
+import Cassini.Eval.Kernel (Kernel, Unwind (..), catchUnwind, evaluate, lookupSymbol, quietly, terminated, unwind)
 import Cassini.Integrate.Rational (Result (..), integrateRational)
 import Cassini.Integrate.Rules (sInt)
 import Cassini.Poly.Convert (fromPolynomial, rationalVariables, toPolynomial, toRationalFunction, variables)
@@ -440,14 +440,30 @@ integrateOverList e = case args e of
 -- ("Cassini.Integrate.Rules"), by evaluating @Int[f, x]@, whose value is
 -- the integral when no @Int@ is left in it. A definite integral,
 -- @Integrate[f, {x, a, b}]@, is not built and stays unevaluated.
+--
+-- The rules nest one evaluation of @Int@ per reduction step, so a family
+-- reduced by parts, @x^400 E^x@ or @Log[x]^400@, passes
+-- @$RecursionLimit@. That attempt is the rules' failure, not the input's:
+-- it is caught here, the limit as an unwind or as a
+-- @TerminatedEvaluation[\"RecursionLimit\"]@ that the limit's own
+-- unwinding (§4.3) left in the value, its @$RecursionLimit::reclim@ is
+-- kept quiet, and @Integrate@ stays unevaluated (§6.2, D59).
 integrateRule :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
 integrateRule e = case args e of
   [f, x@(Sym _)]
     | Just r <- integrateIn x f -> pure (Just r)
-    | otherwise -> do
-        r <- evaluate (apply sInt [f, x])
-        pure (if freeOf r (Sym sInt) then Just r else Nothing)
+    | otherwise ->
+        catchUnwind (quietly (Just [(sRecursionLimit, "reclim")]) (evaluate (apply sInt [f, x]))) >>= \case
+          Left (UTerminated "RecursionLimit" _) -> pure Nothing
+          Left u -> unwind u
+          Right r
+            | not (freeOf r (Sym sInt)) -> pure Nothing
+            | not (freeOf r recursionLimited) && freeOf f recursionLimited -> pure Nothing
+            | otherwise -> pure (Just r)
   _ -> pure Nothing
+  where
+    sRecursionLimit = systemSymbol "$RecursionLimit"
+    recursionLimited = terminated "RecursionLimit"
 
 -- | @Int[f, x]@'s one native downvalue, after the rules: 'integrateIn'. A
 -- rule reaches rational integration through it for a subproblem.

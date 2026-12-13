@@ -1,0 +1,5 @@
+(* The tier-1 rules nest one evaluation of Int per reduction step, so a by-parts family with a large exponent passed $RecursionLimit, and the whole input became TerminatedEvaluation["RecursionLimit"], with $RecursionLimit::reclim. integrateRule now catches the limit from its own Int evaluation, as an unwind or as a TerminatedEvaluation left in the value, keeps reclim quiet, and leaves Integrate unevaluated (DESIGN.md §6.2, D59). WL answers these; its answers were not checked: the Wolfram Cloud MCP timed out on them at 120 s (2026-12-12). Out[4] pins that a user's own recursion still terminates with the message. *)
+Integrate[Times[Power[x, 400], Power[E, x]], x]
+Integrate[Power[Log[x], 400], x]
+List[1, Integrate[Times[Power[x, 400], Sin[x]], x]]
+CompoundExpression[SetDelayed[f[Pattern[n, Blank[]]], Plus[f[Plus[n, -1]], 1]], Set[f[0], 0], f[2000]]

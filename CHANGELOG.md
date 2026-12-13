@@ -37,6 +37,10 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   faster than `k²`, so `Integrate[(1 + x)^3000, x]` took 3 s and `(1 + x)^1000000` did not finish.
   For `k ≥ 3` or `k ≤ −2` it writes `(a x + b)^(k+1)/(a (k+1))`, as WL 15.0.1 does, also as a term
   of a sum or times factors free of `x` (regression case 0157).
+* Fixed: a by-parts integral with a large exponent, such as `Integrate[x^400 E^x, x]` or
+  `Integrate[Log[x]^400, x]`, passed `$RecursionLimit` in the tier-1 rules and turned the whole
+  input into `TerminatedEvaluation["RecursionLimit"]`. `Integrate` now catches the limit from its
+  own rules and stays unevaluated (DESIGN.md §6.2, D59).
 * Fixed: the tier-1 rule for `F^v G^w` divided by `D[v, x] Log[F] + D[w, x] Log[G]` without
   checking it, so `Integrate[E^x 2^(-x/Log[2]), x]` was `DirectedInfinity[]` with `Power::infy`.
   The rule now requires the sum not to be zero, and `Integrate` stays unevaluated when the zero
