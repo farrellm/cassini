@@ -1,0 +1,1 @@
+Out[1]: Equal[Plus[-1, Times[Power[Cos[a], 90], Power[Cos[b], 90], Power[Cos[c], 90]]], 0]

@@ -33,6 +33,10 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   finish; and layer 3′'s first stage expanded `Cos[a]^k` as `(1 - Sin[a]^2)^(k/2)` with no budget,
   so `Cos[5 a]^200 Cos[5 b]^200 Cos[5 c]^200 Cos[5 d]^200 - 1 == 0` did not either. Both stay
   unevaluated, as in WL (§5.6).
+* Fixed: `isZero` took tens of seconds on a product of high powers of sines or cosines, as
+  `Cos[a]^90 Cos[b]^90 Cos[c]^90 - 1 == 0` did in 38 s: layer 3′'s budget counted each power as
+  one term, which `Simplify_trig`'s contraction writes as ⌊n/2⌋ + 1. It now stays unevaluated at
+  once, as in WL (§5.6).
 
 * Rational integration (DESIGN.md §6.2 tier 2, §6.5, milestone 3b): `Cassini.Integrate.Rational`
   integrates any rational function over ℚ, by Hermite reduction (Mack's linear version) and the

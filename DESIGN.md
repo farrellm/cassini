@@ -3698,7 +3698,13 @@ the product of those counts, at 10⁵ before it reads it. Without the bound
 `Cos[5 a]^200 Cos[5 b]^200 Cos[5 c]^200 Cos[5 d]^200 - 1 == 0`, 101⁴ terms, did not finish
 (regression case 0164). Near the bound, `Cos[a]^90 Cos[b]^90 Cos[c]^90 - 1` at 97,336 terms, the
 stage takes 0.35 s; the Rubi suite's trigonometric folder reaches 25,794, and a bound of 20,000
-left four of its solved problems undecided. Skipping a layer that proves only `Just True` is never a wrong
+left four of its solved problems undecided. The second stage, `Simplify_trig`, has a second bound
+beside the 5,000: its contraction writes each power of a sine or cosine as ⌊|n|/2⌋ + 1 multiple
+angles, which the expansion's bound counts as one term, so `Cos[a]^90 Cos[b]^90 Cos[c]^90 - 1 == 0`,
+46³ terms after contraction, took 38 s (regression case 0165). A bound on those terms, at 2,500,
+runs the first stage alone past it. `Simplify_trig` took 1.4 s at 2,744 terms and 3 s at 4,913; of
+the Rubi trigonometric problems it proves, the most is 2,042. Folding the count into the 5,000's
+terms-times-degree bound instead left 126 solved Rubi problems undecided. Skipping a layer that proves only `Just True` is never a wrong
 answer. Every layer's answers are checked by §7.3's `Zero`
 row against the numeric test evaluator, at 1,000 tests on four random seeds.
 

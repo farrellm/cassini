@@ -268,7 +268,7 @@ trigZero :: (Kernel :> es) => Multi.Vars Expr -> Expr -> Eff es (Maybe Bool)
 trigZero vs v
   | any (hasHeadIn circularAndHyperbolic) (varList vs),
     atomCost v <= trigonometricBudget =
-      quietly Nothing (evaluate (apply sTrigZero (v : [Sym (systemSymbol "False") | expansionCost v > trigonometricBudget]))) <&> \case
+      quietly Nothing (evaluate (apply sTrigZero (v : [Sym (systemSymbol "False") | expansionCost v > trigonometricBudget || contractionTerms v > contractionBudget]))) <&> \case
         Num (NInt 0) -> Just True
         _ -> Nothing
   | otherwise = pure Nothing
@@ -295,6 +295,20 @@ trigonometricBudget = 5000
 -- 'trigonometricBudget', so a large exponent costs nothing to bound.
 expansionCost :: Expr -> Integer
 expansionCost = costWith trigonometricBudget True
+
+-- | A bound on the terms @Simplify_trig@'s contraction writes: each integer
+-- power of a sine or cosine a sum of @⌊|n|/2⌋ + 1@ multiple angles, which
+-- 'expansionCost' counts as one term. @Cos[a]^50 Cos[b]^50 Cos[c]^50 - 1@,
+-- 26³ terms by it and 150 by 'expansionCost', took 6 s.
+contractionTerms :: Expr -> Integer
+contractionTerms = fst . costParts contractionBudget True True
+
+-- | Layer 3′'s budget on 'contractionTerms', past which only the first
+-- stage runs. @Simplify_trig@ alone took 1.4 s at 2,744 terms
+-- (@Cos[a]^26 Cos[b]^26 Cos[c]^26 - 1@) and 3 s at 4,913; of the Rubi
+-- suite's trigonometric problems it proves, the most is 2,042 (D54).
+contractionBudget :: Integer
+contractionBudget = 2500
 
 -- | 'expansionCost' with each circular or hyperbolic function one term of
 -- degree one: layer 3″'s, which holds every argument whole.
@@ -332,13 +346,21 @@ powersCost = \case
 -- | 'expansionCost' under a budget, with arguments expanded or held whole.
 -- Each partial result is capped just past the budget.
 costWith :: Integer -> Bool -> Expr -> Integer
-costWith budget expandArguments e = let (t, d) = go e in t * max 1 d
+costWith budget expandArguments e = let (t, d) = costParts budget expandArguments False e in t * max 1 d
+
+-- | 'costWith''s terms and degree, with each integer power of a sine or
+-- cosine counted, when @contract@, as the multiple angles it contracts to.
+costParts :: Integer -> Bool -> Bool -> Expr -> (Integer, Integer)
+costParts budget expandArguments contract = go
   where
     cap = min (budget + 1)
     go = \case
       Num _ -> (1, 0)
       Plus ts -> let rs = map go ts in (cap (sum (map fst rs)), cap (foldl' max 0 (map snd rs)))
       Times fs -> let rs = map go fs in (cap (product (map fst rs)), cap (sum (map snd rs)))
+      -- contraction writes a power of a sine or cosine as a sum of
+      -- ⌊|n|/2⌋ + 1 multiple angles
+      Power b@(Call f [_]) (Int_ n) | contract, f `elem` circularAndHyperbolic -> let (t, d) = go b in (cap (multisets t (abs n) * (abs n `div` 2 + 1)), cap (abs n * d))
       Power b (Int_ n) -> let (t, d) = go b in (multisets t (abs n), cap (abs n * d))
       Call f [a] | expandArguments, f `elem` circularAndHyperbolic -> let ms = multipliers a in (cap (2 ^ max 0 (length ms - 1) * product (map (\m -> m `div` 2 + 1) ms)), cap (sum ms))
       _ -> (1, 1)

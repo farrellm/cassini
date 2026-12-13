@@ -1,0 +1,2 @@
+(* Layer 3′'s Simplify_trig contracts each power of a sine or cosine into ⌊n/2⌋ + 1 multiple angles, but its budget counted Cos[a]^90 as one term, so Cos[a]^90 Cos[b]^90 Cos[c]^90 - 1 == 0, 46³ terms after contraction, took 38 s to stay unevaluated. Layer 3′ now bounds the contraction's terms too, and past that bound runs its first stage alone. WL 15.0.1 leaves it unevaluated (checked 2026-12-13 through the Wolfram Cloud MCP). *)
+Equal[Plus[Times[Power[Cos[a], 90], Power[Cos[b], 90], Power[Cos[c], 90]], -1], 0]
