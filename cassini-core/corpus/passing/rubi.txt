@@ -216,6 +216,7 @@ rubi/0_Independent_test_suites/Hearn_Problems/85
 rubi/0_Independent_test_suites/Hearn_Problems/87
 rubi/0_Independent_test_suites/Hearn_Problems/88
 rubi/0_Independent_test_suites/Hearn_Problems/89
+rubi/0_Independent_test_suites/Hearn_Problems/9
 rubi/0_Independent_test_suites/Hearn_Problems/90
 rubi/0_Independent_test_suites/Hearn_Problems/91
 rubi/0_Independent_test_suites/Hearn_Problems/92
@@ -2579,6 +2580,7 @@ rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.2_Quadratic/1.1.2.3_(a+b_x^
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.2_Quadratic/1.1.2.3_(a+b_x^2)^p_(c+d_x^2)^q/9
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.2_Quadratic/1.1.2.4_(e_x)^m_(a+b_x^2)^p_(c+d_x^2)^q/1
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.2_Quadratic/1.1.2.4_(e_x)^m_(a+b_x^2)^p_(c+d_x^2)^q/10
+rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.2_Quadratic/1.1.2.4_(e_x)^m_(a+b_x^2)^p_(c+d_x^2)^q/107
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.2_Quadratic/1.1.2.4_(e_x)^m_(a+b_x^2)^p_(c+d_x^2)^q/108
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.2_Quadratic/1.1.2.4_(e_x)^m_(a+b_x^2)^p_(c+d_x^2)^q/109
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.2_Quadratic/1.1.2.4_(e_x)^m_(a+b_x^2)^p_(c+d_x^2)^q/11
@@ -2787,6 +2789,7 @@ rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/1299
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/1300
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/1301
+rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/1302
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/1303
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/1304
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/1305
@@ -2847,6 +2850,7 @@ rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/1480
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/1481
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/1482
+rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/1483
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/1484
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/1485
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/1486
@@ -2865,6 +2869,7 @@ rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/1499
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/1500
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/1501
+rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/1502
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/1503
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/1504
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/1505
@@ -3465,6 +3470,7 @@ rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/692
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/693
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/694
+rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/695
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/696
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/697
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/698
@@ -3472,6 +3478,7 @@ rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/700
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/701
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/702
+rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/703
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/704
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/705
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.2_(c_x)^m_(a+b_x^n)^p/715
@@ -3609,6 +3616,8 @@ rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.4_(e_x)^m_(
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.4_(e_x)^m_(a+b_x^n)^p_(c+d_x^n)^q/886
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.4_(e_x)^m_(a+b_x^n)^p_(c+d_x^n)^q/9
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/1
+rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/123
+rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/124
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/13
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/133
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/134
@@ -3628,8 +3637,22 @@ rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/147
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/148
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/15
+rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/152
+rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/153
+rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/154
+rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/155
+rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/156
+rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/157
+rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/158
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/159
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/16
+rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/160
+rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/161
+rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/162
+rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/163
+rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/164
+rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/165
+rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/166
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/167
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/168
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/17
@@ -3712,11 +3735,13 @@ rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/477
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/478
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/479
+rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/48
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/480
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/481
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/482
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/483
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/484
+rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/49
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/5
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/50
 rubi/1_Algebraic_functions/1.1_Binomial_products/1.1.3_General/1.1.3.8_P(x)_(c_x)^m_(a+b_x^n)^p/51
@@ -4815,7 +4840,10 @@ rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.3_(d+e_x
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.3_(d+e_x)^m_(f+g_x)_(a+b_x+c_x^2)^p/2295
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.3_(d+e_x)^m_(f+g_x)_(a+b_x+c_x^2)^p/2296
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.3_(d+e_x)^m_(f+g_x)_(a+b_x+c_x^2)^p/2297
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.3_(d+e_x)^m_(f+g_x)_(a+b_x+c_x^2)^p/2298
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.3_(d+e_x)^m_(f+g_x)_(a+b_x+c_x^2)^p/2299
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.3_(d+e_x)^m_(f+g_x)_(a+b_x+c_x^2)^p/23
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.3_(d+e_x)^m_(f+g_x)_(a+b_x+c_x^2)^p/2300
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.3_(d+e_x)^m_(f+g_x)_(a+b_x+c_x^2)^p/2306
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.3_(d+e_x)^m_(f+g_x)_(a+b_x+c_x^2)^p/2307
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.3_(d+e_x)^m_(f+g_x)_(a+b_x+c_x^2)^p/2308
@@ -5312,6 +5340,7 @@ rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/160
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/161
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/162
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/163
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/164
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/165
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/166
@@ -5356,8 +5385,20 @@ rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/301
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/302
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/303
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/304
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/305
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/306
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/307
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/31
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/311
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/312
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/313
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/314
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/318
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/319
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/32
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/320
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/321
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/33
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/34
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/35
@@ -5374,6 +5415,7 @@ rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/69
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/70
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/71
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/72
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/73
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/74
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.1_Quadratic/1.2.1.9_P(x)_(d+e_x)^m_(a+b_x+c_x^2)^p/75
@@ -5541,6 +5583,7 @@ rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.2_(d_x)^m_
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.2_(d_x)^m_(a+b_x^2+c_x^4)^p/472
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.2_(d_x)^m_(a+b_x^2+c_x^4)^p/473
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.2_(d_x)^m_(a+b_x^2+c_x^4)^p/474
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.2_(d_x)^m_(a+b_x^2+c_x^4)^p/535
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.2_(d_x)^m_(a+b_x^2+c_x^4)^p/536
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.2_(d_x)^m_(a+b_x^2+c_x^4)^p/537
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.2_(d_x)^m_(a+b_x^2+c_x^4)^p/538
@@ -5609,6 +5652,8 @@ rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.2_(d_x)^m_
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.2_(d_x)^m_(a+b_x^2+c_x^4)^p/917
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.2_(d_x)^m_(a+b_x^2+c_x^4)^p/918
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.2_(d_x)^m_(a+b_x^2+c_x^4)^p/919
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.3_(d+e_x^2)^m_(a+b_x^2+c_x^4)^p/100
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.3_(d+e_x^2)^m_(a+b_x^2+c_x^4)^p/101
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.3_(d+e_x^2)^m_(a+b_x^2+c_x^4)^p/120
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.3_(d+e_x^2)^m_(a+b_x^2+c_x^4)^p/121
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.3_(d+e_x^2)^m_(a+b_x^2+c_x^4)^p/122
@@ -5682,7 +5727,10 @@ rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.3_(d+e_x^2
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.3_(d+e_x^2)^m_(a+b_x^2+c_x^4)^p/93
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.3_(d+e_x^2)^m_(a+b_x^2+c_x^4)^p/94
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.3_(d+e_x^2)^m_(a+b_x^2+c_x^4)^p/95
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.3_(d+e_x^2)^m_(a+b_x^2+c_x^4)^p/96
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.3_(d+e_x^2)^m_(a+b_x^2+c_x^4)^p/97
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.3_(d+e_x^2)^m_(a+b_x^2+c_x^4)^p/98
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.3_(d+e_x^2)^m_(a+b_x^2+c_x^4)^p/99
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.4_(f_x)^m_(d+e_x^2)^q_(a+b_x^2+c_x^4)^p/1
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.4_(f_x)^m_(d+e_x^2)^q_(a+b_x^2+c_x^4)^p/100
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.4_(f_x)^m_(d+e_x^2)^q_(a+b_x^2+c_x^4)^p/101
@@ -5741,6 +5789,11 @@ rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/12
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/13
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/14
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/15
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/16
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/17
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/18
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/19
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/2
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/26
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/27
@@ -5748,13 +5801,23 @@ rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/29
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/3
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/30
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/31
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/32
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/33
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/34
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/35
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/4
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/42
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/43
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/44
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/45
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/46
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/47
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/48
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/49
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/5
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/50
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/51
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/6
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/60
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.5_P(x)_(a+b_x^2+c_x^4)^p/61
@@ -5811,6 +5874,7 @@ rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_x)^m_(a+b_x^2+c_x^4)^p/110
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_x)^m_(a+b_x^2+c_x^4)^p/111
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_x)^m_(a+b_x^2+c_x^4)^p/112
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_x)^m_(a+b_x^2+c_x^4)^p/113
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_x)^m_(a+b_x^2+c_x^4)^p/114
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_x)^m_(a+b_x^2+c_x^4)^p/115
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_x)^m_(a+b_x^2+c_x^4)^p/116
@@ -5820,6 +5884,7 @@ rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_x)^m_(a+b_x^2+c_x^4)^p/12
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_x)^m_(a+b_x^2+c_x^4)^p/120
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_x)^m_(a+b_x^2+c_x^4)^p/121
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_x)^m_(a+b_x^2+c_x^4)^p/122
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_x)^m_(a+b_x^2+c_x^4)^p/123
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_x)^m_(a+b_x^2+c_x^4)^p/124
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_x)^m_(a+b_x^2+c_x^4)^p/13
@@ -5852,6 +5917,7 @@ rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_x)^m_(a+b_x^2+c_x^4)^p/83
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_x)^m_(a+b_x^2+c_x^4)^p/84
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_x)^m_(a+b_x^2+c_x^4)^p/85
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_x)^m_(a+b_x^2+c_x^4)^p/86
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_x)^m_(a+b_x^2+c_x^4)^p/87
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_x)^m_(a+b_x^2+c_x^4)^p/88
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_x)^m_(a+b_x^2+c_x^4)^p/89
@@ -5862,6 +5928,7 @@ rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_x)^m_(a+b_x^2+c_x^4)^p/93
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_x)^m_(a+b_x^2+c_x^4)^p/94
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_x)^m_(a+b_x^2+c_x^4)^p/95
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_x)^m_(a+b_x^2+c_x^4)^p/96
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_x)^m_(a+b_x^2+c_x^4)^p/97
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_x)^m_(a+b_x^2+c_x^4)^p/98
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.2_Quartic/1.2.2.6_P(x)_(d_x)^m_(a+b_x^2+c_x^4)^p/99
@@ -5879,6 +5946,7 @@ rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/162
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/163
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/164
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/165
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/166
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/167
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/168
@@ -5889,6 +5957,7 @@ rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/173
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/174
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/175
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/176
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/177
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/178
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/179
@@ -5949,6 +6018,7 @@ rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/339
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/340
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/341
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/342
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/343
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/344
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/345
@@ -5967,6 +6037,7 @@ rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/359
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/360
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/361
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/362
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/363
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/364
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/365
@@ -5985,6 +6056,7 @@ rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/379
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/380
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/381
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/382
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/383
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/384
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/386
@@ -6001,6 +6073,7 @@ rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/397
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/398
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/399
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/400
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/401
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/402
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.2_(d_x)^m_(a+b_x^n+c_x^(2_n))^p/403
@@ -6051,6 +6124,9 @@ rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.3_(d+e_x^n
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.3_(d+e_x^n)^q_(a+b_x^n+c_x^(2_n))^p/28
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.3_(d+e_x^n)^q_(a+b_x^n+c_x^(2_n))^p/29
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.3_(d+e_x^n)^q_(a+b_x^n+c_x^(2_n))^p/30
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.3_(d+e_x^n)^q_(a+b_x^n+c_x^(2_n))^p/31
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.3_(d+e_x^n)^q_(a+b_x^n+c_x^(2_n))^p/32
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.3_(d+e_x^n)^q_(a+b_x^n+c_x^(2_n))^p/33
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.3_(d+e_x^n)^q_(a+b_x^n+c_x^(2_n))^p/66
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.3_(d+e_x^n)^q_(a+b_x^n+c_x^(2_n))^p/67
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.3_(d+e_x^n)^q_(a+b_x^n+c_x^(2_n))^p/68
@@ -6070,6 +6146,7 @@ rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.4_(f_x)^m_
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.4_(f_x)^m_(d+e_x^n)^q_(a+b_x^n+c_x^(2_n))^p/26
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.4_(f_x)^m_(d+e_x^n)^q_(a+b_x^n+c_x^(2_n))^p/27
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.4_(f_x)^m_(d+e_x^n)^q_(a+b_x^n+c_x^(2_n))^p/28
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.4_(f_x)^m_(d+e_x^n)^q_(a+b_x^n+c_x^(2_n))^p/29
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.4_(f_x)^m_(d+e_x^n)^q_(a+b_x^n+c_x^(2_n))^p/3
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.4_(f_x)^m_(d+e_x^n)^q_(a+b_x^n+c_x^(2_n))^p/30
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.4_(f_x)^m_(d+e_x^n)^q_(a+b_x^n+c_x^(2_n))^p/31
@@ -6082,6 +6159,7 @@ rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.4_(f_x)^m_
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.4_(f_x)^m_(d+e_x^n)^q_(a+b_x^n+c_x^(2_n))^p/53
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.4_(f_x)^m_(d+e_x^n)^q_(a+b_x^n+c_x^(2_n))^p/54
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.4_(f_x)^m_(d+e_x^n)^q_(a+b_x^n+c_x^(2_n))^p/55
+rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.4_(f_x)^m_(d+e_x^n)^q_(a+b_x^n+c_x^(2_n))^p/56
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.4_(f_x)^m_(d+e_x^n)^q_(a+b_x^n+c_x^(2_n))^p/57
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.4_(f_x)^m_(d+e_x^n)^q_(a+b_x^n+c_x^(2_n))^p/58
 rubi/1_Algebraic_functions/1.2_Trinomial_products/1.2.3_General/1.2.3.4_(f_x)^m_(d+e_x^n)^q_(a+b_x^n+c_x^(2_n))^p/59
@@ -6135,6 +6213,7 @@ rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/144
 rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/145
 rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/146
 rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/147
+rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/148
 rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/149
 rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/15
 rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/150
@@ -6194,12 +6273,14 @@ rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/242
 rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/243
 rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/244
 rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/245
+rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/246
 rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/247
 rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/248
 rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/249
 rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/250
 rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/251
 rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/252
+rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/253
 rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/254
 rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/255
 rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/256
@@ -6224,6 +6305,7 @@ rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/275
 rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/276
 rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/277
 rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/278
+rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/279
 rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/280
 rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/281
 rubi/1_Algebraic_functions/1.3_Miscellaneous/1.3.1_Rational_functions/282
@@ -9026,6 +9108,7 @@ rubi/4_Trig_functions/4.7_Miscellaneous/4.7.7_Trig_functions/752
 rubi/4_Trig_functions/4.7_Miscellaneous/4.7.7_Trig_functions/757
 rubi/4_Trig_functions/4.7_Miscellaneous/4.7.7_Trig_functions/759
 rubi/4_Trig_functions/4.7_Miscellaneous/4.7.7_Trig_functions/773
+rubi/4_Trig_functions/4.7_Miscellaneous/4.7.7_Trig_functions/780
 rubi/4_Trig_functions/4.7_Miscellaneous/4.7.7_Trig_functions/786
 rubi/4_Trig_functions/4.7_Miscellaneous/4.7.7_Trig_functions/793
 rubi/4_Trig_functions/4.7_Miscellaneous/4.7.7_Trig_functions/794

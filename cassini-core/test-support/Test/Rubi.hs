@@ -27,7 +27,6 @@ module Test.Rubi
 where
 
 import Cassini.Builtins (standardState)
-import Cassini.Builtins.Calculus (rationalIntegral)
 import Cassini.Core.Expr (Expr, apply, pattern App, pattern Call, pattern Int_, pattern Plus, pattern Sym, pattern Times)
 import Cassini.Core.Symbol (Symbol (..), sList, systemSymbol)
 import Cassini.Eval (evaluateTop, runEvalPure)
@@ -42,7 +41,6 @@ import Data.Vector qualified as V
 import Effectful (runPureEff)
 import System.Directory (doesDirectoryExist, listDirectory)
 import System.FilePath (dropExtension, takeExtension, (</>))
-import Test.Integrate (differentiatesBackExactly, rationalOf)
 
 -- | One problem.
 data Problem = Problem
@@ -182,13 +180,9 @@ outcomeName = \case
   Failed _ -> "failed"
 
 -- | Integrate a problem's integrand in a fresh standard kernel, and judge
--- the answer: unsolved when @Integrate@ is left in it; when it holds a
--- @RootSum@, checked exactly in ℚ(x) by §7.3's row when it is
--- "Cassini.Integrate.Rational"'s answer whole, as @Integrate@ writes it
--- for a rational function of @x@ over ℚ within the dense limit (§6.2), and
--- undecided otherwise, since the check reads the integrand, not the
--- answer, and an answer the tier-1 rules wrote around a @RootSum@ is
--- another; and else by 'isZero' of @D[answer, x] - integrand@. Pure: a caller bounds
+-- the answer: unsolved when @Integrate@ is left in it, and else by
+-- 'isZero' of @D[answer, x] - integrand@, which reads an answer's
+-- @RootSum@s through their traces (§5.6's layer 2″). Pure: a caller bounds
 -- its time by forcing the result under a timeout.
 judge :: Expr -> Expr -> (Outcome, Expr)
 judge integrand x = case runPureEff (runEvalPure defaultConfig standardState go) of
@@ -197,24 +191,15 @@ judge integrand x = case runPureEff (runEvalPure defaultConfig standardState go)
   where
     go = do
       answer <- evaluateTop (apply sIntegrate [integrand, x])
-      if
-        | mentions sIntegrate answer -> pure (Unsolved, answer)
-        | mentions sRootSum answer -> do
-            rational <- traverse evaluateTop (rationalIntegral x integrand)
-            pure $ case rationalOf x integrand of
-              Just nd
-                | rational == Just answer ->
-                    (if differentiatesBackExactly nd then Solved else Failed "the exact check in ℚ(x) fails", answer)
-              _ -> (Undecided, answer)
-        | otherwise -> do
-            let difference = Plus [apply sD [answer, x], Times [Int_ (-1), integrand]]
-            isZero difference >>= \case
-              Just True -> pure (Solved, answer)
-              Nothing -> pure (Undecided, answer)
-              Just False -> do
-                d <- evaluateTop difference
-                pure (Failed (show d), answer)
-    mentions s e = not (freeOf e (Sym s))
+      if not (freeOf answer (Sym sIntegrate))
+        then pure (Unsolved, answer)
+        else do
+          let difference = Plus [apply sD [answer, x], Times [Int_ (-1), integrand]]
+          isZero difference >>= \case
+            Just True -> pure (Solved, answer)
+            Nothing -> pure (Undecided, answer)
+            Just False -> do
+              d <- evaluateTop difference
+              pure (Failed (show d), answer)
     sIntegrate = systemSymbol "Integrate"
-    sRootSum = systemSymbol "RootSum"
     sD = systemSymbol "D"

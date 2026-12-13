@@ -1,0 +1,7 @@
+Out[1]: True
+Out[2]: False
+Out[3]: True
+Out[4]: True
+Out[5]: Integrate[Times[Power[2, Times[-2, x]], Power[4, x]], x]
+Out[6]: Integrate[Times[Power[2, Times[Rational[-1, 2], x]], Power[Power[2, Rational[1, 2]], x]], x]
+Out[7]: Times[Power[2, x], Power[3, x], Power[Plus[Log[2], Log[3]], -1]]

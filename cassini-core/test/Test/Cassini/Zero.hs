@@ -51,9 +51,19 @@ tests =
           testCase "3‴ proves nothing false: Sqrt[x] - x is undecided" $ zero "Sqrt[x] - x" @?= Nothing,
           testCase "3‴: past the budget, undecided, not expanded" $ zero "(Sqrt[x] + 1)^20000" @?= Nothing,
           testCase "3‴: past the budget after the reduction, undecided" $ zero "(1 + x)^(200001/2)" @?= Nothing,
-          testCase "3″: an argument held whole, Sin[a]^3 = Sin[a] (1 - Cos[a]^2) at a = π/12 - 3x" $
+          testCase "3′, first stage: an argument held whole, Sin[a]^3 = Sin[a] (1 - Cos[a]^2) at a = π/12 - 3x" $
             zero "Sin[3 x - Pi/12]^3 - Sin[3 x - Pi/12] (1 - Cos[3 x - Pi/12]^2)" @?= Just True,
-          testCase "3″: Tan[a]^2 + 1 = Sec[a]^2 with a = π/4 + 3x" $ zero "Tan[Pi/4 + 3 x]^2 + 1 - Sec[Pi/4 + 3 x]^2" @?= Just True,
+          testCase "3′, first stage: hyperbolic too, Sinh[a]^3 = Sinh[a] (Cosh[a]^2 - 1) at a = π/12 - 3x" $
+            zero "Sinh[3 x - Pi/12]^3 - Sinh[3 x - Pi/12] (Cosh[3 x - Pi/12]^2 - 1)" @?= Just True,
+          testCase "3′, first stage: Tan[a]^2 + 1 = Sec[a]^2 with a = π/4 + 3x" $ zero "Tan[Pi/4 + 3 x]^2 + 1 - Sec[Pi/4 + 3 x]^2" @?= Just True,
+          testCase "2′: logarithms of rationals over a coprime basis" $ zero "Log[4] - 2 Log[2]" @?= Just True,
+          testCase "2′: a rational power and a product" $ zero "Log[3 Sqrt[2]] - Log[3] - Log[2]/2" @?= Just True,
+          testCase "2′: a non-zero linear form in them is not zero (Baker)" $ zero "Log[2] + Log[3] - 1" @?= Just False,
+          testCase "2′: nor with a free symbol" $ zero "x Log[2] - Log[3]" @?= Just False,
+          testCase "2′: a product of two is undecided" $ zero "Log[2] Log[3] - 1" @?= Nothing,
+          testCase "2″: a RootSum of a rational form is its trace" $ zero "RootSum[#^2 - 2 &, #^2 &] - 4" @?= Just True,
+          testCase "2″: counted with multiplicity" $ zero "RootSum[(# - 1)^2 &, 1/# &] - 2" @?= Just True,
+          testCase "2″: a form not defined at a root stays" $ zero "RootSum[#^2 - 1 &, 1/(# - 1) &]" @?= Nothing,
           testCase "an infinity stops at layer 2" $ zero "Infinity - x" @?= Nothing
         ],
       testProperty "Just True ⇒ 0 at random points; Just False ⇒ non-zero somewhere (§7.3)" soundness,

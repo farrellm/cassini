@@ -88,6 +88,7 @@ library
     Cassini.Poly.Multi
     Cassini.Poly.Multi.Internal
     Cassini.Poly.Resultant
+    Cassini.Poly.Trace
     Cassini.Poly.Uni
     Cassini.Rules
     Cassini.Script
@@ -221,7 +222,6 @@ test-suite cassini-corpus
     Test.Corpus.Rubi
     Test.Corpus.SymPy
     Test.Corpus.Wolfram
-    Test.Integrate
     Test.Rubi
     Test.Script
 
@@ -233,7 +233,6 @@ test-suite cassini-corpus
     , directory ^>=1.3.10.1
     , effectful-core ^>=2.6.1.0
     , filepath ^>=1.5.5.0
-    , semirings ^>=0.7
     , text ^>=2.1.4
     , unordered-containers ^>=0.2.21
     , vector ^>=0.13.2
@@ -278,7 +277,6 @@ test-suite cassini-slow
   main-is:          Main.hs
   other-modules:
     Test.Inputs
-    Test.Integrate
     Test.Rubi
     Test.Tier1
 

@@ -14,13 +14,19 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   in those families, committed before the rules, 341 are solved and checked by `D ∘ ∫ ≡ id` in
   `cassini-slow`; the other five need `PolyLog` (D21).
 * The full Rubi test suite, 72,253 problems, is a `cassini-corpus` source under a ratchet
-  (§7.8, D58), with 9,092 of its 61,019 in-scope problems solved and none failed: its independent
+  (§7.8, D58), with 9,175 of its 61,019 in-scope problems solved and none failed: its independent
   suites run from the vendored copy, and `corpus/fetch.sh --rubi` fetches the rest, which a nightly
   job of its own runs under a five-hour budget.
-* `isZero` gains two layers that prove zero (§5.6): 3‴ writes each base's powers through one
-  variable, so `D[(1 + x)^(3/2), x] == 3/2 Sqrt[1 + x]` and `a^(2 k x) == (a^(k x))^2` are
-  `True`; 3″ holds each circular function's argument whole, so `Tan[Pi/4 + 3 x]^2 + 1 ==
-  Sec[Pi/4 + 3 x]^2` is `True`, which expanding the argument lost.
+* `isZero` decides more (§5.6). Layer 3‴ writes each base's powers through one variable, so
+  `D[(1 + x)^(3/2), x] == 3/2 Sqrt[1 + x]` and `a^(2 k x) == (a^(k x))^2` are `True`; its reading
+  is `Cassini.Poly.Convert.commonPowerNumerator`. Layer 3′ first holds each circular or
+  hyperbolic function's argument whole, so `Tan[Pi/4 + 3 x]^2 + 1 == Sec[Pi/4 + 3 x]^2` is
+  `True`, which expanding the argument lost. Layer 2″ replaces a `RootSum` of a form rational in
+  the root by its trace (`Cassini.Poly.Trace`), so `D` of an antiderivative holding one is read
+  as the rational function it is, parameters included; the Rubi judge now checks such an answer
+  as it checks any other. Layer 2′ writes logarithms of rationals over one coprime basis, so
+  `Log[4] == 2 Log[2]` is `True`, and a non-zero linear form in them, `Log[2] + Log[3] == 0`, is
+  `False`.
 
 * Rational integration (DESIGN.md §6.2 tier 2, §6.5, milestone 3b): `Cassini.Integrate.Rational`
   integrates any rational function over ℚ, by Hermite reduction (Mack's linear version) and the
@@ -53,6 +59,10 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   `Integrate[2^x (1/2)^x, x]` had a zero denominator. As in WL 15.0.1, `(1/n)^e` is now `n^(-e)`
   for a non-numeric `e`, and `Log[p/q]` is `-Log[q/p]` for `0 < p < q`, so the product is 1 and
   its integral `x` (regression case 0160).
+* Fixed: the tier-1 rule for `F^v G^w` still divided by zero when the zero test could not see two
+  logarithms of rationals were dependent, so `Integrate[4^x 2^(-2 x), x]` was
+  `2^(-2 x) 4^x/(-2 Log[2] + Log[4])`. The zero test now decides a linear form in logarithms of
+  rationals both ways, and `Integrate` stays unevaluated (regression case 0162).
 * Fixed: the Rubi corpus counted an answer holding a `RootSum` as solved by an exact check that
   integrates the integrand again and never reads the answer, so an answer the tier-1 rules wrote
   around a `RootSum`, for a rational integrand past the dense limit, could be counted solved

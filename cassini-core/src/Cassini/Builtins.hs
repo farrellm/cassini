@@ -52,7 +52,7 @@ import Optics.Core ((%), (%~))
 -- are not @System`@ symbols and so not 'definitions'. Each session, script
 -- and corpus case starts from this.
 standardState :: KernelState
-standardState = IntegrateRules.loadRules resolveName (install (definitions <> IntegrateRules.definitions <> [Calculus.intDefinition]) emptyState)
+standardState = IntegrateRules.loadRules resolveName (install (definitions <> Calculus.tier1Definitions) emptyState)
 
 -- | Every builtin definition, in installation order.
 definitions :: [Definition]

@@ -199,8 +199,10 @@ tests =
             judged "1/(x^3 + x + 1)" @?= Solved,
           testCase "rational integration's answer written another way is too" $
             judged "1/(x^3 + x + 1) + x^5" @?= Solved,
-          testCase "any other is undecided: past the dense limit the exact check would read the integrand, not the answer" $
-            judged "1/(x^3 + x + 1) + x^(2^20)" @?= Undecided
+          testCase "an answer the tier-1 rules wrote around one is too, through its trace" $
+            judged "1/(x^3 + x + 1) + x^(2^20)" @?= Solved,
+          testCase "so is one with a parameter (D57)" $
+            judged "(a x + b)/(1 + x^2)" @?= Solved
         ]
     ]
   where

@@ -23,7 +23,7 @@
 -- finds, and stay symbolic over the rest (§6.5). @D@ distributes over a
 -- @RootSum@'s second argument. What that does not integrate goes to the
 -- tier-1 rules, "Cassini.Integrate.Rules" (§6.2).
-module Cassini.Builtins.Calculus (definitions, intDefinition, rationalIntegral) where
+module Cassini.Builtins.Calculus (definitions, tier1Definitions) where
 
 import Cassini.Algebra.Rational (Q (..))
 import Cassini.Attributes (Attribute (..), member)
@@ -31,9 +31,10 @@ import Cassini.Builtins.Define (Definition (..), args, define, down, isList, mes
 import Cassini.Builtins.Polynomial.RationalTerm (fromUniQ, integerParts, toUniQ)
 import Cassini.Core.Expr (Expr, apply, exprArgs, mkApp, mkRational, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Sym, pattern Times)
 import Cassini.Core.Symbol (Symbol, sDerivative, sFunction, sList, sPlus, sPower, sSlot, sTimes, symbol, systemSymbol)
-import Cassini.Eval.Kernel (Kernel, Unwind (..), catchUnwind, evaluate, lookupSymbol, quietly, terminated, unwind)
+import Cassini.Eval.Kernel (Kernel, Unwind (..), catchUnwind, checking, evaluate, lookupSymbol, quietly, unwind)
 import Cassini.Integrate.Rational (Result (..), integrateRational)
 import Cassini.Integrate.Rules (sInt)
+import Cassini.Integrate.Rules qualified as IntegrateRules
 import Cassini.Poly.Convert (fromPolynomial, rationalVariables, toPolynomial, toRationalFunction, variables)
 import Cassini.Poly.Factor (factorRational)
 import Cassini.Poly.GCD (withinDenseLimit)
@@ -77,10 +78,13 @@ definitions =
     define "RootSum" [Protected] [down rootSumRoots]
   ]
 
--- | @Int@'s native downvalue ('intRule'). Not among 'definitions', which
--- are @System`@ symbols: @Int@ is the tier-1 rules' private head.
-intDefinition :: Definition
-intDefinition = Definition sInt [] [down (pure . intRule)]
+-- | The tier-1 rules' natives (§6.2): their side-condition vocabulary
+-- ("Cassini.Integrate.Rules") and @Int@'s one native downvalue
+-- ('intRule'). Not among 'definitions', which are @System`@ symbols: these
+-- are in @Cassini`Integrate`@. The rules themselves are loaded on top by
+-- 'Cassini.Integrate.Rules.loadRules'.
+tier1Definitions :: [Definition]
+tier1Definitions = IntegrateRules.definitions <> [Definition sInt [] [down (pure . intRule)]]
 
 sD :: Symbol
 sD = systemSymbol "D"
@@ -442,26 +446,25 @@ integrateOverList e = case args e of
 -- The rules nest one evaluation of @Int@ per reduction step, so a family
 -- reduced by parts, @x^400 E^x@ or @Log[x]^400@, passes
 -- @$RecursionLimit@. That attempt is the rules' failure, not the input's:
--- it is caught here, the limit as an unwind or as a
--- @TerminatedEvaluation[\"RecursionLimit\"]@ that the limit's own
--- unwinding (§4.3) left in the value, its @$RecursionLimit::reclim@ is
--- kept quiet, and @Integrate@ stays unevaluated (§6.2, D59).
+-- the evaluation runs under a @Check@ for @$RecursionLimit::reclim@ inside
+-- a @Quiet@ of it, so the limit, whether it unwinds or leaves a
+-- @TerminatedEvaluation[\"RecursionLimit\"]@ in the value (§4.3), is
+-- seen where it happened and not on the queue, and @Integrate@ stays
+-- unevaluated (§6.2, D59).
 integrateRule :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
 integrateRule e = case args e of
   [f, x@(Sym _)]
     | Just r <- integrateIn x f -> pure (Just r)
     | otherwise ->
-        catchUnwind (quietly (Just [(sRecursionLimit, "reclim")]) (evaluate (apply sInt [f, x]))) >>= \case
+        catchUnwind (quietly reclim (checking reclim (evaluate (apply sInt [f, x])))) >>= \case
           Left (UTerminated "RecursionLimit" _) -> pure Nothing
           Left u -> unwind u
-          Right r
-            | not (freeOf r (Sym sInt)) -> pure Nothing
-            | not (freeOf r recursionLimited) && freeOf f recursionLimited -> pure Nothing
+          Right (r, limited)
+            | limited || not (freeOf r (Sym sInt)) -> pure Nothing
             | otherwise -> pure (Just r)
   _ -> pure Nothing
   where
-    sRecursionLimit = systemSymbol "$RecursionLimit"
-    recursionLimited = terminated "RecursionLimit"
+    reclim = Just [(systemSymbol "$RecursionLimit", "reclim")]
 
 -- | @Int[f, x]@'s one native downvalue, after the rules: 'integrateIn'. A
 -- rule reaches rational integration through it for a subproblem.
@@ -513,14 +516,6 @@ linearPower x = \case
     Just (Times [mkRational (1 % (k + 1) / a), Power b (Int_ (k + 1))])
   Times fs | (free@(_ : _), [g]) <- partition (`freeOf` x) fs -> (\r -> Times (free <> [r])) <$> linearPower x g
   _ -> Nothing
-
--- | The antiderivative 'integrateIn' writes for a rational function of @x@
--- alone over ℚ within the dense limit, unevaluated; 'Nothing' outside that
--- case. The Rubi corpus's judge compares an answer holding a @RootSum@ with
--- it, evaluated, to know that the answer is this one, which its exact check
--- in ℚ(x) covers, and not one the tier-1 rules wrote (DESIGN.md §7.8).
-rationalIntegral :: Expr -> Expr -> Maybe Expr
-rationalIntegral x f = writeIntegral x . uncurry integrateRational <$> rationalIn x f
 
 -- | A rational function of @x@ alone over ℚ, as numerator and denominator,
 -- within "Cassini.Poly.GCD"'s dense limit.

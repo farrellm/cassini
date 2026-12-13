@@ -12,10 +12,20 @@
 -- 1. an exact number, decided at once;
 -- 2. structural identity after automatic simplification, reached by
 --    evaluating (§4.3): an evaluated 0 proves 'True';
+-- 2″. every @RootSum@ of a form rational in the root replaced by its value,
+--    a trace ('rootSums');
+-- 2′. every @Log@ of a positive product of rational powers of rationals
+--    written over one coprime basis of the integers in them
+--    ('logsOfRationals'), so that the logarithms layer 3 reads are of
+--    multiplicatively independent integers;
 -- 3. the polynomial normal form of the numerator, read as a rational
 --    function of its generalized variables ("Cassini.Poly.Convert"). Zero
 --    proves 'True'. Non-zero proves 'False' only when every generalized
---    variable is a free symbol, and then means /not identically zero/.
+--    variable is a free symbol or one of 2′'s logarithms, of degree at most
+--    1 in those jointly, and then means /not identically zero/: a non-zero
+--    linear form over ℚ in @1@ and the logarithms of multiplicatively
+--    independent rationals is not 0, by Baker's theorem on linear forms in
+--    logarithms (§5.6; not in the corpus).
 --    The expansion is reached only when 'nonZeroAtSample' cannot show the
 --    numerator non-zero at a point modulo a prime: a symbolic difference
 --    that is not an identity is answered at the cost of reading it, not of
@@ -50,16 +60,21 @@
 module Cassini.Zero (isZero, sTrigZero) where
 
 import Cassini.Attributes (Attribute (Constant, Protected), member)
-import Cassini.Core.Expr (Expr, apply, mkApp, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Sym, pattern Times)
+import Cassini.Core.Expr (Expr, apply, mkApp, mkRational, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Sym, pattern Times)
 import Cassini.Core.Symbol (Symbol, sComplexInfinity, sDirectedInfinity, sIndeterminate, symbol, systemSymbol)
 import Cassini.Eval.Kernel (Kernel, evaluate, lookupSymbol, quietly)
 import Cassini.Number (Number (NInt), toRational')
-import Cassini.Poly.Convert (fromPolynomial, nonZeroAtSample, rationalVariables, toRationalFunction)
+import Cassini.Number.Integer (multiplicity)
+import Cassini.Poly.Convert (commonPowerNumerator, fromPolynomial, nonZeroAtSample, rationalVariables, toRationalFunction)
+import Cassini.Poly.Fraction qualified as Frac
 import Cassini.Poly.Multi (Lex, varList)
 import Cassini.Poly.Multi qualified as Multi
+import Cassini.Poly.Trace (rootSum)
+import Cassini.Poly.Uni qualified as Uni
 import Cassini.Rules (SymbolInfo (..), ValueKind (OwnValue), hasRulesOf)
-import Cassini.Structure (angleTerms)
+import Cassini.Structure (angleTerms, freeOf)
 import Data.Map.Strict qualified as Map
+import Data.Vector qualified as V
 import Effectful (Eff, (:>))
 
 -- | Whether an expression is zero, by the layers above.
@@ -73,13 +88,14 @@ isZero e = case e of
   _ ->
     evaluate e >>= \case
       Num n -> pure (Just (n == NInt 0))
-      v
-        | not (finite v) -> pure Nothing
+      v0
+        | not (finite v0) -> pure Nothing
         | otherwise -> do
+            (v, logAtoms) <- logsOfRationals =<< rootSums v0
             let vs = rationalVariables v
                 notIdenticallyZero = do
-                  free <- allM freeSymbol (varList vs)
-                  if free then pure (Just False) else trigonometric vs v
+                  independent <- allM (\u -> if u `elem` logAtoms then pure True else freeSymbol u) (varList vs)
+                  if independent && linearIn logAtoms vs v then pure (Just False) else trigonometric vs v
             if nonZeroAtSample vs v
               then notIdenticallyZero
               else case fst <$> toRationalFunction @Lex vs v of
@@ -87,9 +103,127 @@ isZero e = case e of
                 Just _ -> notIdenticallyZero
                 Nothing -> trigonometric vs v
 
--- | Layers 3‴, 3″ and 3′, the first to prove zero.
+-- | Layer 2″: every @RootSum[R, F]@ with @R@ a polynomial over ℚ and
+-- @F@ a rational function of the root, over the field of the other
+-- generalized variables, none of which depends on the root, replaced by
+-- its value in that field, the trace ("Cassini.Poly.Trace"). @D@ of an
+-- antiderivative that @Integrate@ wrote with @RootSum@s is such a sum, so
+-- layer 3 then reads it as the rational function it is.
+rootSums :: (Kernel :> es) => Expr -> Eff es Expr
+rootSums v = case ordNub (calls v) of
+  [] -> pure v
+  cs -> do
+    traced <- forM cs $ \c -> fmap (c,) <$> traceOf c
+    case Map.fromList (catMaybes traced) of
+      table
+        | Map.null table -> pure v
+        | otherwise -> evaluate (replace table v)
+  where
+    calls u = case u of
+      Call h [_, _] | h == sRootSum -> [u]
+      App h as -> calls h <> concatMap calls (toList as)
+      _ -> []
+    replace table u
+      | Just t <- Map.lookup u table = t
+      | App h as <- u = mkApp (replace table h) (fmap (replace table) as)
+      | otherwise = u
+    root = Sym (symbol "Cassini`Zero`" "root")
+    traceOf c = case c of
+      Call _ [r, f] | freeOf c root -> do
+        rBody <- evaluate (mkApp r (V.singleton root))
+        fBody <- evaluate (mkApp f (V.singleton root))
+        pure $ do
+          rQ <- polynomialOverQ rBody
+          let fvs = rationalVariables fBody
+          guard (all (\u -> u == root || freeOf u root) (varList fvs))
+          (n, d) <- toRationalFunction @Lex fvs fBody
+          t <- rootSum embed rQ (inRoot n) (inRoot d)
+          pure (Times [fromPolynomial (Frac.numeratorOf t), Power (fromPolynomial (Frac.denominatorOf t)) (Int_ (-1))])
+      _ -> pure Nothing
+    embed = Frac.fromPolynomial . Multi.constant
+    inRoot = Uni.mapCoefficients Frac.fromPolynomial . Multi.asRecursive root
+    polynomialOverQ u = do
+      let us = rationalVariables u
+      guard (all (== root) (varList us))
+      (n, d) <- toRationalFunction @Lex us u
+      guard (isJust (Multi.constantValue d))
+      Uni.fromCoefficients <$> traverse Multi.constantValue (Uni.coefficients (Multi.asRecursive root n))
+
+-- | Layer 2′: every @Log@ of a positive product of rational powers of
+-- rationals written over one coprime basis of the integers in them, so
+-- that @Log[4] - 2 Log[2]@ is 0 and @Log[6]@ is @Log[2] + Log[3]@; with the
+-- @Log@s of the basis, which are the atoms layer 3 then reads. For @q > 0@
+-- and a real @s@, @Log[q^s] = s Log[q]@ and @Log[p q] = Log[p] + Log[q]@
+-- on the principal branch.
+logsOfRationals :: (Kernel :> es) => Expr -> Eff es (Expr, [Expr])
+logsOfRationals v = case logArguments v of
+  [] -> pure (v, [])
+  arguments -> do
+    let basis = coprimeBasis (concat [[numerator q, denominator q] | (q, _) <- concat arguments])
+        atom b = apply sLog [Int_ b]
+        written factors =
+          Plus
+            [ Times [mkRational (sum [s * fromIntegral (exponentOf b q) | (q, s) <- factors]), atom b]
+            | b <- basis
+            ]
+        exponentOf b q = fst (multiplicity b (numerator q)) - fst (multiplicity b (denominator q))
+        rewrite u = case u of
+          Call h [a] | h == sLog, Just factors <- positiveRadical a -> written factors
+          App h as -> mkApp (rewrite h) (fmap rewrite as)
+          _ -> u
+    w <- evaluate (rewrite v)
+    pure (w, map atom basis)
+  where
+    logArguments u = case u of
+      Call h [a] | h == sLog, Just factors <- positiveRadical a -> [factors]
+      App h as -> logArguments h <> concatMap logArguments (toList as)
+      _ -> []
+
+-- | A positive product of rational powers of positive rationals, as its
+-- factors @(q, s)@ for @q^s@.
+positiveRadical :: Expr -> Maybe [(Rational, Rational)]
+positiveRadical = \case
+  Times fs -> concat <$> traverse factor fs
+  u -> factor u
+  where
+    factor = \case
+      Num n | q <- toRational' n, q > 0 -> Just [(q, 1)]
+      Power (Num n) (Num s) | q <- toRational' n, q > 0 -> Just [(q, toRational' s)]
+      _ -> Nothing
+
+-- | A coprime basis of the integers past 1 in a list: pairwise coprime
+-- integers past 1 over which each of them is a product. Their logarithms
+-- are linearly independent over ℚ, by unique factorization.
+coprimeBasis :: [Integer] -> [Integer]
+coprimeBasis = go []
+  where
+    go basis = \case
+      [] -> sort basis
+      n : ns
+        | n <= 1 -> go basis ns
+        | Just b <- find (\b -> gcd b n > 1) basis,
+          g <- gcd b n ->
+            go (filter (/= b) basis) (g : b `div` g : n `div` g : ns)
+        | otherwise -> go (n : basis) ns
+
+-- | Whether the numerator and denominator are each of degree at most 1 in
+-- these logarithms jointly. With every other variable free, a non-zero
+-- numerator is then not identically zero: at a point of the free symbols
+-- where a coefficient is not 0, it is a non-zero linear form over ℚ in
+-- @1@ and logarithms of multiplicatively independent rationals, which is not
+-- 0 by Baker's theorem. A product of two is past what is known
+-- (Schanuel's conjecture).
+linearIn :: [Expr] -> Multi.Vars Expr -> Expr -> Bool
+linearIn [] _ _ = True
+linearIn atoms vs v = case toRationalFunction @Lex vs v of
+  Just (n, d) -> linear n && linear d
+  Nothing -> False
+  where
+    linear p = and [sum [e | (u, e) <- monomial, u `elem` atoms] <= 1 | (monomial, _) <- Multi.toTerms p]
+
+-- | Layers 3‴ and 3′, the first to prove zero.
 trigonometric :: (Kernel :> es) => Multi.Vars Expr -> Expr -> Eff es (Maybe Bool)
-trigonometric vs v = firstProof [commonPowers vs v, circularAtoms vs v, trigZero vs v]
+trigonometric vs v = firstProof [pure (commonPowers vs v), trigZero vs v]
   where
     firstProof = \case
       [] -> pure Nothing
@@ -98,114 +232,25 @@ trigonometric vs v = firstProof [commonPowers vs v, circularAtoms vs v, trigZero
           Just True -> pure (Just True)
           _ -> firstProof ms
 
--- | Layer 3‴: 'Just' 'True' when the numerator is 0 with each base's
--- powers written through one variable, and reduced by @t^Q = b@.
-commonPowers :: (Kernel :> es) => Multi.Vars Expr -> Expr -> Eff es (Maybe Bool)
+-- | Layer 3‴: 'Just' 'True' when the numerator, read with each base's
+-- powers through one variable and reduced by @t^Q = b@
+-- ('commonPowerNumerator'), is 0. Each of its two readings only while
+-- 'powersCost' is within 'powersBudget', so that one after the
+-- substitution, @(t + 1)^20000@ from @(Sqrt[x] + 1)^20000@, or after the
+-- reduction, @t (1 + x)^100000@ from @(1 + x)^(200001/2)@, is 'Nothing'
+-- rather than a hang.
+commonPowers :: Multi.Vars Expr -> Expr -> Maybe Bool
 commonPowers vs v
   | any fractionalPower (varList vs),
-    not (null keys) =
-      zeroAfter withinBudget substitute reduce v
-  | otherwise = pure Nothing
+    Just n <- commonPowerNumerator (\u -> powersCost u <= powersBudget) v,
+    Multi.isZero n =
+      Just True
+  | otherwise = Nothing
   where
-    -- each expansion only while its largest integer power is within
-    -- 'powersBudget', so that one after the substitution, @(t + 1)^20000@
-    -- from @(Sqrt[x] + 1)^20000@, or after the reduction,
-    -- @t (1 + x)^100000@ from @(1 + x)^(200001/2)@, is 'Nothing' rather
-    -- than a hang
-    withinBudget u = powersCost u <= powersBudget
     fractionalPower = \case
       Power _ (Int_ _) -> False
       Power _ _ -> True
       _ -> False
-    -- each (base, monomial) with the least common denominator of its
-    -- coefficients, and its variable
-    keys =
-      zipWith
-        (\i ((b, m), q) -> ((b, m), (q, Sym (symbol "Cassini`Zero`" ("t" <> show i)))))
-        [1 :: Int ..]
-        (Map.toList (Map.fromListWith lcm [((b, m), denominator c) | Power b e <- powers v, radicalFree b, (c, m) <- exponentTerms e]))
-    keyMap = Map.fromList keys
-    powers u = case u of
-      Power b e | not (isInteger e) -> u : powers b <> powers e
-      App h as -> powers h <> concatMap powers (toList as)
-      _ -> []
-    isInteger = \case
-      Int_ _ -> True
-      _ -> False
-    radicalFree b = null (powers b)
-    -- an exponent's terms, each a rational coefficient and the rest (1 for
-    -- a number)
-    exponentTerms e = map term (case e of Plus ts -> ts; _ -> [e])
-    term = \case
-      Num n -> (toRational' n, Int_ 1)
-      Times (Num n : rest) -> (toRational' n, mkTimes rest)
-      t -> (1, t)
-    substitute u = case u of
-      Power b e
-        | not (isInteger e),
-          Just parts <- traverse (\(c, m) -> (\(q, t) -> Power t (Int_ (numerator (c * fromInteger q)))) <$> Map.lookup (b, m) keyMap) (exponentTerms e) ->
-            Times parts
-      App h as -> mkApp (substitute h) (fmap substitute as)
-      _ -> u
-    -- t^k, k ≥ Q, for a numeric exponent's variable: t^(k mod Q) b^(k div Q)
-    reductions = Map.fromList [(t, (q, b)) | ((b, Int_ 1), (q, t)) <- keys]
-    reduce u = case u of
-      Power t (Int_ k) | Just r <- reduced t k -> r
-      Sym _ | Just r <- reduced u 1 -> r
-      App h as -> mkApp (reduce h) (fmap reduce as)
-      _ -> u
-    reduced t k = do
-      (q, b) <- Map.lookup t reductions
-      guard (k >= q)
-      Just (Times [Power t (Int_ (k `mod` q)), Power b (Int_ (k `div` q))])
-
--- | Layer 3″: 'Just' 'True' when the numerator, in the sines and cosines of
--- the arguments as written, is 0 modulo @Sin[a]^2 + Cos[a]^2 - 1@ for each
--- argument @a@.
-circularAtoms :: (Kernel :> es) => Multi.Vars Expr -> Expr -> Eff es (Maybe Bool)
-circularAtoms vs v
-  | any (hasHeadIn circular) (varList vs),
-    atomCost v <= trigonometricBudget =
-      zeroAfter (const True) sinCos reduceCos v
-  | otherwise = pure Nothing
-  where
-    sinE a = apply sSin [a]
-    cosE a = apply sCos [a]
-    over u w = Times [u, Power w (Int_ (-1))]
-    sinCos = \case
-      Call f [a]
-        | f == sTan, a' <- sinCos a -> over (sinE a') (cosE a')
-        | f == sCot, a' <- sinCos a -> over (cosE a') (sinE a')
-        | f == sSec -> Power (cosE (sinCos a)) (Int_ (-1))
-        | f == sCsc -> Power (sinE (sinCos a)) (Int_ (-1))
-      App h as -> mkApp (sinCos h) (fmap sinCos as)
-      u -> u
-    reduceCos = \case
-      Power (Call f [a]) (Int_ k)
-        | f == sCos,
-          k >= 2 ->
-            Times [Power (cosE a) (Int_ (k `mod` 2)), Power (Plus [Int_ 1, Times [Int_ (-1), Power (sinE a) (Int_ 2)]]) (Int_ (k `div` 2))]
-      App h as -> mkApp h (fmap reduceCos as)
-      u -> u
-
--- | Layers 3‴ and 3″'s shared step: 'Just' 'True' when the numerator of a
--- rewrite of the expression, reduced, reads as the zero polynomial. Each
--- of the two reads only when the expression it reads passes the layer's
--- budget; nothing here proves 'False'.
-zeroAfter :: (Kernel :> es) => (Expr -> Bool) -> (Expr -> Expr) -> (Expr -> Expr) -> Expr -> Eff es (Maybe Bool)
-zeroAfter within rewrite reduction v = do
-  w <- evaluate (rewrite v)
-  case numeratorOf w of
-    Nothing -> pure Nothing
-    Just n -> do
-      r <- evaluate (reduction (fromPolynomial n))
-      pure $ case numeratorOf r of
-        Just m | Multi.isZero m -> Just True
-        _ -> Nothing
-  where
-    numeratorOf u
-      | within u = fst <$> toRationalFunction @Lex (rationalVariables u) u
-      | otherwise = Nothing
 
 -- | Whether an expression is a call of one of these heads.
 hasHeadIn :: [Symbol] -> Expr -> Bool
@@ -214,13 +259,16 @@ hasHeadIn hs = \case
   _ -> False
 
 -- | Layer 3′: 'Just' 'True' when @Cassini`TrigZero@ simplifies the
--- expression to 0. Its messages are its own working, so they are kept off
--- the queue.
+-- expression to 0: first by the Pythagorean identities with each argument
+-- held whole, within the budget on 'atomCost', then by @Simplify_trig@,
+-- within the budget on 'expansionCost'; past the second, @TrigZero[e,
+-- False]@ asks for the first alone. Its messages are its own working, so
+-- they are kept off the queue.
 trigZero :: (Kernel :> es) => Multi.Vars Expr -> Expr -> Eff es (Maybe Bool)
 trigZero vs v
   | any (hasHeadIn circularAndHyperbolic) (varList vs),
-    expansionCost v <= trigonometricBudget =
-      quietly Nothing (evaluate (apply sTrigZero [v])) <&> \case
+    atomCost v <= trigonometricBudget =
+      quietly Nothing (evaluate (apply sTrigZero (v : [Sym (systemSymbol "False") | expansionCost v > trigonometricBudget]))) <&> \case
         Num (NInt 0) -> Just True
         _ -> Nothing
   | otherwise = pure Nothing
@@ -309,27 +357,15 @@ sTrigZero = symbol "Cassini`" "TrigZero"
 
 -- | The heads of §4.11's circular and hyperbolic functions.
 circularAndHyperbolic :: [Symbol]
-circularAndHyperbolic = circular <> map systemSymbol ["Sinh", "Cosh", "Tanh", "Coth", "Sech", "Csch"]
+circularAndHyperbolic =
+  map systemSymbol ["Sin", "Cos", "Tan", "Cot", "Sec", "Csc", "Sinh", "Cosh", "Tanh", "Coth", "Sech", "Csch"]
 {-# NOINLINE circularAndHyperbolic #-}
 
--- | The heads of the six circular functions.
-circular :: [Symbol]
-circular = [sSin, sCos, sTan, sCot, sSec, sCsc]
-{-# NOINLINE circular #-}
-
-sSin, sCos, sTan, sCot, sSec, sCsc :: Symbol
-sSin = systemSymbol "Sin"
-{-# NOINLINE sSin #-}
-sCos = systemSymbol "Cos"
-{-# NOINLINE sCos #-}
-sTan = systemSymbol "Tan"
-{-# NOINLINE sTan #-}
-sCot = systemSymbol "Cot"
-{-# NOINLINE sCot #-}
-sSec = systemSymbol "Sec"
-{-# NOINLINE sSec #-}
-sCsc = systemSymbol "Csc"
-{-# NOINLINE sCsc #-}
+sRootSum, sLog :: Symbol
+sRootSum = systemSymbol "RootSum"
+{-# NOINLINE sRootSum #-}
+sLog = systemSymbol "Log"
+{-# NOINLINE sLog #-}
 
 -- | A symbol with no value that is not a built-in constant: neither
 -- @Protected@ nor @Constant@, and with no own value.
