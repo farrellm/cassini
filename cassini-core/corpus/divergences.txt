@@ -624,3 +624,14 @@ wolfram/Variables/Options/Modulus/1 D56
 # argument, giving f[2 x]; WL 15.0.1 returns f[x + x] (checked 2026-12-04),
 # as this evaluator does.
 mathics/builtin/numbers/test_algebra/test_algebra/1 Mathics3
+
+# §6.5: GroebnerBasis takes MonomialOrder -> Lexicographic,
+# DegreeLexicographic or DegreeReverseLexicographic, and Modulus; a weight
+# matrix, EliminationOrder and ParameterVariables leave it unevaluated.
+wolfram/GroebnerBasis/Options/Monomialorder/1 §6.5
+wolfram/GroebnerBasis/Options/Parametervariables/1 §6.5
+
+# stale: with no variables given, the 14.1 page reduces in the order z, y, x;
+# WL 15.0.1 reduces in x, y, z, the canonical order, through the Wolfram
+# Cloud MCP (2026-12-13), and gives this evaluator's quotients and remainder.
+wolfram/PolynomialReduce/Options/Modulus/1 stale

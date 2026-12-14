@@ -4,6 +4,14 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* Gröbner bases and side relations (DESIGN.md §6.1, §6.5, milestone 3d): `Cassini.Groebner` is
+  Buchberger's algorithm with both criteria and the sugar strategy, giving the reduced basis over
+  any field, and Cohen's division with quotients. `GroebnerBasis` and `PolynomialReduce` take
+  `MonomialOrder -> Lexicographic`, `DegreeLexicographic` or `DegreeReverseLexicographic` and a
+  prime `Modulus`, and `GroebnerBasis` eliminates variables, in WL 15.0.1's forms;
+  `PolynomialReduce[x^2 + y^2 + x, {x^2 + y^2 - 1}, {x, y}]` is `{{1}, 1 + x}`. `cassini-slow`
+  times eleven benchmark ideals, and the oracle compares bases with SymPy, and with Singular when
+  `CASSINI_SINGULAR` names it.
 * The tier-1 integration rules (DESIGN.md §6.2 tier 1, §6.5, milestone 3c):
   `Cassini.Integrate.Rules` is a few dozen rules in the Wolfram Language, loaded as built-in
   downvalues of a private head, with natives for their side conditions. `Integrate[f, x]` tries

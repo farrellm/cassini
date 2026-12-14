@@ -5,7 +5,10 @@
 -- @test/regress/@, through Cassini's 'runScript' and through Mathics3
 -- (@oracle/mathics_eval.py@); and each script in @oracle/sympy/@, whose
 -- inputs are polynomial builtins, through Cassini and SymPy
--- (@oracle/sympy_eval.py@). It compares them input by input:
+-- (@oracle/sympy_eval.py@); and, when @CASSINI_SINGULAR@ names a Singular
+-- executable, @oracle/sympy/groebner.in@ again, with each @GroebnerBasis@
+-- computed by Singular (@sympy_eval.py --singular@). It compares them input
+-- by input:
 --
 -- * outputs agree if they are structurally equal up to @Orderless@ order,
 --   or if Cassini evaluates @Equal@ of them to @True@, which is
@@ -58,9 +61,16 @@ main = do
     Nothing -> pure []
     Just python -> do
       cases <- scripts "oracle/sympy"
-      map (\(n, k, v) -> ("sympy/" <> n, k, v)) <$> against False cases (external python "oracle/sympy_eval.py")
+      map (\(n, k, v) -> ("sympy/" <> n, k, v)) <$> against False cases (external python ["oracle/sympy_eval.py"])
+  singular <- lookupEnv "CASSINI_SINGULAR"
+  singularResults <- case (withSympy, singular) of
+    (Just python, Just path) ->
+      map (\(n, k, v) -> ("singular/" <> n, k, v))
+        <$> against False [("groebner", "oracle/sympy/groebner.in")] (external python ["oracle/sympy_eval.py", "--singular", path])
+    (_, Just _) -> [] <$ putTextLn "cassini-oracle: Singular's side needs SymPy's interpreter; skipping it"
+    (_, Nothing) -> [] <$ putTextLn "cassini-oracle: CASSINI_SINGULAR is unset; skipping Singular"
   unless (isNothing withMathics && isNothing withSympy) $
-    report whitelist (mathicsResults <> sympyResults)
+    report whitelist (mathicsResults <> sympyResults <> singularResults)
   where
     available name = \case
       Nothing -> pure Nothing
@@ -140,12 +150,12 @@ divergences f = do
 
 -- | Run a script in Mathics3.
 mathics :: FilePath -> Text -> IO String
-mathics python = external python "oracle/mathics_eval.py"
+mathics python = external python ["oracle/mathics_eval.py"]
 
--- | Run a script through a driver under an interpreter.
-external :: FilePath -> FilePath -> Text -> IO String
+-- | Run a script through a driver, with its arguments, under an interpreter.
+external :: FilePath -> [String] -> Text -> IO String
 external python driver src = do
-  (_, out, err) <- readProcessWithExitCode python ["-I", driver] (toString src)
+  (_, out, err) <- readProcessWithExitCode python ("-I" : driver) (toString src)
   pure (if null out then err else out)
 
 -- | One verdict per input.

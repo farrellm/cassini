@@ -335,6 +335,7 @@ templates =
       ("indet", "Indeterminate expression `1` encountered."),
       ("lrgexp", "Exponent is out of bounds for function `1`."),
       ("ivar", "`1` is not a valid variable."),
+      ("elmvar", "Term ordering `1` is not compatible with elimination variables."),
       ("ilim", "Invalid integration variable or limit(s) in `1`."),
       ("nmod", "`1` is not valid modulo `2`."),
       ("modp", "The value of the option `1` should be a prime number or zero."),
