@@ -1,0 +1,4 @@
+Out[1]: Integrate[Times[Power[a, x], Power[b, Times[-1, Log[a], Power[Log[b], -1], x]]], x]
+Out[2]: Integrate[Times[Power[2, Times[-1, Power[Log[2], -1], x]], Power[E, x]], x]
+Out[3]: Times[Power[2, x], Power[3, x], Power[Plus[Log[2], Log[3]], -1]]
+Out[4]: Times[Power[Plus[Log[a], Times[2, Log[b]]], -1], Power[a, x], Power[b, Times[2, x]]]

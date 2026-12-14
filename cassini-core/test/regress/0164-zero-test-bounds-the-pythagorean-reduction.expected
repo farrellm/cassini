@@ -1,0 +1,1 @@
+Out[1]: Equal[Plus[-1, Times[Power[Cos[Times[5, a]], 200], Power[Cos[Times[5, b]], 200], Power[Cos[Times[5, c]], 200], Power[Cos[Times[5, d]], 200]]], 0]

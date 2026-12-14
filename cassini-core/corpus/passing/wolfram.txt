@@ -225,6 +225,7 @@ wolfram/Cos/Scope/Differentiation/1
 wolfram/Cos/Scope/FunctionIdentitiesAndSimplifications/3
 wolfram/Cos/Scope/FunctionProperties/4
 wolfram/Cos/Scope/FunctionRepresentations/1
+wolfram/Cos/Scope/Integration/1
 wolfram/Cos/Scope/SpecificValues/1
 wolfram/Coth/Scope/Differentiation/1
 wolfram/Coth/Scope/Differentiation/3
@@ -390,6 +391,7 @@ wolfram/Exp/Scope/Differentiation/1
 wolfram/Exp/Scope/Differentiation/3
 wolfram/Exp/Scope/FunctionIdentitiesAndSimplifications/1
 wolfram/Exp/Scope/FunctionIdentitiesAndSimplifications/5
+wolfram/Exp/Scope/Integration/1
 wolfram/Exp/Scope/SpecificValues/1
 wolfram/Extension/Scope/1
 wolfram/Extension/Scope/6
@@ -680,9 +682,14 @@ wolfram/Integer/Scope/1
 wolfram/Integer/Scope/2
 wolfram/Integer/Scope/3
 wolfram/Integer/Scope/5
+wolfram/Integrate/BasicExamples/1
 wolfram/Integrate/PossibleIssues/IndefiniteIntegrals/1
+wolfram/Integrate/PossibleIssues/IndefiniteIntegrals/4
+wolfram/Integrate/PossibleIssues/IndefiniteIntegrals/5
 wolfram/Integrate/PossibleIssues/IndefiniteIntegrals/6
+wolfram/Integrate/PropertiesAndRelations/2
 wolfram/Integrate/Scope/DefiniteIntegrals/10
+wolfram/Integrate/Scope/NestedIntegrals/2
 wolfram/Join/BasicExamples/1
 wolfram/Join/BasicExamples/2
 wolfram/Join/GeneralizationsAndExtensions/1
@@ -852,6 +859,7 @@ wolfram/Log/Scope/Differentiation/2
 wolfram/Log/Scope/Differentiation/4
 wolfram/Log/Scope/Differentiation/5
 wolfram/Log/Scope/FunctionProperties/1
+wolfram/Log/Scope/Integration/1
 wolfram/Log/Scope/SpecificValues/1
 wolfram/Log/Scope/SpecificValues/3
 wolfram/Log/Scope/SpecificValues/4
@@ -1577,6 +1585,7 @@ wolfram/Sin/Scope/FunctionIdentitiesAndSimplifications/2
 wolfram/Sin/Scope/FunctionIdentitiesAndSimplifications/3
 wolfram/Sin/Scope/FunctionProperties/4
 wolfram/Sin/Scope/FunctionRepresentations/1
+wolfram/Sin/Scope/Integration/1
 wolfram/Sin/Scope/SpecificValues/1
 wolfram/Sin/Scope/SpecificValues/2
 wolfram/Slot/Applications/1
@@ -1696,6 +1705,7 @@ wolfram/Tanh/Scope/FunctionIdentitiesAndSimplifications/3
 wolfram/Tanh/Scope/FunctionProperties/3
 wolfram/Tan/Scope/Differentiation/1
 wolfram/Tan/Scope/FunctionProperties/4
+wolfram/Tan/Scope/Integration/1
 wolfram/TernaryListPlot/Applications/Geology/1
 wolfram/TernaryListPlot/Applications/Geology/2
 wolfram/TernaryListPlot/Options/Plotmarkers/1

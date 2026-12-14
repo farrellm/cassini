@@ -34,15 +34,19 @@ module Cassini.Simplify.Trig
     expandTrigRules,
     trigSubstitute,
     simplifyTrig,
+    zeroByAtoms,
     isTrigExpanded,
     isTrigContracted,
   )
 where
 
-import Cassini.Core.Expr (Expr, mkRational, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Times)
+import Cassini.Core.Expr (Expr, apply, mkApp, mkRational, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Times)
 import Cassini.Core.Symbol (sPower, sTimes)
+import Cassini.Poly.Convert (fromPolynomial, rationalVariables, toRationalFunction)
+import Cassini.Poly.Multi (Lex)
+import Cassini.Poly.Multi qualified as Multi
 import Cassini.Simplify.Automatic (Undefined (..))
-import Cassini.Simplify.Elementary (Fn (..), call, everyNode, fnOf, negateE, plus, power, rebuildArgs, rebuildE, subterms, times)
+import Cassini.Simplify.Elementary (Fn (..), call, everyNode, fnOf, fnSymbol, negateE, plus, power, rebuildArgs, rebuildE, subterms, times)
 import Cassini.Simplify.Rational (algebraicExpand, algebraicExpandFrom, choose, denominator', expandMainOp, isAlgebraicExpanded, isAlgebraicExpandedNode, numerator', rationalizeExpression)
 import Cassini.Structure (angleTerms)
 
@@ -345,6 +349,57 @@ simplifyTrig u = do
       case d of
         Num _ -> expandMainOp q
         _ -> pure q
+
+-- | Whether an expression is 0 by the Pythagorean identities alone, each
+-- argument of a circular or hyperbolic function held whole: the functions
+-- written as sines and cosines ('trigSubstitute'), the numerator read as a
+-- polynomial in them, and every @Cos[a]^k@ and @Cosh[a]^k@, @k ≥ 2@,
+-- rewritten by @Cos[a]^2 = 1 - Sin[a]^2@ and @Cosh[a]^2 = 1 + Sinh[a]^2@.
+-- Nothing is evaluated: the reader takes the rewrite as it is built, so it
+-- builds no zeroth power, which the reader would take for a variable.
+-- 'True' is an identity over ℂ; 'False' proves nothing, since two arguments
+-- that differ by a constant are dependent. It decides @Sin[a]^3 =
+-- Sin[a] (1 - Cos[a]^2)@ for @a = π/12 - 3x@, which 'simplifyTrig' loses by
+-- expanding the argument into @Sin[π/12]@ and @Cos[π/12]@, as radicals:
+-- the first stage of @isZero@'s layer 3′ (DESIGN.md §5.6). A numerator
+-- whose reduction would pass 'atomsBudget' terms is 'False', unread.
+zeroByAtoms :: Expr -> Bool
+zeroByAtoms u = fromMaybe False $ do
+  w <- rightToMaybe (trigSubstitute u)
+  n <- numeratorIn w
+  guard (reducedTerms n <= atomsBudget)
+  Multi.isZero <$> numeratorIn (reduce (fromPolynomial n))
+  where
+    numeratorIn v = fst <$> toRationalFunction @Lex (rationalVariables v) v
+    -- A bound on the terms of the reduced numerator: each @Cos[a]^k@ or
+    -- @Cosh[a]^k@ becomes a power of a binomial, of @⌊k/2⌋ + 1@ terms.
+    reducedTerms p = foldl' (\c (monomial, _) -> capped (c + foldl' (\t (a, e) -> capped (t * reducedPower a e)) 1 monomial)) 0 (Multi.toTerms p)
+    reducedPower a e
+      | e >= 2, Call f [_] <- a, Just fn <- fnOf f, fn `elem` [Cos, Cosh] = toInteger e `div` 2 + 1
+      | otherwise = 1
+    capped = min (atomsBudget + 1)
+    reduce = \case
+      Power c@(Call f [a]) (Int_ k)
+        | k >= 2,
+          Just fn <- fnOf f,
+          Just (s, sign) <- case fn of
+            Cos -> Just (Sin, -1)
+            Cosh -> Just (Sinh, 1)
+            _ -> Nothing ->
+            Times ([c | odd k] <> [Power (Plus [Int_ 1, Times [Int_ sign, Power (apply (fnSymbol s) [a]) (Int_ 2)]]) (Int_ (k `div` 2))])
+      App h as -> mkApp h (fmap reduce as)
+      v -> v
+
+-- | 'zeroByAtoms'' budget on the terms of the reduced numerator. Each
+-- @Cos[a]^k@ in a monomial multiplies its terms by @⌊k/2⌋ + 1@, so
+-- @Cos[5 a]^200 Cos[5 b]^200 Cos[5 c]^200 Cos[5 d]^200 - 1@, which
+-- 'Cassini.Zero''s gate counts as one term of degree 800, would expand to
+-- 101⁴. Within it the stage took 0.35 s at most of the inputs measured
+-- (@Cos[a]^90 Cos[b]^90 Cos[c]^90 - 1@, 97,336 terms), and the Rubi suite's
+-- trigonometric folder reaches 25,794. 'False' proves nothing, so skipping
+-- is never a wrong answer (D54).
+atomsBudget :: Integer
+atomsBudget = 100000
 
 -- | Definition 7.4, strengthened per §7.1 Exercise 8 and extended to the
 -- hyperbolic pair, outside the arguments of a sine or cosine (D51): no

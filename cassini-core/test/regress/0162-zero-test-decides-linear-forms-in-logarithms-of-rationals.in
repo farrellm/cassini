@@ -1,0 +1,8 @@
+(* The zero test read each Log of a rational as a variable of its own, so it could not see that Log[4] - 2 Log[2] is 0, and the tier-1 rule for F^v G^w, guarded by !EqQ, integrated 4^x 2^(-2 x) and Sqrt[2]^x 2^(-x/2) to a zero denominator (PR 42's review). Layer 2′ now writes every Log of a positive product of rational powers of rationals over one coprime basis, so layer 3 proves such an identity, and proves a non-zero linear form in those logarithms not zero, by Baker's theorem (DESIGN.md §5.6). WL 15.0.1 gives True, False, True, True for Out[1]-[4] (checked 2026-12-13 through the Wolfram Cloud MCP), and x for Out[5] and Out[6], which cassini leaves unevaluated, as for regression case 0158: it does not evaluate the integrand to a constant first. Out[7] is the rule's ordinary answer; WL writes 6^x/Log[6]. *)
+Equal[Plus[Log[4], Times[-2, Log[2]]], 0]
+Equal[Plus[Log[2], Log[3]], 0]
+Equal[Log[6], Plus[Log[2], Log[3]]]
+Equal[Log[Power[2, Rational[1, 2]]], Times[Rational[1, 2], Log[2]]]
+Integrate[Times[Power[4, x], Power[2, Times[-2, x]]], x]
+Integrate[Times[Power[Power[2, Rational[1, 2]], x], Power[2, Times[Rational[-1, 2], x]]], x]
+Integrate[Times[Power[2, x], Power[3, x]], x]

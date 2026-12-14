@@ -1,5 +1,6 @@
 -- | @cassini-slow@ (DESIGN.md §7.1, §8.5): factorization and the modular
--- GCD rungs at sizes too large for every commit, each under a timeout, run
+-- GCD rungs at sizes too large for every commit, and milestone 3c's
+-- tier-1 integration problem list (§6.2), each under a timeout, run
 -- nightly (D45). A case here checks an answer, as @cassini-test@ does, and
 -- fails if it runs past its timeout: a superlinear algorithm without one
 -- eventually becomes a hang no one sees.
@@ -17,6 +18,7 @@ import Data.Semiring qualified as S
 import Test.Inputs (coefficients, dense, multiPair)
 import Test.Tasty (defaultMain, localOption, mkTimeout, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
+import Test.Tier1 qualified as Tier1
 
 main :: IO ()
 main =
@@ -75,7 +77,8 @@ main =
                 let (p, q) = multiPair @Integer 4
                     g = gcdWith Subresultant p q
                  in (gcdWith Brown p q, gcdWith Zippel p q) @?= (g, g)
-            ]
+            ],
+          Tier1.tests
         ]
 
 -- | The product of each factor to its power.

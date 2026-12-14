@@ -4,6 +4,40 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* The tier-1 integration rules (DESIGN.md §6.2 tier 1, §6.5, milestone 3c):
+  `Cassini.Integrate.Rules` is a few dozen rules in the Wolfram Language, loaded as built-in
+  downvalues of a private head, with natives for their side conditions. `Integrate[f, x]` tries
+  rational integration first and the rules after it, so it now integrates polynomials and powers
+  of linear bases with parameters, exponentials, logarithms, and sines, cosines, tangents,
+  cotangents, secants and cosecants of a linear argument, their powers and products, and a
+  polynomial times any of them. Of the 346 problems of the Rubi test suite's independent suites
+  in those families, committed before the rules, 341 are solved and checked by `D ∘ ∫ ≡ id` in
+  `cassini-slow`; the other five need `PolyLog` (D21).
+* The full Rubi test suite, 72,253 problems, is a `cassini-corpus` source under a ratchet
+  (§7.8, D58), with 9,175 of its 61,019 in-scope problems solved and none failed: its independent
+  suites run from the vendored copy, and `corpus/fetch.sh --rubi` fetches the rest, which a nightly
+  job of its own runs under a five-hour budget.
+* `isZero` decides more (§5.6). Layer 3‴ writes each base's powers through one variable, so
+  `D[(1 + x)^(3/2), x] == 3/2 Sqrt[1 + x]` and `a^(2 k x) == (a^(k x))^2` are `True`; its reading
+  is `Cassini.Poly.Convert.commonPowerNumerator`. Layer 3′ first holds each circular or
+  hyperbolic function's argument whole, so `Tan[Pi/4 + 3 x]^2 + 1 == Sec[Pi/4 + 3 x]^2` is
+  `True`, which expanding the argument lost. Layer 2″ replaces a `RootSum` of a form rational in
+  the root by its trace (`Cassini.Poly.Trace`), so `D` of an antiderivative holding one is read
+  as the rational function it is, parameters included; the Rubi judge now checks such an answer
+  as it checks any other. Layer 2′ writes logarithms of rationals over one coprime basis, so
+  `Log[4] == 2 Log[2]` is `True`, and a non-zero linear form in them, `Log[2] + Log[3] == 0`, is
+  `False`.
+* Fixed: `isZero` could exhaust memory on a product of several powers of sums. Layer 3‴'s budget
+  took the largest factor's cost where the expansion multiplies them, so
+  `(1 + x)^(81/2) (1 + y)^(81/2) (1 + z)^(81/2) (1 + w)^(81/2) (1 + v)^(81/2) - 1 == 0` did not
+  finish; and layer 3′'s first stage expanded `Cos[a]^k` as `(1 - Sin[a]^2)^(k/2)` with no budget,
+  so `Cos[5 a]^200 Cos[5 b]^200 Cos[5 c]^200 Cos[5 d]^200 - 1 == 0` did not either. Both stay
+  unevaluated, as in WL (§5.6).
+* Fixed: `isZero` took tens of seconds on a product of high powers of sines or cosines, as
+  `Cos[a]^90 Cos[b]^90 Cos[c]^90 - 1 == 0` did in 38 s: layer 3′'s budget counted each power as
+  one term, which `Simplify_trig`'s contraction writes as ⌊n/2⌋ + 1. It now stays unevaluated at
+  once, as in WL (§5.6).
+
 * Rational integration (DESIGN.md §6.2 tier 2, §6.5, milestone 3b): `Cassini.Integrate.Rational`
   integrates any rational function over ℚ, by Hermite reduction (Mack's linear version) and the
   Lazard–Rioboo–Trager algorithm, its logarithmic part a formal sum over the roots of polynomials
@@ -19,6 +53,34 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   faster than `k²`, so `Integrate[(1 + x)^3000, x]` took 3 s and `(1 + x)^1000000` did not finish.
   For `k ≥ 3` or `k ≤ −2` it writes `(a x + b)^(k+1)/(a (k+1))`, as WL 15.0.1 does, also as a term
   of a sum or times factors free of `x` (regression case 0157).
+* Fixed: a by-parts integral with a large exponent, such as `Integrate[x^400 E^x, x]` or
+  `Integrate[Log[x]^400, x]`, passed `$RecursionLimit` in the tier-1 rules and turned the whole
+  input into `TerminatedEvaluation["RecursionLimit"]`. `Integrate` now catches the limit from its
+  own rules and stays unevaluated (DESIGN.md §6.2, D59).
+* Fixed: the tier-1 rule for `F^v G^w` divided by `D[v, x] Log[F] + D[w, x] Log[G]` without
+  checking it, so `Integrate[E^x 2^(-x/Log[2]), x]` was `DirectedInfinity[]` with `Power::infy`.
+  The rule now requires the sum not to be zero, and `Integrate` stays unevaluated when the zero
+  test proves it is (regression case 0158).
+* Fixed: the zero test's layer 3‴ expanded with no bound, so `(Sqrt[x] + 1)^20000 == 0` and
+  `(1 + x)^(200001/2) == 0` did not finish, and nor did the integration rules' `EqQ` and `NeQ` on
+  them. Each of its expansions is now skipped past a budget, for an undecided answer, as layer 3′'s
+  is (regression case 0159).
+* Fixed: `(1/2)^x` and `Log[1/2]` stayed as written, so `Log[1/2] + Log[2]` was not 0 and
+  `Integrate[2^x (1/2)^x, x]` had a zero denominator. As in WL 15.0.1, `(1/n)^e` is now `n^(-e)`
+  for a non-numeric `e`, and `Log[p/q]` is `-Log[q/p]` for `0 < p < q`, so the product is 1 and
+  its integral `x` (regression case 0160).
+* Fixed: the tier-1 rule for `F^v G^w` still divided by zero when the zero test could not see two
+  logarithms of rationals were dependent, so `Integrate[4^x 2^(-2 x), x]` was
+  `2^(-2 x) 4^x/(-2 Log[2] + Log[4])`. The zero test now decides a linear form in logarithms of
+  rationals both ways, and `Integrate` stays unevaluated (regression case 0162).
+* Fixed: the Rubi corpus counted an answer holding a `RootSum` as solved by an exact check that
+  integrates the integrand again and never reads the answer, so an answer the tier-1 rules wrote
+  around a `RootSum`, for a rational integrand past the dense limit, could be counted solved
+  however wrong. The check now applies only when the answer is the one rational integration
+  writes, and such an answer is otherwise undecided. No listed problem changed.
+* Fixed: in `cassini-corpus`, an exception from one Rubi problem killed its worker thread, and the
+  run then waited forever without printing its table or ratchet result. The problem is now recorded
+  as failed, and the worker always signals the main thread when it stops.
 
 * Fixed: `D` through a `RootSum` applied every form to one fixed root variable, so a `RootSum`
   nested in another's form conflated the two roots, and the derivative of

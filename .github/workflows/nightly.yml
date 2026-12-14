@@ -1,8 +1,9 @@
 # DESIGN.md §2.8, D45: the suites too slow or too dependent for every commit.
 # The random-seed property run and cassini-slow, cassini-corpus over the
-# vendored Expreduce corpus and the fetched Mathics3 one, cassini-oracle
-# against Mathics3 at the version its manifests were read against, and every
-# benchmark (§8.6). The Wolfram documentation corpus is never on a runner
+# vendored Expreduce and SymPy corpora and the fetched Mathics3 one,
+# cassini-oracle against Mathics3 at the version its manifests were read
+# against, every benchmark (§8.6), and the full Rubi test suite in a job of
+# its own (D58). The Wolfram documentation corpus is never on a runner
 # (§7.9).
 name: Nightly
 
@@ -181,9 +182,59 @@ jobs:
         working-directory: cassini-core
         run: corpus/fetch.sh "$GITHUB_WORKSPACE/.venv/bin/python"
 
-      # The Expreduce corpus is vendored; the Wolfram one is absent, and skipped.
+      # The Expreduce and SymPy corpora are vendored; the Wolfram one is
+      # absent, and skipped. Rubi is the next job's.
       - name: Corpus ratchet
-        run: cabal test cassini-corpus $CABAL_FLAGS --test-show-details=direct
+        run: |
+          cabal test cassini-corpus $CABAL_FLAGS --test-show-details=direct \
+            --test-options="--source expreduce --source mathics --source sympy"
 
       - name: Oracle
         run: CASSINI_MATHICS_PYTHON="$GITHUB_WORKSPACE/.venv/bin/python" cabal test cassini-oracle $CABAL_FLAGS --test-show-details=direct
+
+  # The full Rubi test suite, 72,253 problems, under its ratchet (§7.8, D58):
+  # a job of its own, so a run cut short loses nothing of the other corpora's.
+  # cassini-corpus gives it five hours of wall clock and runs the ratchet's
+  # problems first; a problem the budget does not reach is reported as not
+  # run, and is no failure. The run's time is in its report.
+  rubi:
+    name: The Rubi test suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: haskell-actions/setup@0f8e8c99d88aeb3fbfd523f1ef2c6f762d10d64d # v2
+        id: setup
+        with:
+          ghc-version: ${{ env.GHC_VERSION }}
+          cabal-version: ${{ env.CABAL_VERSION }}
+          cabal-update: true
+
+      # rounded, cassini-test's second precision, binds MPFR (§7.3); the
+      # build plan, which every suite shares, needs it
+      - name: Install MPFR
+        run: sudo apt-get install --yes --no-install-recommends libmpfr-dev
+
+      - name: Resolve the build plan
+        run: cabal build all $CABAL_FLAGS --dry-run
+
+      - name: Restore the cabal store
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ steps.setup.outputs.cabal-store }}
+          key: ${{ runner.os }}-ghc-${{ env.GHC_VERSION }}-doctest-${{ env.DOCTEST_VERSION }}-${{ hashFiles('dist-newstyle/cache/plan.json') }}
+          restore-keys: ${{ runner.os }}-ghc-${{ env.GHC_VERSION }}-doctest-${{ env.DOCTEST_VERSION }}-
+
+      - name: Build
+        run: cabal build cassini-corpus $CABAL_FLAGS
+
+      # fetch.sh clones the suite at the vendored commit, from cassini-core/.
+      - name: Fetch the Rubi test suite
+        working-directory: cassini-core
+        run: corpus/fetch.sh --rubi
+
+      - name: Rubi ratchet
+        run: |
+          cabal test cassini-corpus $CABAL_FLAGS --test-show-details=direct \
+            --test-options="--source rubi"

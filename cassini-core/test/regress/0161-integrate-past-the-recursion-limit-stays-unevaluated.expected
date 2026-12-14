@@ -1,0 +1,5 @@
+Out[1]: Integrate[Times[Power[E, x], Power[x, 400]], x]
+Out[2]: Integrate[Power[Log[x], 400], x]
+Out[3]: List[1, Integrate[Times[Sin[x], Power[x, 400]], x]]
+Out[4]: Plus[1, TerminatedEvaluation["RecursionLimit"]]
+Message[4]: $RecursionLimit::reclim

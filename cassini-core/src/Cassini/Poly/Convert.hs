@@ -27,6 +27,7 @@ module Cassini.Poly.Convert
     variables,
     rationalVariables,
     toRationalFunction,
+    commonPowerNumerator,
     nonZeroAtSample,
     symbolicPower,
     isPolynomialGPE,
@@ -36,11 +37,11 @@ module Cassini.Poly.Convert
 where
 
 import Cassini.Algebra.Rational (Q (..))
-import Cassini.Core.Expr (Expr, mkPlus, mkRational, mkTimes, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Times)
-import Cassini.Core.Symbol (sPlus, sPower, sTimes)
+import Cassini.Core.Expr (Expr, mkApp, mkPlus, mkRational, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Sym, pattern Times)
+import Cassini.Core.Symbol (sPlus, sPower, sTimes, symbol)
 import Cassini.Number (toRational')
 import Cassini.Number.Integer (powMod)
-import Cassini.Poly.Multi (MonomialOrder, Multi, Vars)
+import Cassini.Poly.Multi (Lex, MonomialOrder, Multi, Vars)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Structure (freeOf)
 import Data.Map.Strict qualified as Map
@@ -183,6 +184,69 @@ symbolicPower = \case
 -- [x]
 rationalVariables :: Expr -> Vars Expr
 rationalVariables = variablesBy (/= 0)
+
+-- | The numerator of an expression read with each base's powers written
+-- through one variable, as §5.6's layer 3‴ reads it: for a base @b@ with no
+-- fractional power in it and the non-numeric part @m@ of a term @c m@ of an
+-- exponent, a fresh @t = b^(m/Q)@, @Q@ the least common denominator of
+-- those @c@s, so that @b^(c m) = t^(c Q)@; and where @m@ is 1, @t^k@ for
+-- @k ≥ Q@ reduced to @t^(k mod Q) b^(k div Q)@, and the result read again.
+-- Under principal powers both are identities, so a zero numerator is
+-- zero. 'Nothing' when the expression has no such power, when a reading
+-- fails, or when the predicate rejects the expression a reading would
+-- expand. This is the reading D55 asks of @Together@ and
+-- @FactorSquareFree@ (@x@ as @(x^(1/2))^2@), which they do not use yet.
+commonPowerNumerator :: (Expr -> Bool) -> Expr -> Maybe (Multi Expr Lex Q)
+commonPowerNumerator within v = do
+  guard (not (null keys))
+  n <- numeratorOf (substitute v)
+  numeratorOf (reduce (fromPolynomial n))
+  where
+    numeratorOf u = do
+      guard (within u)
+      fst <$> toRationalFunction (rationalVariables u) u
+    -- each (base, monomial) with the least common denominator of its
+    -- coefficients, and its variable
+    keys =
+      zipWith
+        (\i ((b, m), q) -> ((b, m), (q, Sym (symbol "Cassini`Convert`" ("t" <> show i)))))
+        [1 :: Int ..]
+        (Map.toList (Map.fromListWith lcm [((b, m), denominator c) | Power b e <- powers v, radicalFree b, (c, m) <- exponentTerms e]))
+    keyMap = Map.fromList keys
+    powers u = case u of
+      Power b e | not (isInteger e) -> u : powers b <> powers e
+      App h as -> powers h <> concatMap powers (toList as)
+      _ -> []
+    isInteger = \case
+      Int_ _ -> True
+      _ -> False
+    radicalFree b = null (powers b)
+    -- an exponent's terms, each a rational coefficient and the rest (1 for
+    -- a number)
+    exponentTerms e = map term (case e of Plus ts -> ts; _ -> [e])
+    term = \case
+      Num n -> (toRational' n, Int_ 1)
+      Times (Num n : rest) -> (toRational' n, mkTimes rest)
+      t -> (1, t)
+    substitute u = case u of
+      Power b e
+        | not (isInteger e),
+          Just parts <- traverse (\(c, m) -> (\(q, t) -> Power t (Int_ (numerator (c * fromInteger q)))) <$> Map.lookup (b, m) keyMap) (exponentTerms e) ->
+            Times parts
+      App h as -> mkApp (substitute h) (fmap substitute as)
+      _ -> u
+    -- t^k, k ≥ Q, for a numeric exponent's variable: t^(k mod Q) b^(k div Q)
+    reductions = Map.fromList [(t, (q, b)) | ((b, Int_ 1), (q, t)) <- keys]
+    reduce u = case u of
+      Power t (Int_ k) | Just r <- reduced t k -> r
+      Sym _ | Just r <- reduced u 1 -> r
+      App h as -> mkApp (reduce h) (fmap reduce as)
+      _ -> u
+    reduced t k = do
+      (q, b) <- Map.lookup t reductions
+      guard (k >= q)
+      -- no zeroth power, which the reader would take for a variable
+      Just (Times ([Power t (Int_ (k `mod` q)) | k `mod` q /= 0] <> [Power b (Int_ (k `div` q))]))
 
 -- | An expression as a quotient of polynomials in the given variables,
 -- neither reduced nor normalized; 'Nothing' if it is not a rational
