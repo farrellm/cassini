@@ -5950,7 +5950,8 @@ order.
 - **Benchmark**: §8.5's table, in `cassini-slow`. The normal strategy's blow-up in lex is why sugar
   is the default (§6.1).
 - **Oracle**: `oracle/sympy/groebner.in` against SymPy, and against Singular when it is named
-  (§7.5). Singular is not installed on the machine that built this, so its side has not run here.
+  (§7.5). All 20 inputs agree with SymPy, and Singular's 13 bases (Singular 4.4.1, Arch's
+  `extra/singular`) are identical to SymPy's.
 - **Corpus**: 19 in scope of the two pages' 36 cases; 16 pass, and three are divergences: a weight
   matrix and `ParameterVariables` (§6.5), and a stale answer from 14.1's variable order. With
   `Modulus/Scope/3` and one case each of `PolynomialQuotient`'s and `PolynomialRemainder`'s pages,
