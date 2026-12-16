@@ -1,0 +1,4 @@
+(* GroebnerBasis read E^x and E^(-x), or x and Sqrt[x], as independent variables, and lost the relation between them: GroebnerBasis[{E^x - 2, E^(-x) - 1}, {E^x}] gave a basis of two, where the ideal is the whole ring. Two generalized variables that are powers of one base, with exponents a rational multiple of each other, now leave it unevaluated (DESIGN.md §6.5). WL 15.0.1 relates them and answers {1} to both (checked 2026-12-16 through the Wolfram Cloud MCP); E^x and E^y stay independent, and WL gives the third {-2 + E^y, -1 + E^x}, as this does. *)
+GroebnerBasis[List[Plus[Power[E, x], -2], Plus[Power[E, Times[-1, x]], -1]], List[Power[E, x]]]
+GroebnerBasis[List[Plus[Power[x, Rational[1, 2]], -1], Plus[x, -2]], List[x]]
+GroebnerBasis[List[Plus[Power[E, x], -1], Plus[Power[E, y], -2]], List[Power[E, x], Power[E, y]]]

@@ -326,3 +326,7 @@ polynomial 24 D8
 # (through the Wolfram Cloud MCP, 2026-12-10).
 0155-integrate-a-constant-variable-is-ilim 1 Mathics3
 0155-integrate-a-constant-variable-is-ilim 4 Mathics3
+# Mathics3: GroebnerBasis with E^x and E^y as its variables stays unevaluated;
+# WL 15.0.1 gives {-2 + E^y, -1 + E^x}, as this evaluator does (through the
+# Wolfram Cloud MCP, 2026-12-16, as the case says).
+0166-groebner-basis-refuses-two-powers-of-one-base 3 Mathics3

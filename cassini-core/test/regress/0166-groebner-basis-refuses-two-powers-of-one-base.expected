@@ -1,0 +1,3 @@
+Out[1]: GroebnerBasis[List[Plus[-2, Power[E, x]], Plus[-1, Power[E, Times[-1, x]]]], List[Power[E, x]]]
+Out[2]: GroebnerBasis[List[Plus[-1, Power[x, Rational[1, 2]]], Plus[-2, x]], List[x]]
+Out[3]: List[Plus[-2, Power[E, y]], Plus[-1, Power[E, x]]]

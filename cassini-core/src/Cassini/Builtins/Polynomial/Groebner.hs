@@ -28,9 +28,12 @@
 --   content times its primitive part, over its denominator's.
 --
 -- An input that is no polynomial in its generalized variables, or has one
--- that is a reciprocal, such as @1/x@, leaves the call unevaluated. WL reads
--- @x^-1@ as a variable related to @x@: @GroebnerBasis[{1/x + y, x - 1},
--- {x, y}]@ is @{1 + y, -1 + x, -1 + x^-1}@ there (§6.5).
+-- that is a reciprocal, such as @1/x@, or an equation, leaves the call
+-- unevaluated. WL reads @x^-1@ as a variable related to @x@:
+-- @GroebnerBasis[{1/x + y, x - 1}, {x, y}]@ is
+-- @{1 + y, -1 + x, -1 + x^-1}@ there (§6.5). So does @GroebnerBasis@ with
+-- two powers of one base, such as @E^x@ and @E^(-x)@ or @x@ and
+-- @Sqrt[x]@, which WL relates and independent variables would not.
 module Cassini.Builtins.Polynomial.Groebner (definitions) where
 
 import Cassini.Algebra.Modular (Fp, residue, toFp, withPrime)
@@ -38,7 +41,7 @@ import Cassini.Algebra.Rational (Q (..))
 import Cassini.Attributes (Attribute (..))
 import Cassini.Builtins.Define (Definition, args, define, down, message)
 import Cassini.Builtins.Polynomial.RationalTerm (integerParts, isRule)
-import Cassini.Core.Expr (Expr, apply, mkPlus, mkRational, mkTimes, pattern Call, pattern Int_, pattern Num, pattern Power, pattern Sym)
+import Cassini.Core.Expr (Expr, apply, mkPlus, mkRational, mkTimes, pattern Call, pattern Int_, pattern Num, pattern Power, pattern Sym, pattern Times)
 import Cassini.Core.Symbol (sList, sRule, sRuleDelayed, systemSymbol)
 import Cassini.Eval.Kernel (Kernel)
 import Cassini.Groebner (divide, groebnerBasis)
@@ -137,16 +140,42 @@ variableList e = do
 
 -- | The generalized variables of the expressions that are not given, in
 -- canonical order; 'Nothing' if one is a reciprocal, such as @x^-1@, which
--- WL reads as a variable related to @x@ and this does not read at all.
+-- WL reads as a variable related to @x@ and this does not read at all, or
+-- an equation, which is no polynomial: @PolynomialReduce[x, {x == 1}, {x}]@
+-- and @GroebnerBasis[{x == y == z}]@ are unevaluated in WL.
 othersOf :: [Expr] -> [Expr] -> Maybe [Expr]
 othersOf given es = do
   let found = Set.fromList (concatMap (varList . variables) es)
-  guard (not (any reciprocal found))
+  guard (not (any reciprocal found) && not (any equation found))
   pure (Set.toAscList (found Set.\\ Set.fromList given))
   where
     reciprocal = \case
       Power _ (Num n) -> toRational' n < 0
       _ -> False
+    equation = \case
+      Call h _ -> h == systemSymbol "Equal"
+      _ -> False
+
+-- | Whether two of the expressions' generalized variables are powers of one
+-- base whose exponents are a rational multiple of each other, such as
+-- @E^x@ and @E^(-x)@, or @x@ and @Sqrt[x]@: each is a power of a third, and
+-- read as independent variables they lose that relation, so that
+-- @GroebnerBasis[{E^x - 2, E^(-x) - 1}]@, whose ideal is the whole ring in
+-- WL, would have a basis of two.
+relatedPowers :: [Expr] -> Bool
+relatedPowers es =
+  let keys = map key (ordNub (concatMap (varList . variables) es))
+   in length (ordNub keys) < length keys
+  where
+    key = \case
+      Power b e -> (b, symbolic e)
+      v -> (v, [])
+    -- the exponent without its rational coefficient
+    symbolic = \case
+      Num _ -> []
+      Times (Num _ : fs) -> fs
+      Times fs -> fs
+      e -> [e]
 
 -- | Each expression as a polynomial in the layout; 'Nothing' if one is not.
 readAll :: (MonomialOrder ord) => Vars Expr -> [Expr] -> Maybe [Multi Expr ord Q]
@@ -195,6 +224,7 @@ basis :: Options -> [Expr] -> Maybe [Expr] -> [Expr] -> Maybe Expr
 basis opts ps given eliminated = withOrder opts.oOrder $ \(_ :: Proxy ord) -> do
   let named = eliminated <> fromMaybe [] given
   others <- othersOf named ps
+  guard (not (relatedPowers ps))
   let layout = Multi.vars (named <> others)
       eliminating :: [Multi Expr ord k] -> [Multi Expr ord k]
       eliminating = filter (all (`notElem` eliminated) . Multi.occurring)

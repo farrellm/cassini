@@ -282,6 +282,9 @@ answers =
     ("PolynomialReduce[x^2, {}, {x}]", "{{}, x^2}"),
     ("PolynomialReduce[0, {x}, {x}]", "{{0}, 0}"),
     ("PolynomialReduce[Sin[t]^2, {Sin[t]^2 + Cos[t]^2 - 1}, {Sin[t], Cos[t]}]", "{{1}, 1 - Cos[t]^2}"),
+    -- an equation is no polynomial: WL leaves these unevaluated, with ::poly
+    ("PolynomialReduce[x, {x == 1}, {x}]", "PolynomialReduce[x, {x == 1}, {x}]"),
+    ("GroebnerBasis[{x^2 - 1, x == y == z}, {x, y, z}]", "GroebnerBasis[{-1 + x^2, x == y == z}, {x, y, z}]"),
     -- other variables are coefficients, from ℚ of them
     ("PolynomialReduce[x, {a x - 1}, {x}]", "{{a^(-1)}, a^(-1)}"),
     ("PolynomialReduce[x^2 + a x + b, {x - c}, {x}]", "{{a + c + x}, b + a*c + c^2}"),
@@ -300,11 +303,14 @@ answers =
 
 -- | Inputs where this system departs from WL, each recorded in §6.5 and
 -- left unevaluated: a reciprocal among the generalized variables, which WL
--- reads as a variable related to @x@; a composite modulus; and a modulus
--- with parameters.
+-- reads as a variable related to @x@; two powers of one base; a composite
+-- modulus; and a modulus with parameters.
 departures :: [(Text, Text)]
 departures =
   [ ("GroebnerBasis[{1/x + y, x - 1}, {x, y}]", "{1 + y, -1 + x, -1 + x^(-1)}"),
+    -- two powers of one base, which WL relates
+    ("GroebnerBasis[{E^x - 2, E^(-x) - 1}, {E^x}]", "{1}"),
+    ("GroebnerBasis[{Sqrt[x] - 1, x - 2}, {x}]", "{1}"),
     -- WL answers {3 + x^2}; ℤ/4 is no field
     ("GroebnerBasis[{x^2 - 1}, {x}, Modulus -> 4]", "{-1 + x^2}"),
     -- WL answers {{1 + x}, 1 + a}; no 𝔽ₚ(params)

@@ -1,0 +1,3 @@
+(* PolynomialReduce read an equation as a generalized variable, so PolynomialReduce[x, {x == 1}, {x}] gave {{(x == 1)^-1 x}, 0}; GroebnerBasis, which takes a two-sided equation as its difference, did the same with x == y == z. An equation among the generalized variables now leaves either unevaluated, as WL 15.0.1 does, with ::poly (checked 2026-12-16 through the Wolfram Cloud MCP). *)
+PolynomialReduce[x, List[Equal[x, 1]], List[x]]
+GroebnerBasis[List[Plus[Power[x, 2], -1], Equal[x, y, z]], List[x, y, z]]

@@ -4207,6 +4207,12 @@ WL has that they do not, each left unevaluated:
 - **A reciprocal as a variable.** WL reads `1/x` in `GroebnerBasis[{1/x + y, x - 1}, {x, y}]` as
   a variable tied to `x` and answers `{1 + y, -1 + x}`; this reads no reciprocal at all, since a
   polynomial over ℚ has none, rather than read it as a fresh symbol and lose the relation.
+- **Two powers of one base**, whose exponents are a rational multiple of each other: `E^x` and
+  `E^(-x)`, or `x` and `Sqrt[x]`. WL relates them, and `GroebnerBasis[{E^x - 2, E^(-x) - 1}]` is
+  `{1}` there; read as independent variables they would give a basis of two, so `GroebnerBasis`
+  refuses them. `E^x` and `E^y` stay two variables, as in WL. An equation among the generalized
+  variables, such as `PolynomialReduce[x, {x == 1}, {x}]`, is unevaluated in both, WL with
+  `::poly`.
 - **The other options**: a weight matrix or `EliminationOrder` for `MonomialOrder`,
   `ParameterVariables`, `CoefficientDomain`, `Method`, `Sort` and `Tolerance`. The corpus lists
   the pages' cases as divergences.
@@ -5943,7 +5949,7 @@ x, {x^2 + y^2 - 1}, {x, y}]` is `{{1}, 1 + x}`. Every worked example of Cohen's 
 computed answer reproduces (Examples 8.1–8.59), as does the `Groebner` row, at 1000 tests in each
 order.
 
-- **Tests.** `test/Test/Cassini/Groebner.hs`: the `Groebner` row (§7.3), Cohen's examples, and 61
+- **Tests.** `test/Test/Cassini/Groebner.hs`: the `Groebner` row (§7.3), Cohen's examples, and 63
   answers of WL 15.0.1 through the builtins.
 - **A misprint in the source**: Cohen's Example 8.2 prints `(8.10)` without its `+ 982`; WL agrees
   with the computation, and `references/papers/textbooks/CLAUDE.md` records it.
