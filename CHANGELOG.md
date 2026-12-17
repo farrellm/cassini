@@ -4,6 +4,10 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* `GroebnerBasis` read a power with a fractional exponent as an independent variable, so
+  `GroebnerBasis[{E^(x/2) - 2}]` gave `{-2 + E^(x/2)}` where WL 15.0.1 ties it to `E^x` and
+  answers `{-2 + E^(x/2), 4 - E^x}`; `Sqrt[x]`, `x^(3/2)` and `Sqrt[2]` likewise. Each now
+  leaves it unevaluated, as a reciprocal does (DESIGN.md §6.5, regression 0171).
 * Buchberger's algorithm prunes each new element's pairs by Gebauer and Möller's criteria M and F,
   in place of Geddes's chain criterion, and leaves their criterion B out, which made lex 25 times
   slower (DESIGN.md §6.1): katsura-4 in lex takes 0.12 s, from 1.2 s, and the degree orders are

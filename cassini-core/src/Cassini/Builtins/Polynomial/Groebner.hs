@@ -32,7 +32,9 @@
 -- @1/x@ or @E^(-x)@, except as a coefficient in @PolynomialReduce@ that no
 -- other variable is a power of the base of, which WL 15.0.1 reads as a
 -- coefficient of its own: @PolynomialReduce[1/x + y, {y - 1}, {y}]@ is
--- @{{1}, 1 + x^(-1)}@; one that is an equation, an inequation, a conjunction or a
+-- @{{1}, 1 + x^(-1)}@. @GroebnerBasis@ refuses a power with a fractional
+-- exponent, such as @Sqrt[x]@ or @E^(x/2)@, for the same reason, which
+-- @PolynomialReduce@ reads as a coefficient as WL does; one that is an equation, an inequation, a conjunction or a
 -- disjunction leaves it unevaluated with @::poly@, as WL does, or for
 -- @PolynomialReduce@'s first argument @::poly2@. WL reads @x^-1@ as a variable related to @x@:
 -- @GroebnerBasis[{1/x + y, x - 1}, {x, y}]@ is
@@ -172,6 +174,21 @@ notPolynomial = find (any relation . varList . variables)
       _ -> False
     relations = map systemSymbol ["Equal", "Unequal", "And", "Or"]
 
+-- | Whether a generalized variable is a power with a fractional coefficient
+-- in its exponent, as 'exponentTerms' splits it: @Sqrt[x]@, @x^(3/2)@,
+-- @E^(x/2)@ or @Sqrt[2]@, not @E^x@ or @E^(2 x)@. WL 15.0.1's
+-- @GroebnerBasis@ ties such a power to its base's, given variables or not,
+-- though the relation shows in the basis only at times:
+-- @GroebnerBasis[{E^(x/2) - 2}]@ is @{-2 + E^(x/2), 4 - E^x}@ there,
+-- @GroebnerBasis[{Sqrt[x] + y}, {y}]@ is @{Sqrt[x] + y}@, and
+-- @GroebnerBasis[{Sqrt[2] x - 1}, {x}]@, with @Sqrt[2]@ an algebraic
+-- number, @{-Sqrt[2] + 2 x}@ (through the Wolfram Cloud MCP on
+-- 2026-12-17). So 'basis' reads none, as it reads no reciprocal.
+fractionalPower :: Expr -> Bool
+fractionalPower = \case
+  Power _ e -> any ((/= 1) . denominator . fst) (exponentTerms e)
+  _ -> False
+
 -- | Whether two of the expressions' generalized variables are powers of one
 -- base, such as @E^x@ and @E^(-x)@, @E^x@ and @E^(1 + x)@, or @x@ and
 -- @Sqrt[x]@: each is a power of a third, and read as independent variables
@@ -232,7 +249,7 @@ basis :: Options -> [Expr] -> [Expr] -> [Expr] -> Maybe Expr
 basis opts ps given eliminated = withOrder opts.oOrder $ \(_ :: Proxy ord) -> do
   let named = eliminated <> given
       others = othersOf named ps
-  guard (loneReciprocals Nothing ps)
+  guard (loneReciprocals Nothing ps && not (any (any fractionalPower . varList . variables) ps))
   guard (not (relatedPowers ps))
   let layout = Multi.vars (named <> others)
       eliminating :: (Field k, Eq k) => [Multi Expr ord k] -> [Multi Expr ord k]

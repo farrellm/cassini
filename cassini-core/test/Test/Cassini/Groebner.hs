@@ -294,6 +294,10 @@ answers =
     ("PolynomialReduce[x y, {y Sqrt[x] - 2}, {y}]", "{{Sqrt[x]}, 2*Sqrt[x]}"),
     -- a reciprocal unrelated to every other variable is a coefficient
     ("PolynomialReduce[1/x + y, {y - 1}, {y}]", "{{1}, 1 + x^(-1)}"),
+    ("PolynomialReduce[Sqrt[x] y^2, {Sqrt[x] y - 1}, {y}]", "{{1/Sqrt[x] + y}, 1/Sqrt[x]}"),
+    -- a power with an integer coefficient in its exponent is a variable
+    ("GroebnerBasis[{E^(2 x) + y, y^2 - 2}, {y}]", "{-2 + E^(4*x), E^(2*x) + y}"),
+    ("GroebnerBasis[{2^x - 3}]", "{-3 + 2^x}"),
     ("PolynomialReduce[E^(-x) + y, {y - 1}, {y}]", "{{1}, 1 + E^(-x)}"),
     ("PolynomialReduce[y^3, {x^(-1) y^2 - 1, E^(-z) y - 2}, {y}]", "{{x*y, E^z*x}, 2*E^z*x}"),
     ("PolynomialReduce[x y + y^2, {x - y}, {x, y}]", "{{y}, 2*y^2}"),
@@ -328,6 +332,11 @@ departures =
     ("GroebnerBasis[{E^x - 2, E^(-x) - 1}, {E^x}]", "{1}"),
     ("GroebnerBasis[{Sqrt[x] - 1, x - 2}, {x}]", "{1}"),
     ("GroebnerBasis[{E^x - 2, E^(x + 1) - 1}]", "{1}"),
+    -- a power with a fractional exponent, which WL ties to its base's
+    ("GroebnerBasis[{E^(x/2) - 2}]", "{-2 + E^(x/2), 4 - E^x}"),
+    ("GroebnerBasis[{x^(3/2) - 8}]", "{-64 + x^3, 8*Sqrt[x] - x^2}"),
+    ("GroebnerBasis[{Sqrt[2] x - 1}, {x}]", "{-Sqrt[2] + 2*x}"),
+    ("GroebnerBasis[{Sqrt[x] + y}, {y}]", "{Sqrt[x] + y}"),
     -- a coefficient that is a power of a variable's base, which WL does not
     -- divide by
     ("PolynomialReduce[x^2, {Sqrt[x] - 2}, {x}]", "{{0}, x^2}"),
