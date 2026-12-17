@@ -3756,16 +3756,29 @@ implementer wants it.
 
 **As built at 3d.** The basis is the *reduced* one: monic, each element's terms irreducible by the
 others, ascending by leading monomial, so it is unique for the ideal and order, and two bases are
-compared by `==`. Buchberger's first criterion drops a pair with coprime leading monomials, and the
-second (the chain criterion, Geddes Algorithm 10.4) a pair `(i, j)` when some `k` has its lead
-dividing their lcm and pairs `(i, k)` and `(j, k)` already processed. Reduction is Cohen's
+compared by `==`. Pairs are pruned as each element joins, by Gebauer and Möller's criteria in
+Becker and Weispfenning's procedure UPDATE (cited in the module header; the corpus holds neither):
+of a new element's pairs, one whose lcm another's divides is dropped, one of several with equal
+lcms kept, and then one with coprime leading monomials (Buchberger's first criterion).
+
+**Gebauer and Möller's criterion B is left out** (2026-12-17). It drops a waiting pair `(f, g)` when
+the new element's lead divides its lcm, and that trades a pair of low sugar for two of higher. In
+lex that made katsura-4 25 times slower: 3.3 s for its basis against 0.13 s without B, and 1.2 s
+under the criteria it replaced (the first, and Geddes's chain criterion at selection, Algorithm
+10.4). The degree orders barely move: cyclic-6 in degrevlex is 0.66 s with B and 0.83 s without.
+Counted by reduction steps, about 90% of the work before went into pairs that reduce to 0. The
+criteria removed few of them in the degree orders (katsura-6: 140 such pairs down to 131), so the
+rest are pairs no criterion of this kind detects, which is F5's ground. Geddes's chain criterion
+cannot be put back beside M: it reads a pair missing from the queue as reduced, and M drops pairs
+unreduced, so that combination failed `cassini-slow` on cyclic-4, cyclic-5 and cyclic-6. Reduction is Cohen's
 Figure 8.1, the leading term of the first divisor that divides it: that is the order WL's
 `PolynomialReduce` divides in, so `divide` gives WL's quotients, not just its remainder.
 
 **Sugar is the default selection, not the normal strategy.** The normal strategy, smallest lcm
 first, made katsura-4 in lex grow to 266 elements and run past 120 s; the sugar strategy (a pair's
 degree as if the inputs were homogenized, smallest first, oldest on a tie:
-`references/papers/haskell/ishii2018_*.pdf` §4.4) does it in 1.4 s, and is no slower on the
+`references/papers/haskell/ishii2018_*.pdf` §4.4) did it in 1.4 s, 0.12 s with the pair criteria
+above, and is no slower on the
 degree orders. The three are a parameter (`groebnerBasisBy`), and a property test holds them to the
 same reduced basis.
 
@@ -5125,22 +5138,24 @@ Buchberger/F4 ratio on the same inputs, not absolute time.
 
 **As built at 3d**, `slow/Test/Ideals.hs` holds eleven ideals over ℚ, each checked against WL
 15.0.1's basis size and largest total degree, by `isGroebnerBasis`, and by every input reducing
-to 0, under the suite's two-minute timeout. Buchberger with the sugar strategy, on one machine:
+to 0, under the suite's two-minute timeout. Buchberger with the sugar strategy and the pair criteria
+of §6.1, the basis alone, on one machine (2026-12-17):
 
 | Ideal | Order | Basis | Time |
 | :--- | :--- | ---: | ---: |
-| cyclic-4 | degrevlex, lex | 7, 6 | 1 ms each |
-| katsura-3 | lex | 4 | 5 ms |
+| cyclic-4 | degrevlex, lex | 7, 6 | under 1 ms each |
+| katsura-3 | lex | 4 | 1 ms |
 | katsura-4 | degrevlex | 13 | 6 ms |
 | Cohen Example 8.47 | lex | 2 | under 1 ms |
-| cyclic-5 | degrevlex | 20 | 20 ms |
-| cyclic-5 | lex | 11 | 31 ms |
-| katsura-4 | lex | 5 | 1.4 s |
-| katsura-5 | degrevlex | 22 | 70 ms |
-| katsura-6 | degrevlex | 41 | 0.87 s |
-| cyclic-6 | degrevlex | 45 | 0.83 s |
+| cyclic-5 | degrevlex | 20 | 18 ms |
+| cyclic-5 | lex | 11 | 28 ms |
+| katsura-4 | lex | 5 | 0.12 s |
+| katsura-5 | degrevlex | 22 | 56 ms |
+| katsura-6 | degrevlex | 41 | 0.83 s |
+| cyclic-6 | degrevlex | 45 | 0.71 s |
 
-katsura-5 in lex and cyclic-7 in degrevlex ran past 120 s and are left out, for F4.
+katsura-5 in lex and cyclic-7 in degrevlex ran past 120 s and are left out, for F4; katsura-5 in lex
+still does with the pair criteria, with criterion B or without.
 
 ### 8.6 End-to-end, and the regression gate
 

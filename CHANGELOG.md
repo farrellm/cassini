@@ -4,6 +4,10 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* Buchberger's algorithm prunes each new element's pairs by Gebauer and Möller's criteria M and F,
+  in place of Geddes's chain criterion, and leaves their criterion B out, which made lex 25 times
+  slower (DESIGN.md §6.1): katsura-4 in lex takes 0.12 s, from 1.2 s, and the degree orders are
+  unchanged or faster (§8.5).
 * `GroebnerBasis` and `PolynomialReduce` read a conjunction, a disjunction or an inequation among
   the generalized variables as a variable, so `GroebnerBasis[{y, (x || y)^2 + 1}]` gave a basis;
   WL 15.0.1 calls it no polynomial. These and an equation now leave either unevaluated with

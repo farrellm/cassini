@@ -4,17 +4,21 @@
 -- Source: @references/papers/textbooks/geddes_czapor_labahn1992_*.pdf@
 -- ch. 10 (Algorithm 10.1, full reduction with the first available reducer;
 -- Algorithm 10.3, the reduced basis; Algorithm 10.4, Buchberger's algorithm
--- with @criterion1@ and @criterion2@ and the normal selection strategy);
+-- and the normal selection strategy);
 -- @references/papers/textbooks/cohen2003_*.pdf@ ch. 8 (Figure 8.1, reduction
 -- with its quotients; Figure 8.2, the pairs taken first in, first out;
--- simplification with side relations, §8.3); and
+-- simplification with side relations, §8.3);
 -- @references/papers/haskell/ishii2018_*.pdf@ §4.4 (Buchberger's algorithm
 -- with the sugar strategy, from Giovini, Mora, Niesi, Robbiano and
--- Traverso, ISSAC '91, which it cites and this corpus does not hold).
+-- Traverso, ISSAC '91, which it cites and this corpus does not hold); and
+-- Gebauer and Möller, "On an installation of Buchberger's algorithm",
+-- J. Symbolic Comput. 6 (1988), for the criteria on a new element's pairs,
+-- in the form of Becker and Weispfenning's procedure UPDATE (/Gröbner
+-- Bases/, 1993, §5.5), neither of which this corpus holds.
 --
 -- The sugar strategy is the default because the normal strategy is not fit
 -- for lex: on katsura-4 it passed 266 basis elements and two minutes, where
--- the sugar strategy finishes in 1.4 s (§8.5).
+-- the sugar strategy finishes in 0.12 s (§8.5).
 --
 -- Every function takes the variable order as a 'Vars', which lex and
 -- degree orders depend on: its inputs are aligned to it once, at entry,
@@ -230,9 +234,12 @@ divides a b = isJust (divMonomial b a)
 -- and its sugar.
 data Pair ord = Pair {pLcm :: !(Monomial ord), pSugar :: !Word}
 
--- | Geddes's Algorithm 10.4: pairs by the selection strategy, each skipped
--- by @criterion1@ or @criterion2@ or reduced, a non-zero remainder joining
--- the basis monic; then the reduced basis (Algorithm 10.3).
+-- | Geddes's Algorithm 10.4, with Gebauer and Möller's criteria on a new
+-- element's pairs in place of its two: each element joins the basis
+-- through 'update', which keeps only the pairs the criteria cannot show to
+-- reduce to 0, and each pair, taken by the selection strategy, is reduced,
+-- a non-zero remainder joining the basis monic; then the reduced basis
+-- (Algorithm 10.3).
 --
 -- A pair of the @i@th and @j@th elements, @i < j@, is keyed @(j, i)@: an
 -- element joins with the next index, and its pairs ascend by the other, so
@@ -241,14 +248,7 @@ data Pair ord = Pair {pLcm :: !(Monomial ord), pSugar :: !Word}
 buchberger :: forall ord a. (Field a, Eq a, MonomialOrder ord) => Selection -> [Element ord a] -> [Element ord a]
 buchberger selection inputs = reducedBasis (map fst (IntMap.elems final))
   where
-    initial = IntMap.fromList (zip [0 ..] (map (\e -> (monic e, sugarOf e)) inputs))
-    final = loop initial (Map.fromList [((j, i), pairOf ei ej) | (i, ei) : rest <- tails (IntMap.toList initial), (j, ej) <- rest])
-
-    -- a pair's sugar: the greater of its two sides' sugars, each raised
-    -- by the degree its side is multiplied by
-    pairOf (f, sf) (h, sh) =
-      let l = lcmMonomial f.eLead h.eLead
-       in Pair l (max (sf + degree l - degree f.eLead) (sh + degree l - degree h.eLead))
+    final = uncurry loop (foldl' (\(g, pairs) e -> update g pairs (monic e, sugarOf e)) (IntMap.empty, Map.empty) inputs)
 
     loop :: IntMap (Element ord a, Word) -> Map (Int, Int) (Pair ord) -> IntMap (Element ord a, Word)
     loop g pairs = case select pairs of
@@ -256,14 +256,9 @@ buchberger selection inputs = reducedBasis (map fst (IntMap.elems final))
       Just ((j, i), p) ->
         let rest = Map.delete (j, i) pairs
          in case (IntMap.lookup i g, IntMap.lookup j g) of
-              (Just (f, _), Just (h, _))
-                | not (coprime f.eLead h.eLead) && not (chain g rest i j p.pLcm) ->
-                    case element (remainder (map fst (IntMap.elems g)) (sPoly f h)) of
-                      Nothing -> loop g rest
-                      Just r ->
-                        let k = IntMap.size g
-                            new = (monic r, p.pSugar)
-                         in loop (IntMap.insert k new g) (Map.union rest (Map.fromList [((k, m), pairOf em new) | (m, em) <- IntMap.toList g]))
+              (Just (f, _), Just (h, _)) -> case element (remainder (map fst (IntMap.elems g)) (sPoly f h)) of
+                Nothing -> loop g rest
+                Just r -> uncurry loop (update g rest (monic r, p.pSugar))
               _ -> loop g rest
 
     -- the next pair, by the strategy; ties go to the oldest
@@ -280,13 +275,43 @@ buchberger selection inputs = reducedBasis (map fst (IntMap.elems final))
         )
         Nothing
 
-    -- Geddes's criterion2 fails: some third element's leading monomial
-    -- divides the pair's LCM, and neither of its pairs with the two waits
-    chain g rest i j l =
-      any
-        (\(k, (e, _)) -> k /= i && k /= j && divides e.eLead l && not (Map.member (key i k) rest) && not (Map.member (key j k) rest))
-        (IntMap.toList g)
-    key a b = (max a b, min a b)
+-- | Becker and Weispfenning's UPDATE without its criterion on the waiting
+-- pairs: a new element @h@ joins the basis, with the pairs of it that
+-- Gebauer and Möller's criteria keep. Of @h@'s pairs, one whose LCM
+-- another's LCM divides is dropped (of two with one LCM, one is kept), and
+-- then one whose leading monomials are coprime, which reduces to 0
+-- (Buchberger's first criterion, Geddes's Theorem 10.9). A coprime pair is
+-- dropped only after it has served to drop others.
+--
+-- Their criterion B, which drops a waiting pair @(f, g)@ when @h@'s
+-- leading monomial divides its LCM and differs from those of @(f, h)@ and
+-- @(g, h)@, is left out: it trades a pair of low sugar for two of higher,
+-- which in lex made katsura-4 25 times slower (DESIGN.md §6.1).
+update ::
+  IntMap (Element ord a, Word) ->
+  Map (Int, Int) (Pair ord) ->
+  (Element ord a, Word) ->
+  (IntMap (Element ord a, Word), Map (Int, Int) (Pair ord))
+update g pairs new@(h, _) = (IntMap.insert k new g, Map.union pairs (Map.fromList [((k, m), p) | (m, p, False) <- kept]))
+  where
+    k = IntMap.size g
+    candidates = [(m, pairOf old new, coprime e.eLead h.eLead) | (m, old@(e, _)) <- IntMap.toList g]
+    kept = sieve [] candidates
+    -- Gebauer and Möller's M and F: a pair stays unless the LCM of another
+    -- of h's pairs, still to be looked at or kept, divides its own
+    sieve done = \case
+      [] -> done
+      c@(_, p, isCoprime) : cs
+        | isCoprime || not (any (\(_, q, _) -> divides q.pLcm p.pLcm) (cs <> done)) -> sieve (c : done) cs
+        | otherwise -> sieve done cs
+
+-- | A pair of two elements of the basis, with their sugars: its sugar is the
+-- greater of its two sides', each raised by the degree its side is
+-- multiplied by.
+pairOf :: (Element ord a, Word) -> (Element ord a, Word) -> Pair ord
+pairOf (f, sf) (h, sh) =
+  let l = lcmMonomial f.eLead h.eLead
+   in Pair l (max (sf + degree l - degree f.eLead) (sh + degree l - degree h.eLead))
 
 -- | Geddes's Algorithm 10.3 on a monic Gröbner basis: an element whose
 -- leading monomial another's divides is dropped (the earlier of two equal
