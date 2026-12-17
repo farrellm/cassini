@@ -285,6 +285,7 @@ answers =
     ("PolynomialReduce[x, {a x - 1}, {x}]", "{{a^(-1)}, a^(-1)}"),
     ("PolynomialReduce[x^2 + a x + b, {x - c}, {x}]", "{{a + c + x}, b + a*c + c^2}"),
     ("PolynomialReduce[x y, {x - 1}, {x}]", "{{y}, y}"),
+    ("PolynomialReduce[x y, {y Sqrt[x] - 2}, {y}]", "{{Sqrt[x]}, 2*Sqrt[x]}"),
     ("PolynomialReduce[x y + y^2, {x - y}, {x, y}]", "{{y}, 2*y^2}"),
     ("PolynomialReduce[x^2 y + a x, {2 x + 3}, {x}]", "{{(2*a - 3*y)/4 + (x*y)/2}, (-3*(2*a - 3*y))/4}"),
     -- modulo a prime: monic, residues in [0, p), the sign of the modulus dropped
@@ -299,14 +300,22 @@ answers =
 
 -- | Inputs where this system departs from WL, each recorded in §6.5 and
 -- left unevaluated: a reciprocal among the generalized variables, which WL
--- reads as a variable related to @x@; two powers of one base; a composite
--- modulus; and a modulus with parameters.
+-- reads as a variable related to its base's positive power; two powers of
+-- one base; a coefficient that is a power of a variable's base; a
+-- composite modulus; and a modulus with parameters.
 departures :: [(Text, Text)]
 departures =
   [ ("GroebnerBasis[{1/x + y, x - 1}, {x, y}]", "{1 + y, -1 + x, -1 + x^(-1)}"),
+    ("GroebnerBasis[{E^(-x) - 2, y - 1}]", "{-1 + 2*E^x, -2 + E^(-x), -1 + y}"),
+    ("GroebnerBasis[{a^(-2 b) - 1, c}]", "{-1 + a^(2*b), a^(-b) - a^b, c}"),
+    ("PolynomialReduce[E^(-x) + 1, {E^(-x) - 2}]", "{{1 + E^x}, 2 + 2*E^x}"),
     -- two powers of one base, which WL relates
     ("GroebnerBasis[{E^x - 2, E^(-x) - 1}, {E^x}]", "{1}"),
     ("GroebnerBasis[{Sqrt[x] - 1, x - 2}, {x}]", "{1}"),
+    ("GroebnerBasis[{E^x - 2, E^(x + 1) - 1}]", "{1}"),
+    -- a coefficient that is a power of a variable's base, which WL does not
+    -- divide by
+    ("PolynomialReduce[x^2, {Sqrt[x] - 2}, {x}]", "{{0}, x^2}"),
     -- WL answers {3 + x^2}; ℤ/4 is no field
     ("GroebnerBasis[{x^2 - 1}, {x}, Modulus -> 4]", "{-1 + x^2}"),
     -- WL answers {{1 + x}, 1 + a}; no 𝔽ₚ(params)

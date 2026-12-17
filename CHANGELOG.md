@@ -4,6 +4,12 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* `GroebnerBasis` and `PolynomialReduce` no longer answer wrongly when a variable is a power with a
+  symbolic negative exponent, two powers of one base share an exponent term, or a coefficient is a
+  power of a variable's base. `GroebnerBasis[{E^(-x) - 2, y - 1}]` gave `{-1 + y, -2 + E^(-x)}`,
+  `GroebnerBasis[{E^x - 2, E^(x + 1) - 1}]` a basis of two, and
+  `PolynomialReduce[x^2, {Sqrt[x] - 2}, {x}]` `{{x^2/(-2 + Sqrt[x])}, 0}`, where WL relates the
+  powers; each is now unevaluated (DESIGN.md §6.5, regression 0168).
 * Gröbner bases and side relations (DESIGN.md §6.1, §6.5, milestone 3d): `Cassini.Groebner` is
   Buchberger's algorithm with both criteria and the sugar strategy, giving the reduced basis over
   any field, and Cohen's division with quotients. `GroebnerBasis` and `PolynomialReduce` take

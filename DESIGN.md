@@ -4206,13 +4206,21 @@ WL has that they do not, each left unevaluated:
 
 - **A reciprocal as a variable.** WL reads `1/x` in `GroebnerBasis[{1/x + y, x - 1}, {x, y}]` as
   a variable tied to `x` and answers `{1 + y, -1 + x}`; this reads no reciprocal at all, since a
-  polynomial over ℚ has none, rather than read it as a fresh symbol and lose the relation.
-- **Two powers of one base**, whose exponents are a rational multiple of each other: `E^x` and
-  `E^(-x)`, or `x` and `Sqrt[x]`. WL relates them, and `GroebnerBasis[{E^x - 2, E^(-x) - 1}]` is
-  `{1}` there; read as independent variables they would give a basis of two, so `GroebnerBasis`
-  refuses them. `E^x` and `E^y` stay two variables, as in WL. An equation among the generalized
-  variables, such as `PolynomialReduce[x, {x == 1}, {x}]`, is unevaluated in both, WL with
-  `::poly`.
+  polynomial over ℚ has none, rather than read it as a fresh symbol and lose the relation. A
+  reciprocal is any power `isDenominator` takes for a denominator, a symbolic negative exponent
+  included: WL ties `E^(-x)` to `E^x` and `a^(-2 b)` to `a^b` the same way.
+- **Two powers of one base** through a common monomial of their exponents, as §5.6's layer 3‴
+  splits an exponent into terms (`exponentTerms`): `E^x` and `E^(-x)`, `E^x` and `E^(1 + x)`, or
+  `x` and `Sqrt[x]`. WL relates them, and `GroebnerBasis[{E^x - 2, E^(-x) - 1}]` and
+  `GroebnerBasis[{E^x - 2, E^(x + 1) - 1}]` are `{1}` there; read as independent variables they
+  would give a basis of two, so `GroebnerBasis` refuses them. `E^x` and `E^y` stay two variables,
+  as in WL. `PolynomialReduce` does not relate two of its variables, and neither does WL
+  (`PolynomialReduce[E^x, {E^(-x) - 1}]` is `{{0}, E^x}` in both), but a coefficient that is a
+  power of a variable's base would be divided by as if free of it: WL gives
+  `PolynomialReduce[x^2, {Sqrt[x] - 2}, {x}]` as `{{0}, x^2}`, so `PolynomialReduce` refuses it.
+  Checked in WL 15.0.1 through the Wolfram Cloud MCP on 2026-12-17. An equation among the
+  generalized variables, such as `PolynomialReduce[x, {x == 1}, {x}]`, is unevaluated in both, WL
+  with `::poly`.
 - **The other options**: a weight matrix or `EliminationOrder` for `MonomialOrder`,
   `ParameterVariables`, `CoefficientDomain`, `Method`, `Sort` and `Tolerance`. The corpus lists
   the pages' cases as divergences.

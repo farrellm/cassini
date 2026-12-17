@@ -28,6 +28,7 @@ module Cassini.Poly.Convert
     rationalVariables,
     toRationalFunction,
     commonPowerNumerator,
+    exponentTerms,
     nonZeroAtSample,
     symbolicPower,
     isPolynomialGPE,
@@ -221,13 +222,6 @@ commonPowerNumerator within v = do
       Int_ _ -> True
       _ -> False
     radicalFree b = null (powers b)
-    -- an exponent's terms, each a rational coefficient and the rest (1 for
-    -- a number)
-    exponentTerms e = map term (case e of Plus ts -> ts; _ -> [e])
-    term = \case
-      Num n -> (toRational' n, Int_ 1)
-      Times (Num n : rest) -> (toRational' n, mkTimes rest)
-      t -> (1, t)
     substitute u = case u of
       Power b e
         | not (isInteger e),
@@ -247,6 +241,20 @@ commonPowerNumerator within v = do
       guard (k >= q)
       -- no zeroth power, which the reader would take for a variable
       Just (Times ([Power t (Int_ (k `mod` q)) | k `mod` q /= 0] <> [Power b (Int_ (k `div` q))]))
+
+-- | An exponent's terms, each a rational coefficient and the rest, 1 for a
+-- number: the monomials 'commonPowerNumerator' writes a base's powers
+-- through, one variable each.
+--
+-- >>> exponentTerms (Plus [Int_ 1, Times [Int_ (-2), x]])
+-- [(1 % 1,1),((-2) % 1,x)]
+exponentTerms :: Expr -> [(Rational, Expr)]
+exponentTerms e = map term (case e of Plus ts -> ts; _ -> [e])
+  where
+    term = \case
+      Num n -> (toRational' n, Int_ 1)
+      Times (Num n : rest) -> (toRational' n, mkTimes rest)
+      t -> (1, t)
 
 -- | An expression as a quotient of polynomials in the given variables,
 -- neither reduced nor normalized; 'Nothing' if it is not a rational

@@ -28,25 +28,26 @@
 --   content times its primitive part, over its denominator's.
 --
 -- An input that is no polynomial in its generalized variables, or has one
--- that is a reciprocal, such as @1/x@, or an equation, leaves the call
--- unevaluated. WL reads @x^-1@ as a variable related to @x@:
+-- that is a reciprocal, such as @1/x@ or @E^(-x)@, or an equation, leaves
+-- the call unevaluated. WL reads @x^-1@ as a variable related to @x@:
 -- @GroebnerBasis[{1/x + y, x - 1}, {x, y}]@ is
 -- @{1 + y, -1 + x, -1 + x^-1}@ there (§6.5). So does @GroebnerBasis@ with
--- two powers of one base, such as @E^x@ and @E^(-x)@ or @x@ and
--- @Sqrt[x]@, which WL relates and independent variables would not.
+-- two powers of one base, such as @E^x@ and @E^(1 + x)@ or @x@ and
+-- @Sqrt[x]@, which WL relates and independent variables would not, and
+-- @PolynomialReduce@ with a coefficient that is a power of the base of one
+-- of its variables, such as @Sqrt[x]@ among the variables @{x}@.
 module Cassini.Builtins.Polynomial.Groebner (definitions) where
 
 import Cassini.Algebra.Modular (Fp, residue, toFp, withPrime)
 import Cassini.Algebra.Rational (Q (..))
 import Cassini.Attributes (Attribute (..))
 import Cassini.Builtins.Define (Definition, args, define, down, listElements, sym)
-import Cassini.Builtins.Polynomial.RationalTerm (Outcome, Refusal (..), answer, integerParts, isRule, orNot)
-import Cassini.Core.Expr (Expr, apply, mkPlus, mkRational, mkTimes, pattern Call, pattern Int_, pattern Num, pattern Power, pattern Sym, pattern Times)
+import Cassini.Builtins.Polynomial.RationalTerm (Outcome, Refusal (..), answer, integerParts, isDenominator, isRule, orNot)
+import Cassini.Core.Expr (Expr, apply, mkPlus, mkRational, mkTimes, pattern Call, pattern Int_, pattern Power, pattern Sym)
 import Cassini.Core.Symbol (sList, sRule, sRuleDelayed, systemSymbol)
 import Cassini.Groebner (divide, groebnerBasis)
-import Cassini.Number (toRational')
 import Cassini.Number.Integer (isProbablePrime)
-import Cassini.Poly.Convert (fromPolynomial, toPolynomial, variables)
+import Cassini.Poly.Convert (exponentTerms, fromPolynomial, toPolynomial, variables)
 import Cassini.Poly.Fraction (Frac)
 import Cassini.Poly.Fraction qualified as Frac
 import Cassini.Poly.GCD (rationalContent)
@@ -128,43 +129,39 @@ variableList e = do
   pure vs
 
 -- | The generalized variables of the expressions that are not given, in
--- canonical order; 'Nothing' if one is a reciprocal, such as @x^-1@, which
--- WL reads as a variable related to @x@ and this does not read at all, or
+-- canonical order; 'Nothing' if one is a reciprocal, such as @x^-1@ or
+-- @E^(-x)@, which WL reads as a variable related to @x@ or @E^x@ and this
+-- does not read at all, or
 -- an equation, which is no polynomial: @PolynomialReduce[x, {x == 1}, {x}]@
 -- and @GroebnerBasis[{x == y == z}]@ are unevaluated in WL.
 othersOf :: [Expr] -> [Expr] -> Maybe [Expr]
 othersOf given es = do
   let found = Set.fromList (concatMap (varList . variables) es)
-  guard (not (any reciprocal found) && not (any equation found))
+  guard (not (any isDenominator found) && not (any equation found))
   pure (Set.toAscList (found Set.\\ Set.fromList given))
   where
-    reciprocal = \case
-      Power _ (Num n) -> toRational' n < 0
-      _ -> False
     equation = \case
       Call h _ -> h == systemSymbol "Equal"
       _ -> False
 
 -- | Whether two of the expressions' generalized variables are powers of one
--- base whose exponents are a rational multiple of each other, such as
--- @E^x@ and @E^(-x)@, or @x@ and @Sqrt[x]@: each is a power of a third, and
--- read as independent variables they lose that relation, so that
--- @GroebnerBasis[{E^x - 2, E^(-x) - 1}]@, whose ideal is the whole ring in
--- WL, would have a basis of two.
+-- base, such as @E^x@ and @E^(-x)@, @E^x@ and @E^(1 + x)@, or @x@ and
+-- @Sqrt[x]@: each is a power of a third, and read as independent variables
+-- they lose that relation, so that @GroebnerBasis[{E^x - 2, E^(-x) - 1}]@,
+-- whose ideal is the whole ring in WL, would have a basis of two.
 relatedPowers :: [Expr] -> Bool
-relatedPowers es =
-  let keys = map key (ordNub (concatMap (varList . variables) es))
-   in length (ordNub keys) < length keys
+relatedPowers es = or [related a b | a : rest <- tails (ordNub (concatMap (varList . variables) es)), b <- rest]
+
+-- | Whether two generalized variables are powers of one base through a
+-- common monomial of their exponents, as 'exponentTerms' splits them, which
+-- is how §5.6's layer 3‴ writes a base's powers through one variable: @x@ is
+-- @x^1@, and @E^(1 + x)@ is @E E^x@.
+related :: Expr -> Expr -> Bool
+related a b = not (Set.disjoint (powerKeys a) (powerKeys b))
   where
-    key = \case
-      Power b e -> (b, symbolic e)
-      v -> (v, [])
-    -- the exponent without its rational coefficient
-    symbolic = \case
-      Num _ -> []
-      Times (Num _ : fs) -> fs
-      Times fs -> fs
-      e -> [e]
+    powerKeys = \case
+      Power base e -> Set.fromList [(base, m) | (_, m) <- exponentTerms e]
+      v -> Set.singleton (v, Int_ 1)
 
 -- | A polynomial over ℚ modulo a prime; 'Nothing' if a denominator is a
 -- multiple of it, as WL's @PolynomialMod::nmod@ refuses @1/7@ modulo 7.
@@ -228,6 +225,9 @@ polynomialReduceRule xs = do
     _ -> Nothing
   named <- given <|> othersOf [] (p : fs)
   parameters <- othersOf named (p : fs)
+  -- a coefficient that is a power of a variable's base, as Sqrt[x] of x,
+  -- would be divided by as if it were free of the variable
+  guard (not (or [related v c | v <- named, c <- parameters]))
   let layout = Multi.vars (named <> parameters)
   withOrder opts.oOrder $ \(_ :: Proxy ord) -> do
     polys :: [Multi Expr ord Q] <- traverse (toPolynomial layout) (p : fs)
