@@ -6,6 +6,7 @@ module Test.Kernel
     eval,
     evalWith,
     evalStd,
+    evalInfix,
     stateWith,
     parse,
     parseInfix,
@@ -42,6 +43,10 @@ eval = evalWith defaultConfig
 -- | 'eval' under a configuration.
 evalWith :: EvalConfig -> KernelState -> Expr -> (Expr, KernelState)
 evalWith cfg st e = first (fromRight (mkString "$Aborted")) (runPureEff (runEvalPure cfg st (evaluateTop e)))
+
+-- | An infix input evaluated in a fresh standard kernel, as FullForm.
+evalInfix :: Text -> Text
+evalInfix t = ff (fst (eval std (parseInfix t)))
 
 -- | Evaluate a sequence of FullForm inputs in one fresh standard kernel, and
 -- give the last result as FullForm.

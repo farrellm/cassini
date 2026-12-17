@@ -21,6 +21,7 @@ module Cassini.Poly.Multi.Internal
     addTerms,
     negateTerms,
     mulTerms,
+    shiftTerms,
     scaleTerms,
     mulMonomial,
     divMonomial,
@@ -88,11 +89,14 @@ negateTerms = Map.map S.negate
 mulTerms :: (MonomialOrder ord, Eq a, Semiring a) => Terms ord a -> Terms ord a -> Terms ord a
 mulTerms p q
   | Map.size p > Map.size q = mulTerms q p
-  | otherwise = Map.foldlWithKey' (\acc m c -> addTerms acc (shifted m c)) Map.empty p
-  where
-    -- a monomial order is compatible with multiplication, so the keys stay
-    -- strictly ascending
-    shifted m c = Map.fromDistinctAscList [(mulMonomial m n, e) | (n, d) <- Map.toAscList q, let e = c S.* d, e /= S.zero]
+  | otherwise = Map.foldlWithKey' (\acc m c -> addTerms acc (shiftTerms m c q)) Map.empty p
+
+-- | @shiftTerms t k f@: the polynomial times the monomial @t@ and the
+-- coefficient @k@. A monomial order is compatible with multiplication, so
+-- the keys stay strictly ascending.
+shiftTerms :: (Eq a, Semiring a) => Monomial ord -> a -> Terms ord a -> Terms ord a
+shiftTerms t k q = Map.fromDistinctAscList [(mulMonomial t n, e) | (n, d) <- Map.toAscList q, let e = k S.* d, e /= S.zero]
+{-# INLINE shiftTerms #-}
 
 -- | Every coefficient times @c@.
 scaleTerms :: (Eq a, Semiring a) => a -> Terms ord a -> Terms ord a

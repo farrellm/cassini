@@ -155,6 +155,12 @@ def layout(given, exprs):
     return list(given) + sorted(others, key=lambda v: v.name)
 
 
+def residues(e, gens, modulus):
+    """A polynomial modulo a prime, each coefficient its residue in [0, p)."""
+    terms = sympy.Poly(e, *gens, modulus=modulus).terms()
+    return sum((int(c) % modulus * sympy.Mul(*[v**k for v, k in zip(gens, m)]) for m, c in terms), sympy.Integer(0))
+
+
 def written(gens, order, modulus, basis):
     """A basis as WL writes it."""
     key = sympy.polys.orderings.monomial_key(ORDERS[order][0])
@@ -165,7 +171,7 @@ def written(gens, order, modulus, basis):
             continue
         if modulus:
             p = p.monic()
-            e = sum(int(c) % modulus * sympy.Mul(*[v**k for v, k in zip(gens, m)]) for m, c in p.terms())
+            e = residues(p.as_expr(), gens, modulus)
         else:
             _, q = p.clear_denoms()
             _, q = q.primitive()
@@ -220,10 +226,7 @@ def polynomial_reduce(args):
     kw = {"modulus": modulus} if modulus else {}
     qs, r = sympy.reduced(p, divisors, *given, order=ORDERS[order][0], **kw) if divisors else ([], p)
     if modulus:
-        def residues(e):
-            terms = sympy.Poly(e, *given, modulus=modulus).terms()
-            return sum((int(c) % modulus * sympy.Mul(*[v**k for v, k in zip(given, m)]) for m, c in terms), sympy.Integer(0))
-        qs, r = [residues(q) for q in qs], residues(r)
+        qs, r = [residues(q, given, modulus) for q in qs], residues(r, given, modulus)
     return sympy.Tuple(sympy.Tuple(*[sympy.expand(q) for q in qs]), sympy.expand(r))
 
 

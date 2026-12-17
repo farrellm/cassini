@@ -61,17 +61,18 @@ main = do
     Nothing -> pure []
     Just python -> do
       cases <- scripts "oracle/sympy"
-      map (\(n, k, v) -> ("sympy/" <> n, k, v)) <$> against False cases (external python ["oracle/sympy_eval.py"])
+      prefixed "sympy/" <$> against False cases (external python ["oracle/sympy_eval.py"])
   singular <- lookupEnv "CASSINI_SINGULAR"
   singularResults <- case (withSympy, singular) of
     (Just python, Just path) ->
-      map (\(n, k, v) -> ("singular/" <> n, k, v))
+      prefixed "singular/"
         <$> against False [("groebner", "oracle/sympy/groebner.in")] (external python ["oracle/sympy_eval.py", "--singular", path])
     (_, Just _) -> [] <$ putTextLn "cassini-oracle: Singular's side needs SymPy's interpreter; skipping it"
     (_, Nothing) -> [] <$ putTextLn "cassini-oracle: CASSINI_SINGULAR is unset; skipping Singular"
   unless (isNothing withMathics && isNothing withSympy) $
     report whitelist (mathicsResults <> sympyResults <> singularResults)
   where
+    prefixed p = map (\(n, k, v) -> (p <> n, k, v))
     available name = \case
       Nothing -> pure Nothing
       Just python -> do
@@ -152,10 +153,11 @@ divergences f = do
 mathics :: FilePath -> Text -> IO String
 mathics python = external python ["oracle/mathics_eval.py"]
 
--- | Run a script through a driver, with its arguments, under an interpreter.
+-- | Run a script through a driver, given with its arguments, under an
+-- interpreter.
 external :: FilePath -> [String] -> Text -> IO String
-external python driver src = do
-  (_, out, err) <- readProcessWithExitCode python ("-I" : driver) (toString src)
+external python driverArgs src = do
+  (_, out, err) <- readProcessWithExitCode python ("-I" : driverArgs) (toString src)
   pure (if null out then err else out)
 
 -- | One verdict per input.

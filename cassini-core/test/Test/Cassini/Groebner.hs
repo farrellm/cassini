@@ -13,7 +13,7 @@ import Cassini.Poly.Multi (GRevLex, GrLex, Lex, MonomialOrder, Multi)
 import Cassini.Poly.Multi qualified as Multi
 import Data.Map.Strict qualified as Map
 import Data.Semiring qualified as S
-import Test.Kernel (eval, ff, messageNames, parseInfix, std)
+import Test.Kernel (eval, evalInfix, messageNames, parseInfix, std)
 import Test.QuickCheck (Gen, chooseInt, chooseInteger, counterexample, cover, forAll, sublistOf, vectorOf, (.&&.), (===))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (Assertion, assertBool, testCase, (@?=))
@@ -25,10 +25,10 @@ tests =
     "Groebner"
     [ testGroup "Groebner (§7.3)" [row "lex" (Proxy @Lex), row "deglex" (Proxy @GrLex), row "degrevlex" (Proxy @GRevLex)],
       cohen,
-      testGroup "WL 15.0.1's answers" [testCase (toString input) (evaluated input @?= evaluated wl) | (input, wl) <- answers],
+      testGroup "WL 15.0.1's answers" [testCase (toString input) (evalInfix input @?= evalInfix wl) | (input, wl) <- answers],
       testGroup
         "departures from WL, pinned"
-        [testCase (toString input) (assertBool "now agrees with WL: move it to answers" (evaluated input /= evaluated wl)) | (input, wl) <- departures],
+        [testCase (toString input) (assertBool "now agrees with WL: move it to answers" (evalInfix input /= evalInfix wl)) | (input, wl) <- departures],
       testCase "an elimination in a degree order is refused with GroebnerBasis::elmvar" $
         messageNames (snd (eval std (parseInfix "GroebnerBasis[{x^3 - y^2 - z, x^2 - y}, {y, z}, {x}, MonomialOrder -> DegreeReverseLexicographic]"))) @?= ["GroebnerBasis::elmvar"]
     ]
@@ -215,10 +215,6 @@ monicOf :: Multi Expr ord Q -> Multi Expr ord Q
 monicOf p = Multi.scale (recip (Multi.leadingCoefficient p)) p
 
 -- * The builtins
-
--- | An infix input evaluated in a fresh standard kernel, as FullForm.
-evaluated :: Text -> Text
-evaluated t = ff (fst (eval std (parseInfix t)))
 
 -- | Inputs whose answer this system reproduces, through the Wolfram Cloud
 -- MCP (@$Version@ "15.0.1 for Linux x86 (64-bit) (July 2, 2026)"),

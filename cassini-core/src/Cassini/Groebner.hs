@@ -39,9 +39,10 @@ where
 
 import Cassini.Poly.Multi (Multi, Vars)
 import Cassini.Poly.Multi qualified as Multi
-import Cassini.Poly.Multi.Internal (Monomial (..), MonomialOrder (..), Terms, addTerms, divMonomial, mulMonomial, scaleTerms)
+import Cassini.Poly.Multi.Internal (Monomial (..), MonomialOrder (..), Terms, addTerms, divMonomial, scaleTerms, shiftTerms)
 import Data.Euclidean (Field)
 import Data.Euclidean qualified as E
+import Data.Field qualified as F
 import Data.IntMap.Strict qualified as IntMap
 import Data.Map.Strict qualified as Map
 import Data.Semiring qualified as S
@@ -113,12 +114,10 @@ reduce vs p fs = snd (divide vs p fs)
 divide :: (Field a, Eq a, MonomialOrder ord, Ord v) => Vars v -> Multi v ord a -> [Multi v ord a] -> ([Multi v ord a], Multi v ord a)
 divide vs p fs =
   let (layout, ts) = alignAll vs (p : fs)
-      (u, ds) = case ts of
-        t : rest -> (t, rest)
-        [] -> (Map.empty, [])
-      divisors = [(i, e) | (i, Just e) <- zip [0 :: Int ..] (map element ds)]
-      (qs, r) = divideTerms divisors u
-   in ([Multi.fromAligned layout (IntMap.findWithDefault Map.empty i qs) | i <- [0 .. length ds - 1]], Multi.fromAligned layout r)
+      (u, ds) = fromMaybe (Map.empty, []) (uncons ts)
+      quotient i t k = IntMap.insertWith addTerms i (Map.singleton t k)
+      (qs, r) = divideWith quotient IntMap.empty [(i, e) | (i, Just e) <- zip [0 ..] (map element ds)] u
+   in ([Multi.fromAligned layout (IntMap.findWithDefault Map.empty i qs) | (i, _) <- zip [0 ..] ds], Multi.fromAligned layout r)
 
 -- | The S-polynomial: each multiplied up to the LCM of the leading
 -- monomials and divided by its leading coefficient, the first minus the
@@ -135,7 +134,8 @@ sPolynomial vs f g =
 
 -- | Whether the polynomials are a Gröbner basis of the ideal they generate:
 -- every S-polynomial of two of them reduces to 0 modulo them (Buchberger's
--- criterion, Cohen's Theorem 8.42).
+-- criterion, Cohen's Theorem 8.42). A pair of coprime leading monomials is
+-- not reduced, since it always does (Geddes, Theorem 10.9).
 --
 -- >>> isGroebnerBasis xy [x S.* y S.- c 1, x S.* x S.+ y S.* y S.- c 4]
 -- False
@@ -145,7 +145,7 @@ isGroebnerBasis :: (Field a, Eq a, MonomialOrder ord, Ord v) => Vars v -> [Multi
 isGroebnerBasis vs ps =
   let (_, ts) = alignAll vs ps
       es = mapMaybe element ts
-   in and [Map.null (remainder es (sPoly f g)) | (i, f) <- zip [0 :: Int ..] es, (j, g) <- zip [0 ..] es, i < j]
+   in and [Map.null (remainder es (sPoly f g)) | f : rest <- tails es, g <- rest, not (coprime f.eLead g.eLead)]
 
 -- * The positional core
 
@@ -171,53 +171,36 @@ element ts = (\(m, c) -> Element m c ts) <$> Map.lookupMax ts
 monic :: (Field a, Eq a) => Element ord a -> Element ord a
 monic e
   | e.eCoefficient == S.one = e
-  | otherwise = Element e.eLead S.one (scaleTerms (inverse e.eCoefficient) e.eTerms)
+  | otherwise = Element e.eLead S.one (scaleTerms (F.recip e.eCoefficient) e.eTerms)
 
-inverse :: (Field a) => a -> a
-inverse c = S.one `E.quot` c
-
--- | @k t f@: the polynomial times the monomial @t@ and the coefficient @k@.
--- A monomial order is compatible with multiplication, so the keys stay
--- ascending.
-shifted :: (Eq a, S.Semiring a) => Monomial ord -> a -> Terms ord a -> Terms ord a
-shifted t k ts = Map.fromDistinctAscList [(mulMonomial t m, e) | (m, c) <- Map.toAscList ts, let e = k S.* c, e /= S.zero]
-
--- | Cohen's Figure 8.1 on aligned terms: the quotients by divisor index, and
--- the remainder.
-divideTerms :: (Field a, Eq a, MonomialOrder ord) => [(Int, Element ord a)] -> Terms ord a -> (IntMap (Terms ord a), Terms ord a)
-divideTerms divisors = go IntMap.empty Map.empty
+-- | Cohen's Figure 8.1 on aligned terms, which is Geddes's Algorithm 10.1
+-- with the first available reducer: each quotient term handed to @step@
+-- with its divisor's index, and the remainder. 'remainder' passes a @step@
+-- that keeps nothing, so Buchberger's algorithm builds no quotients.
+divideWith :: (Field a, Eq a, MonomialOrder ord) => (i -> Monomial ord -> a -> q -> q) -> q -> [(i, Element ord a)] -> Terms ord a -> (q, Terms ord a)
+divideWith step q0 divisors = go q0 Map.empty
   where
-    go qs acc r = case Map.lookupMax r of
-      Nothing -> (qs, acc)
-      Just (m, c) -> case firstReducer [(i, e, t) | (i, e) <- divisors, Just t <- [divMonomial m e.eLead]] of
-        Just (i, e, t) ->
-          let k = c `E.quot` e.eCoefficient
-           in go (IntMap.insertWith addTerms i (Map.singleton t k) qs) acc (Map.delete m (addTerms r (shifted t (S.negate k) e.eTerms)))
-        Nothing -> go qs (Map.insert m c acc) (Map.delete m r)
-    firstReducer = \case
-      d : _ -> Just d
-      [] -> Nothing
-
--- | The remainder alone, Geddes's Algorithm 10.1 with the first available
--- reducer: 'divideTerms' without its quotients, which Buchberger's
--- algorithm does not need.
-remainder :: (Field a, Eq a, MonomialOrder ord) => [Element ord a] -> Terms ord a -> Terms ord a
-remainder gs = go Map.empty
-  where
-    go acc r = case Map.lookupMax r of
-      Nothing -> acc
+    go !q acc r = case Map.lookupMax r of
+      Nothing -> (q, acc)
       -- in a field the step cancels the leading term exactly; it is
       -- deleted besides, so that the descent does not rest on that
-      Just (m, c) -> case [(e, t) | e <- gs, Just t <- [divMonomial m e.eLead]] of
-        (e, t) : _ -> go acc (Map.delete m (addTerms r (shifted t (S.negate (c `E.quot` e.eCoefficient)) e.eTerms)))
-        [] -> go (Map.insert m c acc) (Map.delete m r)
+      Just (m, c) -> case [(i, e, t) | (i, e) <- divisors, Just t <- [divMonomial m e.eLead]] of
+        (i, e, t) : _ ->
+          let k = c `E.quot` e.eCoefficient
+           in go (step i t k q) acc (Map.delete m (addTerms r (shiftTerms t (S.negate k) e.eTerms)))
+        [] -> go q (Map.insert m c acc) (Map.delete m r)
+{-# INLINE divideWith #-}
+
+-- | The remainder alone.
+remainder :: (Field a, Eq a, MonomialOrder ord) => [Element ord a] -> Terms ord a -> Terms ord a
+remainder gs = snd . divideWith (\_ _ _ q -> q) () [((), e) | e <- gs]
 
 -- | The S-polynomial of two non-zero polynomials on one layout.
 sPoly :: (Field a, Eq a, MonomialOrder ord) => Element ord a -> Element ord a -> Terms ord a
 sPoly f g =
   let l = lcmMonomial f.eLead g.eLead
       side e = case divMonomial l e.eLead of
-        Just t -> shifted t (inverse e.eCoefficient) e.eTerms
+        Just t -> shiftTerms t (F.recip e.eCoefficient) e.eTerms
         Nothing -> Map.empty
    in Map.delete l (addTerms (side f) (Map.map S.negate (side g)))
 
@@ -244,74 +227,77 @@ divides :: Monomial ord -> Monomial ord -> Bool
 divides a b = isJust (divMonomial b a)
 
 -- | A pair waiting for its S-polynomial: the LCM of the leading monomials,
--- and when it was made.
-data Pair ord = Pair {pLcm :: !(Monomial ord), pSugar :: !Word, pSerial :: !Int}
+-- and its sugar.
+data Pair ord = Pair {pLcm :: !(Monomial ord), pSugar :: !Word}
 
 -- | Geddes's Algorithm 10.4: pairs by the selection strategy, each skipped
 -- by @criterion1@ or @criterion2@ or reduced, a non-zero remainder joining
 -- the basis monic; then the reduced basis (Algorithm 10.3).
+--
+-- A pair of the @i@th and @j@th elements, @i < j@, is keyed @(j, i)@: an
+-- element joins with the next index, and its pairs ascend by the other, so
+-- the keys ascend in the order the pairs were made, and the oldest is the
+-- least.
 buchberger :: forall ord a. (Field a, Eq a, MonomialOrder ord) => Selection -> [Element ord a] -> [Element ord a]
 buchberger selection inputs = reducedBasis (map fst (IntMap.elems final))
   where
     initial = IntMap.fromList (zip [0 ..] (map (\e -> (monic e, sugarOf e)) inputs))
-    final = loop initial (Map.fromList [((i, j), pairOf initial s i j) | (s, (i, j)) <- zip [0 ..] (allPairs (IntMap.size initial))]) (IntMap.size initial * IntMap.size initial)
-
-    allPairs n = [(i, j) | j <- [0 .. n - 1], i <- [0 .. j - 1]]
+    final = loop initial (Map.fromList [((j, i), pairOf ei ej) | (i, ei) : rest <- tails (IntMap.toList initial), (j, ej) <- rest])
 
     -- a pair's sugar: the greater of its two sides' sugars, each raised
     -- by the degree its side is multiplied by
-    pairOf g s i j =
-      let (li, si) = at g i
-          (lj, sj) = at g j
-          l = lcmMonomial li lj
-       in Pair l (max (si + degree l - degree li) (sj + degree l - degree lj)) s
-    at g i = maybe (Monomial U.empty, 0) (first (.eLead)) (IntMap.lookup i g)
+    pairOf (f, sf) (h, sh) =
+      let l = lcmMonomial f.eLead h.eLead
+       in Pair l (max (sf + degree l - degree f.eLead) (sh + degree l - degree h.eLead))
 
-    loop :: IntMap (Element ord a, Word) -> Map (Int, Int) (Pair ord) -> Int -> IntMap (Element ord a, Word)
-    loop g pairs serial = case select pairs of
+    loop :: IntMap (Element ord a, Word) -> Map (Int, Int) (Pair ord) -> IntMap (Element ord a, Word)
+    loop g pairs = case select pairs of
       Nothing -> g
-      Just ((i, j), p) ->
-        let rest = Map.delete (i, j) pairs
+      Just ((j, i), p) ->
+        let rest = Map.delete (j, i) pairs
          in case (IntMap.lookup i g, IntMap.lookup j g) of
               (Just (f, _), Just (h, _))
                 | not (coprime f.eLead h.eLead) && not (chain g rest i j p.pLcm) ->
                     case element (remainder (map fst (IntMap.elems g)) (sPoly f h)) of
-                      Nothing -> loop g rest serial
+                      Nothing -> loop g rest
                       Just r ->
                         let k = IntMap.size g
-                            g' = IntMap.insert k (monic r, p.pSugar) g
-                            new = Map.fromList [((m, k), pairOf g' (serial + m) m k) | m <- [0 .. k - 1]]
-                         in loop g' (Map.union rest new) (serial + k)
-              _ -> loop g rest serial
+                            new = (monic r, p.pSugar)
+                         in loop (IntMap.insert k new g) (Map.union rest (Map.fromList [((k, m), pairOf em new) | (m, em) <- IntMap.toList g]))
+              _ -> loop g rest
 
     -- the next pair, by the strategy; ties go to the oldest
     select :: Map (Int, Int) (Pair ord) -> Maybe ((Int, Int), Pair ord)
-    select = Map.foldlWithKey' better Nothing
-      where
-        better best k p = case best of
-          Just (_, q) | not (before p q) -> best
-          _ -> Just (k, p)
-        before p q = case selection of
-          Normal -> (compare p.pLcm q.pLcm <> compare p.pSerial q.pSerial) == LT
-          Sugar -> (compare p.pSugar q.pSugar <> compare p.pLcm q.pLcm <> compare p.pSerial q.pSerial) == LT
-          Oldest -> p.pSerial < q.pSerial
+    select = case selection of
+      Oldest -> Map.lookupMin
+      Normal -> least (comparing (.pLcm))
+      Sugar -> least (comparing (.pSugar) <> comparing (.pLcm))
+    least order =
+      Map.foldlWithKey'
+        ( \best k p -> case best of
+            Just (_, q) | order p q /= LT -> best
+            _ -> Just (k, p)
+        )
+        Nothing
 
     -- Geddes's criterion2 fails: some third element's leading monomial
     -- divides the pair's LCM, and neither of its pairs with the two waits
     chain g rest i j l =
       any
-        (\(k, (e, _)) -> k /= i && k /= j && divides e.eLead l && not (Map.member (ordered i k) rest) && not (Map.member (ordered j k) rest))
+        (\(k, (e, _)) -> k /= i && k /= j && divides e.eLead l && not (Map.member (key i k) rest) && not (Map.member (key j k) rest))
         (IntMap.toList g)
-    ordered a b = (min a b, max a b)
+    key a b = (max a b, min a b)
 
--- | Geddes's Algorithm 10.3 on a Gröbner basis: an element whose leading
--- monomial another's divides is dropped (the earlier of two equal ones is
--- kept), each of the rest is reduced modulo the others, which changes no
--- leading monomial, and the basis is ascending by leading monomial.
+-- | Geddes's Algorithm 10.3 on a monic Gröbner basis: an element whose
+-- leading monomial another's divides is dropped (the earlier of two equal
+-- ones is kept), and each of the rest is reduced modulo the others, which
+-- changes no leading monomial. A divisor's leading monomial is never the
+-- greater, so ascending by leading monomial, a stable sort, the kept
+-- elements before an element are the only ones to test it against.
 reducedBasis :: (Field a, Eq a, MonomialOrder ord) => [Element ord a] -> [Element ord a]
 reducedBasis gs =
-  let indexed = zip [0 :: Int ..] gs
-      redundant (i, e) = any (\(j, f) -> j /= i && divides f.eLead e.eLead && (f.eLead /= e.eLead || j < i)) indexed
-      kept = [e | ie@(_, e) <- indexed, not (redundant ie)]
-      inter = [(j, monic r) | (j, e) <- zip [0 :: Int ..] kept, Just r <- [element (Map.insert e.eLead e.eCoefficient (remainder [f | (k, f) <- zip [0 ..] kept, k /= j] (Map.delete e.eLead e.eTerms)))]]
-   in sortOn (.eLead) (map snd inter)
+  let keep ks e = if any (\f -> divides f.eLead e.eLead) ks then ks else e : ks
+      kept = reverse (foldl' keep [] (sortOn (.eLead) gs))
+   in [ e {eTerms = Map.insert e.eLead e.eCoefficient (remainder (pre <> post) (Map.delete e.eLead e.eTerms))}
+      | (pre, e : post) <- zip (inits kept) (tails kept)
+      ]

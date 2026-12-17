@@ -68,7 +68,7 @@ v = Multi.variable
 -- variables taken cyclically, and their product minus 1.
 cyclic :: (MonomialOrder ord) => [Char] -> [Multi Char ord Q]
 cyclic xs =
-  [ foldl' (S.+) S.zero [S.product (take k (drop i (cycle (map v xs)))) | i <- [0 .. n - 1]]
+  [ S.sum [S.product (take k (drop i (cycle (map v xs)))) | i <- [0 .. n - 1]]
   | k <- [1 .. n - 1]
   ]
     <> [S.product (map v xs) S.- S.one]
@@ -84,10 +84,10 @@ cyclic5 = cyclic "abcde"
 -- @Σ u_l = 1@ over @−n … n@.
 katsura :: (MonomialOrder ord) => [Char] -> [Multi Char ord Q]
 katsura xs =
-  [ foldl' (S.+) S.zero [u l S.* u (m - l) | l <- [negate n .. n]] S.- u m
+  [ S.sum [u l S.* u (m - l) | l <- [negate n .. n]] S.- u m
   | m <- [0 .. n - 1]
   ]
-    <> [foldl' (S.+) S.zero [u l | l <- [negate n .. n]] S.- S.one]
+    <> [S.sum [u l | l <- [negate n .. n]] S.- S.one]
   where
     n = length xs - 1
     u i = case drop (abs i) xs of

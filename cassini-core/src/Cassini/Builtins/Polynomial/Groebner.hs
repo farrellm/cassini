@@ -39,11 +39,10 @@ module Cassini.Builtins.Polynomial.Groebner (definitions) where
 import Cassini.Algebra.Modular (Fp, residue, toFp, withPrime)
 import Cassini.Algebra.Rational (Q (..))
 import Cassini.Attributes (Attribute (..))
-import Cassini.Builtins.Define (Definition, args, define, down, message)
-import Cassini.Builtins.Polynomial.RationalTerm (integerParts, isRule)
+import Cassini.Builtins.Define (Definition, args, define, down, listElements, sym)
+import Cassini.Builtins.Polynomial.RationalTerm (Outcome, Refusal (..), answer, integerParts, isRule, orNot)
 import Cassini.Core.Expr (Expr, apply, mkPlus, mkRational, mkTimes, pattern Call, pattern Int_, pattern Num, pattern Power, pattern Sym, pattern Times)
 import Cassini.Core.Symbol (sList, sRule, sRuleDelayed, systemSymbol)
-import Cassini.Eval.Kernel (Kernel)
 import Cassini.Groebner (divide, groebnerBasis)
 import Cassini.Number (toRational')
 import Cassini.Number.Integer (isProbablePrime)
@@ -51,29 +50,31 @@ import Cassini.Poly.Convert (fromPolynomial, toPolynomial, variables)
 import Cassini.Poly.Fraction (Frac)
 import Cassini.Poly.Fraction qualified as Frac
 import Cassini.Poly.GCD (rationalContent)
-import Cassini.Poly.Multi (GRevLex, GrLex, Lex, MonomialOrder, Multi, Vars, varList)
+import Cassini.Poly.Multi (GRevLex, GrLex, Lex, MonomialOrder, Multi, varList)
 import Cassini.Poly.Multi qualified as Multi
+import Data.Euclidean (Field)
 import Data.Euclidean qualified as E
 import Data.Map.Strict qualified as Map
 import Data.Semiring qualified as S
 import Data.Set qualified as Set
-import Effectful (Eff, (:>))
 
 -- | The two builtins and their option names, with WL's attributes.
 definitions :: [Definition]
 definitions =
-  [ define "GroebnerBasis" [Protected] [down groebnerBasisRule],
+  [ define "GroebnerBasis" [Protected] [down (answer . groebnerBasisRule . args)],
     define "PolynomialReduce" [Protected] [down (pure . polynomialReduceRule . args)],
     -- option names and values, with no rules of their own
-    define "MonomialOrder" [Protected] [],
-    define "Lexicographic" [Protected] [],
-    define "DegreeLexicographic" [Protected] [],
-    define "DegreeReverseLexicographic" [Protected] []
+    define "MonomialOrder" [Protected] []
   ]
+    <> [define name [Protected] [] | (name, _) <- orders]
 
--- | §5.2's three orders, by WL's names.
+-- | §5.2's three orders.
 data Order = OrderLex | OrderGrLex | OrderGRevLex
   deriving stock (Eq)
+
+-- | The orders by WL's names.
+orders :: [(Text, Order)]
+orders = [("Lexicographic", OrderLex), ("DegreeLexicographic", OrderGrLex), ("DegreeReverseLexicographic", OrderGRevLex)]
 
 -- | Run a computation at the order's type.
 withOrder :: Order -> (forall ord. (MonomialOrder ord) => Proxy ord -> r) -> r
@@ -82,11 +83,9 @@ withOrder o k = case o of
   OrderGrLex -> k (Proxy @GrLex)
   OrderGRevLex -> k (Proxy @GRevLex)
 
--- | What the options say: the order, with the value that named it, and the
--- prime modulus, if any.
+-- | What the options say: the order, and the prime modulus, if any.
 data Options = Options
   { oOrder :: !Order,
-    oOrderNamed :: !(Maybe Expr),
     oModulus :: !(Maybe Integer)
   }
 
@@ -98,17 +97,13 @@ withOptions xs = do
   let (positional, options) = break isRule xs
   guard (all isRule options)
   parsed <- traverse option options
-  pure (positional, foldl' (&) (Options OrderLex Nothing Nothing) parsed)
+  pure (positional, foldl' (&) (Options OrderLex Nothing) parsed)
   where
     option = \case
-      Call r [Sym n, value@(Sym o)]
+      Call r [Sym n, Sym o]
         | isOption r n "MonomialOrder" ->
-            (\order opts -> opts {oOrder = order, oOrderNamed = Just value})
-              <$> if
-                | o == systemSymbol "Lexicographic" -> Just OrderLex
-                | o == systemSymbol "DegreeLexicographic" -> Just OrderGrLex
-                | o == systemSymbol "DegreeReverseLexicographic" -> Just OrderGRevLex
-                | otherwise -> Nothing
+            (\order opts -> opts {oOrder = order})
+              <$> listToMaybe [order | (name, order) <- orders, o == systemSymbol name]
       Call r [Sym n, Int_ m]
         | isOption r n "Modulus" ->
             if
@@ -117,12 +112,6 @@ withOptions xs = do
               | otherwise -> Nothing
       _ -> Nothing
     isOption r n name = (r == sRule || r == sRuleDelayed) && n == systemSymbol name
-
--- | A list's elements, or the argument alone.
-elements :: Expr -> [Expr]
-elements = \case
-  Call h xs | h == sList -> xs
-  x -> [x]
 
 -- | An equation as its difference; anything else as it is.
 difference :: Expr -> Expr
@@ -134,7 +123,7 @@ difference = \case
 -- @x@ or @Sin[x]@, not @x^2@ or @3@.
 variableList :: Expr -> Maybe [Expr]
 variableList e = do
-  let vs = elements e
+  let vs = listElements e
   guard (all (\v -> varList (variables v) == [v]) vs)
   pure vs
 
@@ -177,10 +166,6 @@ relatedPowers es =
       Times fs -> fs
       e -> [e]
 
--- | Each expression as a polynomial in the layout; 'Nothing' if one is not.
-readAll :: (MonomialOrder ord) => Vars Expr -> [Expr] -> Maybe [Multi Expr ord Q]
-readAll vs = traverse (toPolynomial vs)
-
 -- | A polynomial over ℚ modulo a prime; 'Nothing' if a denominator is a
 -- multiple of it, as WL's @PolynomialMod::nmod@ refuses @1/7@ modulo 7.
 modular :: forall p ord. (KnownNat p) => Multi Expr ord Q -> Maybe (Multi Expr ord (Fp p))
@@ -200,40 +185,35 @@ residues = Multi.mapCoefficients (fromInteger . residue)
 
 -- | @GroebnerBasis[polys]@, @GroebnerBasis[polys, vars]@ and
 -- @GroebnerBasis[polys, vars, elims]@.
-groebnerBasisRule :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
-groebnerBasisRule call = case withOptions (args call) of
-  Just ([_, _, elims], opts)
-    | opts.oOrder /= OrderLex,
-      Just (_ : _) <- variableList elims ->
-        Nothing <$ message "GroebnerBasis" "elmvar" (maybeToList opts.oOrderNamed)
-  Just (positional, opts) -> pure $ case positional of
-    [ps] -> basis opts (polynomialsOf ps) Nothing []
-    [ps, vs] -> variableList vs >>= \given -> basis opts (polynomialsOf ps) (Just given) []
+groebnerBasisRule :: [Expr] -> Outcome Expr
+groebnerBasisRule xs = do
+  (positional, opts) <- orNot (withOptions xs)
+  case positional of
+    [ps] -> orNot (basis opts (polynomialsOf ps) [] [])
+    [ps, vs] -> orNot (variableList vs >>= \given -> basis opts (polynomialsOf ps) given [])
     [ps, vs, elims] -> do
-      given <- variableList vs
-      eliminated <- variableList elims
-      basis opts (polynomialsOf ps) (Just given) eliminated
-    _ -> Nothing
-  Nothing -> pure Nothing
+      eliminated <- orNot (variableList elims)
+      if opts.oOrder /= OrderLex && not (null eliminated)
+        then Left (Refuse "GroebnerBasis" "elmvar" [sym name | (name, order) <- orders, order == opts.oOrder])
+        else orNot (variableList vs >>= \given -> basis opts (polynomialsOf ps) given eliminated)
+    _ -> Left NotApplicable
   where
-    polynomialsOf = map difference . elements
+    polynomialsOf = map difference . listElements
 
 -- | The reduced basis, written as WL writes it: over ℚ, each element
 -- primitive over ℤ; modulo a prime, monic with residues in @[0, p)@.
-basis :: Options -> [Expr] -> Maybe [Expr] -> [Expr] -> Maybe Expr
+basis :: Options -> [Expr] -> [Expr] -> [Expr] -> Maybe Expr
 basis opts ps given eliminated = withOrder opts.oOrder $ \(_ :: Proxy ord) -> do
-  let named = eliminated <> fromMaybe [] given
+  let named = eliminated <> given
   others <- othersOf named ps
   guard (not (relatedPowers ps))
   let layout = Multi.vars (named <> others)
-      eliminating :: [Multi Expr ord k] -> [Multi Expr ord k]
-      eliminating = filter (all (`notElem` eliminated) . Multi.occurring)
-  polys :: [Multi Expr ord Q] <- readAll layout ps
+      eliminating :: (Field k, Eq k) => [Multi Expr ord k] -> [Multi Expr ord k]
+      eliminating = filter (all (`notElem` eliminated) . Multi.occurring) . groebnerBasis layout
+  polys :: [Multi Expr ord Q] <- traverse (toPolynomial layout) ps
   apply sList <$> case opts.oModulus of
-    Nothing -> pure [fromPolynomial (Multi.scale (recip (rationalContent g)) g) | g <- eliminating (groebnerBasis layout polys)]
-    Just m -> withPrime m $ \(_ :: Proxy p) -> do
-      fps <- traverse (modular @p) polys
-      pure [fromPolynomial (residues g) | g <- eliminating (groebnerBasis layout fps)]
+    Nothing -> pure [fromPolynomial (Multi.scale (recip (rationalContent g)) g) | g <- eliminating polys]
+    Just m -> withPrime m $ \(_ :: Proxy p) -> map (fromPolynomial . residues) . eliminating <$> traverse (modular @p) polys
 
 -- * PolynomialReduce
 
@@ -243,16 +223,15 @@ polynomialReduceRule :: [Expr] -> Maybe Expr
 polynomialReduceRule xs = do
   (positional, opts) <- withOptions xs
   (p, fs, given) <- case positional of
-    [p, fs] -> Just (p, elements fs, Nothing)
-    [p, fs, vs] -> (p,elements fs,) . Just <$> variableList vs
+    [p, fs] -> Just (p, listElements fs, Nothing)
+    [p, fs, vs] -> (p,listElements fs,) . Just <$> variableList vs
     _ -> Nothing
   named <- given <|> othersOf [] (p : fs)
   parameters <- othersOf named (p : fs)
   let layout = Multi.vars (named <> parameters)
   withOrder opts.oOrder $ \(_ :: Proxy ord) -> do
-    polys :: [Multi Expr ord Q] <- readAll layout (p : fs)
-    u <- viaNonEmpty head polys
-    let divisors = drop 1 polys
+    polys :: [Multi Expr ord Q] <- traverse (toPolynomial layout) (p : fs)
+    (u, divisors) <- uncons polys
     case (opts.oModulus, parameters) of
       (Nothing, []) -> pure (written fromPolynomial (divide layout u divisors))
       (Nothing, _) ->
@@ -261,8 +240,8 @@ polynomialReduceRule xs = do
       -- modulo a prime, parameters would need ℤ/p of them: not built
       (Just _, _ : _) -> Nothing
       (Just m, []) -> withPrime m $ \(_ :: Proxy n) -> do
-        fps <- traverse (modular @n) polys
-        (fu, fds) <- uncons fps
+        fu <- modular @n u
+        fds <- traverse (modular @n) divisors
         pure (written (fromPolynomial . residues) (divide layout fu fds))
   where
     written f (qs, r) = apply sList [apply sList (map f qs), f r]
