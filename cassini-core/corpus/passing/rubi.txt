@@ -6980,6 +6980,7 @@ rubi/4_Trig_functions/4.1_Sine/4.1.1.3_(g_tan)^p_(a+b_sin)^m/36
 rubi/4_Trig_functions/4.1_Sine/4.1.1.3_(g_tan)^p_(a+b_sin)^m/37
 rubi/4_Trig_functions/4.1_Sine/4.1.1.3_(g_tan)^p_(a+b_sin)^m/4
 rubi/4_Trig_functions/4.1_Sine/4.1.1.3_(g_tan)^p_(a+b_sin)^m/40
+rubi/4_Trig_functions/4.1_Sine/4.1.1.3_(g_tan)^p_(a+b_sin)^m/41
 rubi/4_Trig_functions/4.1_Sine/4.1.1.3_(g_tan)^p_(a+b_sin)^m/5
 rubi/4_Trig_functions/4.1_Sine/4.1.1.3_(g_tan)^p_(a+b_sin)^m/6
 rubi/4_Trig_functions/4.1_Sine/4.1.1.3_(g_tan)^p_(a+b_sin)^m/7
@@ -8568,6 +8569,7 @@ rubi/4_Trig_functions/4.5_Secant/4.5.4.2_(a+b_sec)^m_(d_sec)^n_(A+B_sec+C_sec^2)
 rubi/4_Trig_functions/4.5_Secant/4.5.4.2_(a+b_sec)^m_(d_sec)^n_(A+B_sec+C_sec^2)/103
 rubi/4_Trig_functions/4.5_Secant/4.5.4.2_(a+b_sec)^m_(d_sec)^n_(A+B_sec+C_sec^2)/104
 rubi/4_Trig_functions/4.5_Secant/4.5.4.2_(a+b_sec)^m_(d_sec)^n_(A+B_sec+C_sec^2)/105
+rubi/4_Trig_functions/4.5_Secant/4.5.4.2_(a+b_sec)^m_(d_sec)^n_(A+B_sec+C_sec^2)/107
 rubi/4_Trig_functions/4.5_Secant/4.5.4.2_(a+b_sec)^m_(d_sec)^n_(A+B_sec+C_sec^2)/113
 rubi/4_Trig_functions/4.5_Secant/4.5.4.2_(a+b_sec)^m_(d_sec)^n_(A+B_sec+C_sec^2)/114
 rubi/4_Trig_functions/4.5_Secant/4.5.4.2_(a+b_sec)^m_(d_sec)^n_(A+B_sec+C_sec^2)/306
@@ -8777,6 +8779,7 @@ rubi/4_Trig_functions/4.5_Secant/4.5.7_(d_trig)^m_(a+b_(c_sec)^n)^p/457
 rubi/4_Trig_functions/4.5_Secant/4.5.7_(d_trig)^m_(a+b_(c_sec)^n)^p/5
 rubi/4_Trig_functions/4.5_Secant/4.5.7_(d_trig)^m_(a+b_(c_sec)^n)^p/6
 rubi/4_Trig_functions/4.5_Secant/4.5.7_(d_trig)^m_(a+b_(c_sec)^n)^p/7
+rubi/4_Trig_functions/4.5_Secant/4.5.7_(d_trig)^m_(a+b_(c_sec)^n)^p/8
 rubi/4_Trig_functions/4.5_Secant/4.5.7_(d_trig)^m_(a+b_(c_sec)^n)^p/9
 rubi/4_Trig_functions/4.6_Cosecant/4.6.0_(a_csc)^m_(b_trg)^n/1
 rubi/4_Trig_functions/4.6_Cosecant/4.6.0_(a_csc)^m_(b_trg)^n/2
