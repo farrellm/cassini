@@ -4,6 +4,11 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* `GroebnerBasis` and `PolynomialReduce` read a conjunction, a disjunction or an inequation among
+  the generalized variables as a variable, so `GroebnerBasis[{y, (x || y)^2 + 1}]` gave a basis;
+  WL 15.0.1 calls it no polynomial. These and an equation now leave either unevaluated with
+  `::poly`, or `::poly2` for `PolynomialReduce`'s first argument, as in WL (DESIGN.md §6.5,
+  regression 0169).
 * `GroebnerBasis` and `PolynomialReduce` no longer answer wrongly when a variable is a power with a
   symbolic negative exponent, two powers of one base share an exponent term, or a coefficient is a
   power of a variable's base. `GroebnerBasis[{E^(-x) - 2, y - 1}]` gave `{-1 + y, -2 + E^(-x)}`,

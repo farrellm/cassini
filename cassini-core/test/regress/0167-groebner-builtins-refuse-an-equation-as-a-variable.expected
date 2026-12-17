@@ -1,2 +1,4 @@
 Out[1]: PolynomialReduce[x, List[Equal[x, 1]], List[x]]
+Message[1]: PolynomialReduce::poly
 Out[2]: GroebnerBasis[List[Plus[-1, Power[x, 2]], Equal[x, y, z]], List[x, y, z]]
+Message[2]: GroebnerBasis::poly

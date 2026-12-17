@@ -1,0 +1,13 @@
+Out[1]: GroebnerBasis[List[y, Plus[1, Power[Or[x, y], 2]]]]
+Message[1]: GroebnerBasis::poly
+Out[2]: GroebnerBasis[List[Plus[-1, x], Plus[1, Unequal[x, y, z]]], List[x]]
+Message[2]: GroebnerBasis::poly
+Out[3]: PolynomialReduce[And[x, y], List[x], List[x]]
+Message[3]: PolynomialReduce::poly2
+Out[4]: PolynomialReduce[Plus[2, Equal[x, 1]], List[x], List[x]]
+Message[4]: PolynomialReduce::poly2
+Out[5]: PolynomialReduce[x, List[Plus[-1, x], Or[x, y]], List[x]]
+Message[5]: PolynomialReduce::poly
+Out[6]: PolynomialReduce[And[x, y], List[x]]
+Out[7]: List[Less[x, 1], y]
+Out[8]: List[f[And[x, y]], Plus[-1, x]]

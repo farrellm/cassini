@@ -281,6 +281,12 @@ answers =
     -- an equation is no polynomial: WL leaves these unevaluated, with ::poly
     ("PolynomialReduce[x, {x == 1}, {x}]", "PolynomialReduce[x, {x == 1}, {x}]"),
     ("GroebnerBasis[{x^2 - 1, x == y == z}, {x, y, z}]", "GroebnerBasis[{-1 + x^2, x == y == z}, {x, y, z}]"),
+    -- and neither is a conjunction, a disjunction or an inequation, while
+    -- another relation, or one inside a function, is a variable
+    ("GroebnerBasis[{y, (x || y)^2 + 1}]", "GroebnerBasis[{y, 1 + (x || y)^2}]"),
+    ("PolynomialReduce[x && y, {x}, {x}]", "PolynomialReduce[x && y, {x}, {x}]"),
+    ("GroebnerBasis[{x < 1, y}, {x, y}]", "{x < 1, y}"),
+    ("GroebnerBasis[{x - 1, f[x && y]}, {x}]", "{f[x && y], -1 + x}"),
     -- other variables are coefficients, from ℚ of them
     ("PolynomialReduce[x, {a x - 1}, {x}]", "{{a^(-1)}, a^(-1)}"),
     ("PolynomialReduce[x^2 + a x + b, {x - c}, {x}]", "{{a + c + x}, b + a*c + c^2}"),

@@ -1,0 +1,9 @@
+(* GroebnerBasis and PolynomialReduce refused an equation among the generalized variables silently, and read a conjunction, a disjunction or an inequation as a variable: GroebnerBasis[{y, (x || y)^2 + 1}] gave a basis. WL 15.0.1 refuses all four with ::poly naming the input, or for PolynomialReduce's first argument ::poly2 naming the variables, and reads x < 1, !x and f[x && y] as variables, as this still does (checked 2026-12-17 through the Wolfram Cloud MCP). With no variables given, WL's ::poly2 names variables of its own reading, which this does not reproduce: that call is unevaluated with no message. *)
+GroebnerBasis[List[y, Plus[Power[Or[x, y], 2], 1]]]
+GroebnerBasis[List[Plus[x, -1], Plus[Unequal[x, y, z], 1]], List[x]]
+PolynomialReduce[And[x, y], List[x], List[x]]
+PolynomialReduce[Plus[Equal[x, 1], 2], List[x], List[x]]
+PolynomialReduce[x, List[Plus[x, -1], Or[x, y]], List[x]]
+PolynomialReduce[And[x, y], List[x]]
+GroebnerBasis[List[Less[x, 1], y], List[x, y]]
+GroebnerBasis[List[Plus[x, -1], f[And[x, y]]], List[x]]

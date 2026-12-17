@@ -28,8 +28,10 @@
 --   content times its primitive part, over its denominator's.
 --
 -- An input that is no polynomial in its generalized variables, or has one
--- that is a reciprocal, such as @1/x@ or @E^(-x)@, or an equation, leaves
--- the call unevaluated. WL reads @x^-1@ as a variable related to @x@:
+-- that is a reciprocal, such as @1/x@ or @E^(-x)@, leaves the call
+-- unevaluated; one that is an equation, an inequation, a conjunction or a
+-- disjunction leaves it unevaluated with @::poly@, as WL does, or for
+-- @PolynomialReduce@'s first argument @::poly2@. WL reads @x^-1@ as a variable related to @x@:
 -- @GroebnerBasis[{1/x + y, x - 1}, {x, y}]@ is
 -- @{1 + y, -1 + x, -1 + x^-1}@ there (§6.5). So does @GroebnerBasis@ with
 -- two powers of one base, such as @E^x@ and @E^(1 + x)@ or @x@ and
@@ -63,7 +65,7 @@ import Data.Set qualified as Set
 definitions :: [Definition]
 definitions =
   [ define "GroebnerBasis" [Protected] [down (answer . groebnerBasisRule . args)],
-    define "PolynomialReduce" [Protected] [down (pure . polynomialReduceRule . args)],
+    define "PolynomialReduce" [Protected] [down (answer . polynomialReduceRule . args)],
     -- option names and values, with no rules of their own
     define "MonomialOrder" [Protected] []
   ]
@@ -131,18 +133,26 @@ variableList e = do
 -- | The generalized variables of the expressions that are not given, in
 -- canonical order; 'Nothing' if one is a reciprocal, such as @x^-1@ or
 -- @E^(-x)@, which WL reads as a variable related to @x@ or @E^x@ and this
--- does not read at all, or
--- an equation, which is no polynomial: @PolynomialReduce[x, {x == 1}, {x}]@
--- and @GroebnerBasis[{x == y == z}]@ are unevaluated in WL.
+-- does not read at all.
 othersOf :: [Expr] -> [Expr] -> Maybe [Expr]
 othersOf given es = do
   let found = Set.fromList (concatMap (varList . variables) es)
-  guard (not (any isDenominator found) && not (any equation found))
+  guard (not (any isDenominator found))
   pure (Set.toAscList (found Set.\\ Set.fromList given))
+
+-- | The first expression with a generalized variable WL calls no
+-- polynomial, with @::poly@: an equation, an inequation, a conjunction or a
+-- disjunction, as in @PolynomialReduce[x, {x == 1}, {x}]@ or
+-- @GroebnerBasis[{(x || y)^2 + 1}]@. WL 15.0.1 reads the other relations,
+-- @x < 1@ or @!x@, as variables, and one inside a function, @f[x && y]@
+-- (checked through the Wolfram Cloud MCP on 2026-12-17).
+notPolynomial :: [Expr] -> Maybe Expr
+notPolynomial = find (any relation . varList . variables)
   where
-    equation = \case
-      Call h _ -> h == systemSymbol "Equal"
+    relation = \case
+      Call h _ -> h `elem` relations
       _ -> False
+    relations = map systemSymbol ["Equal", "Unequal", "And", "Or"]
 
 -- | Whether two of the expressions' generalized variables are powers of one
 -- base, such as @E^x@ and @E^(-x)@, @E^x@ and @E^(1 + x)@, or @x@ and
@@ -186,6 +196,7 @@ groebnerBasisRule :: [Expr] -> Outcome Expr
 groebnerBasisRule xs = do
   (positional, opts) <- orNot (withOptions xs)
   case positional of
+    ps : _ | Just e <- notPolynomial (polynomialsOf ps) -> Left (Refuse "GroebnerBasis" "poly" [e])
     [ps] -> orNot (basis opts (polynomialsOf ps) [] [])
     [ps, vs] -> orNot (variableList vs >>= \given -> basis opts (polynomialsOf ps) given [])
     [ps, vs, elims] -> do
@@ -216,13 +227,23 @@ basis opts ps given eliminated = withOrder opts.oOrder $ \(_ :: Proxy ord) -> do
 
 -- | @PolynomialReduce[p, divisors]@ and @PolynomialReduce[p, divisors,
 -- vars]@.
-polynomialReduceRule :: [Expr] -> Maybe Expr
+polynomialReduceRule :: [Expr] -> Outcome Expr
 polynomialReduceRule xs = do
-  (positional, opts) <- withOptions xs
-  (p, fs, given) <- case positional of
+  (positional, opts) <- orNot (withOptions xs)
+  (p, fs, given) <- orNot $ case positional of
     [p, fs] -> Just (p, listElements fs, Nothing)
     [p, fs, vs] -> (p,listElements fs,) . Just <$> variableList vs
     _ -> Nothing
+  -- WL names the variables in ::poly2; with none given, it names ones of
+  -- its own reading, which this does not reproduce, and stays silent
+  when (isJust (notPolynomial [p])) $
+    Left (maybe NotApplicable (\vs -> Refuse "PolynomialReduce" "poly2" [p, apply sList vs]) given)
+  for_ (notPolynomial fs) $ \f -> Left (Refuse "PolynomialReduce" "poly" [f])
+  orNot (reduction opts p fs given)
+
+-- | @PolynomialReduce@'s answer, once its arguments are read.
+reduction :: Options -> Expr -> [Expr] -> Maybe [Expr] -> Maybe Expr
+reduction opts p fs given = do
   named <- given <|> othersOf [] (p : fs)
   parameters <- othersOf named (p : fs)
   -- a coefficient that is a power of a variable's base, as Sqrt[x] of x,

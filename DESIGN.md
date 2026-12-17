@@ -4218,9 +4218,15 @@ WL has that they do not, each left unevaluated:
   (`PolynomialReduce[E^x, {E^(-x) - 1}]` is `{{0}, E^x}` in both), but a coefficient that is a
   power of a variable's base would be divided by as if free of it: WL gives
   `PolynomialReduce[x^2, {Sqrt[x] - 2}, {x}]` as `{{0}, x^2}`, so `PolynomialReduce` refuses it.
-  Checked in WL 15.0.1 through the Wolfram Cloud MCP on 2026-12-17. An equation among the
-  generalized variables, such as `PolynomialReduce[x, {x == 1}, {x}]`, is unevaluated in both, WL
-  with `::poly`.
+  Checked in WL 15.0.1 through the Wolfram Cloud MCP on 2026-12-17.
+- **A relation that WL calls no polynomial.** An equation, an inequation, a conjunction or a
+  disjunction among the generalized variables, such as `PolynomialReduce[x, {x == 1}, {x}]` or
+  `GroebnerBasis[{(x || y)^2 + 1}]`, leaves either builtin unevaluated with `::poly` naming the
+  input, or `::poly2` naming the variables for `PolynomialReduce`'s first argument, as in WL. WL
+  reads the other relations, `x < 1` and `!x`, and one inside a function, `f[x && y]`, as
+  variables, and so does this. One departure: with no variables given, WL's `::poly2` names
+  variables of its own reading (`{x, y}` for `PolynomialReduce[x && y, {x}]`), which this does
+  not reproduce, so it stays silent there.
 - **The other options**: a weight matrix or `EliminationOrder` for `MonomialOrder`,
   `ParameterVariables`, `CoefficientDomain`, `Method`, `Sort` and `Tolerance`. The corpus lists
   the pages' cases as divergences.

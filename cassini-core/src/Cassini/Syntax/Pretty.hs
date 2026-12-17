@@ -336,6 +336,8 @@ templates =
       ("lrgexp", "Exponent is out of bounds for function `1`."),
       ("ivar", "`1` is not a valid variable."),
       ("elmvar", "Term ordering `1` is not compatible with elimination variables."),
+      ("poly", "`1` is not a polynomial."),
+      ("poly2", "`1` is not a well-formed polynomial in `2`."),
       ("ilim", "Invalid integration variable or limit(s) in `1`."),
       ("nmod", "`1` is not valid modulo `2`."),
       ("modp", "The value of the option `1` should be a prime number or zero."),
