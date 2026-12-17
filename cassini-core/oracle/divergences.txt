@@ -330,3 +330,14 @@ polynomial 24 D8
 # WL 15.0.1 gives {-2 + E^y, -1 + E^x}, as this evaluator does (through the
 # Wolfram Cloud MCP, 2026-12-16, as the case says).
 0166-groebner-basis-refuses-two-powers-of-one-base 3 Mathics3
+# Mathics3: it issues no GroebnerBasis::poly or PolynomialReduce::poly and
+# ::poly2 for an equation, inequation, conjunction or disjunction among the
+# generalized variables; WL 15.0.1 does, with the arguments these cases give
+# (through the Wolfram Cloud MCP, 2026-12-17, as the cases say).
+0167-groebner-builtins-refuse-an-equation-as-a-variable 1 Mathics3
+0167-groebner-builtins-refuse-an-equation-as-a-variable 2 Mathics3
+0169-groebner-builtins-refuse-a-conjunction-disjunction-or-inequation-as-a-variable 1 Mathics3
+0169-groebner-builtins-refuse-a-conjunction-disjunction-or-inequation-as-a-variable 2 Mathics3
+0169-groebner-builtins-refuse-a-conjunction-disjunction-or-inequation-as-a-variable 3 Mathics3
+0169-groebner-builtins-refuse-a-conjunction-disjunction-or-inequation-as-a-variable 4 Mathics3
+0169-groebner-builtins-refuse-a-conjunction-disjunction-or-inequation-as-a-variable 5 Mathics3
