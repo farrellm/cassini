@@ -1,0 +1,6 @@
+Out[1]: List[List[1], Plus[1, Power[E, Times[-1, x]]]]
+Out[2]: List[List[1], Plus[1, Power[x, -1]]]
+Out[3]: List[List[Times[x, y], Times[Power[E, z], x]], Times[2, Power[E, z], x]]
+Out[4]: PolynomialReduce[Plus[1, Power[E, Times[-1, x]]], List[Plus[-2, Power[E, Times[-1, x]]]]]
+Out[5]: PolynomialReduce[Plus[Power[x, -2], y], List[Plus[-1, Times[Power[x, -1], y]]], List[y]]
+Out[6]: GroebnerBasis[List[Plus[Power[x, -1], y], Plus[-2, Power[y, 2]]], List[y]]

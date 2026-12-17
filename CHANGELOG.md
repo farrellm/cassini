@@ -18,7 +18,9 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   power of a variable's base. `GroebnerBasis[{E^(-x) - 2, y - 1}]` gave `{-1 + y, -2 + E^(-x)}`,
   `GroebnerBasis[{E^x - 2, E^(x + 1) - 1}]` a basis of two, and
   `PolynomialReduce[x^2, {Sqrt[x] - 2}, {x}]` `{{x^2/(-2 + Sqrt[x])}, 0}`, where WL relates the
-  powers; each is now unevaluated (DESIGN.md §6.5, regression 0168).
+  powers; each is now unevaluated (DESIGN.md §6.5, regression 0168). A reciprocal that is a
+  coefficient of `PolynomialReduce` and unrelated to its other variables still answers, as in WL:
+  `PolynomialReduce[E^(-x) + y, {y - 1}, {y}]` is `{{1}, 1 + E^(-x)}` (regression 0170).
 * Gröbner bases and side relations (DESIGN.md §6.1, §6.5, milestone 3d): `Cassini.Groebner` is
   Buchberger's algorithm with both criteria and the sugar strategy, giving the reduced basis over
   any field, and Cohen's division with quotients. `GroebnerBasis` and `PolynomialReduce` take

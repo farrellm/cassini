@@ -4221,7 +4221,14 @@ WL has that they do not, each left unevaluated:
   a variable tied to `x` and answers `{1 + y, -1 + x}`; this reads no reciprocal at all, since a
   polynomial over ℚ has none, rather than read it as a fresh symbol and lose the relation. A
   reciprocal is any power `isDenominator` takes for a denominator, a symbolic negative exponent
-  included: WL ties `E^(-x)` to `E^x` and `a^(-2 b)` to `a^b` the same way.
+  included: WL ties `E^(-x)` to `E^x` and `a^(-2 b)` to `a^b` the same way. WL's `GroebnerBasis`
+  ties a reciprocal to its base with variables given too, though the relation shows in the basis
+  only at times (`GroebnerBasis[{1/x + y}, {y}]` is `{x^(-1) + y}`, and
+  `GroebnerBasis[{1/x + y, y^2 - 2}, {y}]` is `{-1 + 2 x^2, x^(-1) - 2 x, 2 x + y}`), so
+  `GroebnerBasis` reads none. Its `PolynomialReduce` reads a reciprocal that is not among the
+  variables given, and whose base no other variable is a power of, as a coefficient of its own,
+  and so does this: `PolynomialReduce[1/x + y, {y - 1}, {y}]` is `{{1}, 1 + x^(-1)}`. Without
+  variables given WL relates it there too, and this reads none (2026-12-17).
 - **Two powers of one base** through a common monomial of their exponents, as §5.6's layer 3‴
   splits an exponent into terms (`exponentTerms`): `E^x` and `E^(-x)`, `E^x` and `E^(1 + x)`, or
   `x` and `Sqrt[x]`. WL relates them, and `GroebnerBasis[{E^x - 2, E^(-x) - 1}]` and

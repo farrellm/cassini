@@ -27,9 +27,12 @@
 --   coefficient that is not a number is written as its numerator's rational
 --   content times its primitive part, over its denominator's.
 --
--- An input that is no polynomial in its generalized variables, or has one
--- that is a reciprocal, such as @1/x@ or @E^(-x)@, leaves the call
--- unevaluated; one that is an equation, an inequation, a conjunction or a
+-- An input that is no polynomial in its generalized variables leaves the
+-- call unevaluated, and so does one with a reciprocal among them, such as
+-- @1/x@ or @E^(-x)@, except as a coefficient in @PolynomialReduce@ that no
+-- other variable is a power of the base of, which WL 15.0.1 reads as a
+-- coefficient of its own: @PolynomialReduce[1/x + y, {y - 1}, {y}]@ is
+-- @{{1}, 1 + x^(-1)}@; one that is an equation, an inequation, a conjunction or a
 -- disjunction leaves it unevaluated with @::poly@, as WL does, or for
 -- @PolynomialReduce@'s first argument @::poly2@. WL reads @x^-1@ as a variable related to @x@:
 -- @GroebnerBasis[{1/x + y, x - 1}, {x, y}]@ is
@@ -131,14 +134,29 @@ variableList e = do
   pure vs
 
 -- | The generalized variables of the expressions that are not given, in
--- canonical order; 'Nothing' if one is a reciprocal, such as @x^-1@ or
--- @E^(-x)@, which WL reads as a variable related to @x@ or @E^x@ and this
--- does not read at all.
-othersOf :: [Expr] -> [Expr] -> Maybe [Expr]
-othersOf given es = do
-  let found = Set.fromList (concatMap (varList . variables) es)
-  guard (not (any isDenominator found))
-  pure (Set.toAscList (found Set.\\ Set.fromList given))
+-- canonical order.
+othersOf :: [Expr] -> [Expr] -> [Expr]
+othersOf given es = Set.toAscList (Set.fromList (concatMap (varList . variables) es) Set.\\ Set.fromList given)
+
+-- | Whether each reciprocal among the expressions' generalized variables,
+-- such as @x^-1@ or @E^(-x)@, can be read as a coefficient of its own: only
+-- with variables given, none of which it is, and with no other variable,
+-- given or found, a power of its base ('related'). WL 15.0.1's
+-- @PolynomialReduce@ reads such a reciprocal so, and otherwise ties it to
+-- its base's positive power: without variables given,
+-- @PolynomialReduce[E^(-x) + 1, {E^(-x) - 2}]@ is
+-- @{{1 + E^x}, 2 + 2 E^x}@ there. Its @GroebnerBasis@ ties every
+-- reciprocal to its base, given variables or not, though the relation
+-- shows in the basis only at times: @GroebnerBasis[{1/x + y}, {y}]@ is
+-- @{x^(-1) + y}@, and @GroebnerBasis[{1/x + y, y^2 - 2}, {y}]@ is
+-- @{-1 + 2 x^2, x^(-1) - 2 x, 2 x + y}@ (through the Wolfram Cloud MCP on
+-- 2026-12-17). So 'basis' reads none, by passing 'Nothing'.
+loneReciprocals :: Maybe [Expr] -> [Expr] -> Bool
+loneReciprocals given es = all lone (filter isDenominator found)
+  where
+    named = fromMaybe [] given
+    found = ordNub (named <> concatMap (varList . variables) es)
+    lone r = isJust given && r `notElem` named && not (any (\v -> v /= r && related r v) found)
 
 -- | The first expression with a generalized variable WL calls no
 -- polynomial, with @::poly@: an equation, an inequation, a conjunction or a
@@ -213,7 +231,8 @@ groebnerBasisRule xs = do
 basis :: Options -> [Expr] -> [Expr] -> [Expr] -> Maybe Expr
 basis opts ps given eliminated = withOrder opts.oOrder $ \(_ :: Proxy ord) -> do
   let named = eliminated <> given
-  others <- othersOf named ps
+      others = othersOf named ps
+  guard (loneReciprocals Nothing ps)
   guard (not (relatedPowers ps))
   let layout = Multi.vars (named <> others)
       eliminating :: (Field k, Eq k) => [Multi Expr ord k] -> [Multi Expr ord k]
@@ -244,8 +263,9 @@ polynomialReduceRule xs = do
 -- | @PolynomialReduce@'s answer, once its arguments are read.
 reduction :: Options -> Expr -> [Expr] -> Maybe [Expr] -> Maybe Expr
 reduction opts p fs given = do
-  named <- given <|> othersOf [] (p : fs)
-  parameters <- othersOf named (p : fs)
+  guard (loneReciprocals given (p : fs))
+  let named = fromMaybe (othersOf [] (p : fs)) given
+      parameters = othersOf named (p : fs)
   -- a coefficient that is a power of a variable's base, as Sqrt[x] of x,
   -- would be divided by as if it were free of the variable
   guard (not (or [related v c | v <- named, c <- parameters]))

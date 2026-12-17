@@ -292,6 +292,10 @@ answers =
     ("PolynomialReduce[x^2 + a x + b, {x - c}, {x}]", "{{a + c + x}, b + a*c + c^2}"),
     ("PolynomialReduce[x y, {x - 1}, {x}]", "{{y}, y}"),
     ("PolynomialReduce[x y, {y Sqrt[x] - 2}, {y}]", "{{Sqrt[x]}, 2*Sqrt[x]}"),
+    -- a reciprocal unrelated to every other variable is a coefficient
+    ("PolynomialReduce[1/x + y, {y - 1}, {y}]", "{{1}, 1 + x^(-1)}"),
+    ("PolynomialReduce[E^(-x) + y, {y - 1}, {y}]", "{{1}, 1 + E^(-x)}"),
+    ("PolynomialReduce[y^3, {x^(-1) y^2 - 1, E^(-z) y - 2}, {y}]", "{{x*y, E^z*x}, 2*E^z*x}"),
     ("PolynomialReduce[x y + y^2, {x - y}, {x, y}]", "{{y}, 2*y^2}"),
     ("PolynomialReduce[x^2 y + a x, {2 x + 3}, {x}]", "{{(2*a - 3*y)/4 + (x*y)/2}, (-3*(2*a - 3*y))/4}"),
     -- modulo a prime: monic, residues in [0, p), the sign of the modulus dropped
@@ -315,6 +319,11 @@ departures =
     ("GroebnerBasis[{E^(-x) - 2, y - 1}]", "{-1 + 2*E^x, -2 + E^(-x), -1 + y}"),
     ("GroebnerBasis[{a^(-2 b) - 1, c}]", "{-1 + a^(2*b), a^(-b) - a^b, c}"),
     ("PolynomialReduce[E^(-x) + 1, {E^(-x) - 2}]", "{{1 + E^x}, 2 + 2*E^x}"),
+    ("PolynomialReduce[1/x + y, {y - 1}]", "{{1}, 1 + x^(-1)}"),
+    -- GroebnerBasis relates a reciprocal to its base with variables given
+    -- too, though the relation shows only at times
+    ("GroebnerBasis[{1/x + y}, {y}]", "{x^(-1) + y}"),
+    ("GroebnerBasis[{1/x + y, y^2 - 2}, {y}]", "{-1 + 2*x^2, x^(-1) - 2*x, 2*x + y}"),
     -- two powers of one base, which WL relates
     ("GroebnerBasis[{E^x - 2, E^(-x) - 1}, {E^x}]", "{1}"),
     ("GroebnerBasis[{Sqrt[x] - 1, x - 2}, {x}]", "{1}"),
