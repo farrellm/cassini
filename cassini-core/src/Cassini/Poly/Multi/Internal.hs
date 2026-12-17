@@ -71,7 +71,13 @@ instance MonomialOrder GrLex where
 
 instance MonomialOrder GRevLex where
   compareMonomial (Monomial a) (Monomial b) =
-    compare (U.sum a) (U.sum b) <> compare (U.reverse b) (U.reverse a)
+    -- the last differing exponent decides, the smaller greater, found
+    -- from the end without building reversed vectors
+    compare (U.sum a) (U.sum b) <> go (U.length a - 1)
+    where
+      go k = case (a U.!? k, b U.!? k) of
+        (Just i, Just j) | i == j -> go (k - 1) | otherwise -> compare j i
+        _ -> EQ
 
 -- | Terms by monomial: the positional core's representation.
 type Terms ord a = Map (Monomial ord) a
