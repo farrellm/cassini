@@ -1,0 +1,4 @@
+Out[1]: List[Plus[4, Power[x, 2]]]
+Out[2]: List[List[Plus[3, x]], 4]
+Out[3]: List[Plus[4, Power[x, 2]]]
+Out[4]: List[List[Plus[3, x]], 4]

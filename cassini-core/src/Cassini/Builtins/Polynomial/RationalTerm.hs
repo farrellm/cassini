@@ -30,6 +30,7 @@ module Cassini.Builtins.Polynomial.RationalTerm
     isSum,
     isDenominator,
     isRule,
+    numericQuantity,
     combinable,
 
     -- * Rational terms
@@ -51,10 +52,11 @@ where
 
 import Cassini.Algebra.Class (UnitNormal (..), divideExactly)
 import Cassini.Algebra.Rational (Q (..))
+import Cassini.Attributes (Attribute (Constant), isNumericFunction, member)
 import Cassini.Builtins.Define (message)
-import Cassini.Core.Expr (Expr, mkRational, mkTimes, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Sym, pattern Times)
+import Cassini.Core.Expr (Expr, mkRational, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Sym, pattern Times)
 import Cassini.Core.Symbol (sPower, sRule, sRuleDelayed, systemSymbol)
-import Cassini.Eval.Kernel (Kernel)
+import Cassini.Eval.Kernel (Kernel, lookupAttributes)
 import Cassini.Number (toRational')
 import Cassini.Poly.Convert (fromPolynomial, rationalVariables, symbolicPower, toPolynomial)
 import Cassini.Poly.GCD (dispatch, gcdFits, gcdRational, rationalContent)
@@ -153,6 +155,18 @@ isRule :: Expr -> Bool
 isRule = \case
   Call h [_, _] -> h == sRule || h == sRuleDelayed
   _ -> False
+
+-- | Whether an expression is a numeric quantity: a number, a @Constant@
+-- symbol, or a @NumericFunction@ of numeric quantities, such as @Sqrt[2]@,
+-- @Pi@ or @Sin[1]@. None is a variable to WL.
+numericQuantity :: (Kernel :> es) => Expr -> Eff es Bool
+numericQuantity = \case
+  Num _ -> pure True
+  Sym s -> member Constant <$> lookupAttributes s
+  App (Sym f) as -> do
+    attrs <- lookupAttributes f
+    if isNumericFunction attrs then allM numericQuantity (toList as) else pure False
+  _ -> pure False
 
 -- | The bits a read power's coefficient may take, 2^22, as 'reductionBits':
 -- @(2 + 2 x)^k@ reads as @2^k (1 + x)^k@ only where @2^k@ is within it, and

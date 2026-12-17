@@ -1,0 +1,4 @@
+(* GroebnerBasis read a numeric quantity as a variable: GroebnerBasis[{Pi x - 1, x - 1}] gave {-1 + x, -1 + Pi}, and {Sin[1] x - 1, x - 1} and {Log[2] x - 1, Log[4] x - 3} a basis of two, where WL reads numbers and answers {1} to all three. Each is now unevaluated (DESIGN.md §6.5), as Sqrt[2] already was (regression 0171). Checked in WL 15.0.1 through the Wolfram Cloud MCP on 2026-12-17. *)
+GroebnerBasis[List[Plus[Times[Pi, x], -1], Plus[x, -1]]]
+GroebnerBasis[List[Plus[Times[Sin[1], x], -1], Plus[x, -1]], List[x]]
+GroebnerBasis[List[Plus[Times[Log[2], x], -1], Plus[Times[Log[4], x], -3]]]

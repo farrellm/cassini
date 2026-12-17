@@ -1,0 +1,5 @@
+(* Reduction let an exponent wrap past a machine word: PolynomialReduce[x^(2^63) y, {y - x^(2^63)}, {y, x}] had the remainder 1 for x^(2^64), with x a coefficient too, and GroebnerBasis[{y - x^(2^63), z - x^(2^63) y}, {z, y, x}] gave -1 + z for z - x^(2^64). Each is now unevaluated (DESIGN.md §6.1), where WL answers {{x^(2^63)}, x^(2^64)}, and {-x^(2^63) + y, -x^(2^64) + z}. A remainder of x^(2^63), within the word, is still found. Checked in WL 15.0.1 through the Wolfram Cloud MCP on 2026-12-17. *)
+PolynomialReduce[Times[Power[x, 9223372036854775808], y], List[Plus[y, Times[-1, Power[x, 9223372036854775808]]]], List[y, x]]
+PolynomialReduce[Times[Power[x, 9223372036854775808], y], List[Plus[y, Times[-1, Power[x, 9223372036854775808]]]], List[y]]
+GroebnerBasis[List[Plus[y, Times[-1, Power[x, 9223372036854775808]]], Plus[z, Times[-1, Power[x, 9223372036854775808], y]]], List[z, y, x]]
+PolynomialReduce[Times[Power[x, 4611686018427387904], y], List[Plus[y, Times[-1, Power[x, 4611686018427387904]]]], List[y, x]]

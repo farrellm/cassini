@@ -3745,6 +3745,11 @@ divide        :: (Field a, MonomialOrder ord, Ord v)
 groebnerBasisBy :: (Field a, MonomialOrder ord, Ord v)
               => Selection -> Vars v -> [Multi v ord a] -> [Multi v ord a]
 data Selection = Normal | Sugar | Oldest
+-- | 'Nothing' where a total degree could pass a Word, for input whose exponents are unbounded.
+groebnerBasisChecked :: (Field a, MonomialOrder ord, Ord v)
+              => Vars v -> [Multi v ord a] -> Maybe [Multi v ord a]
+divideChecked :: (Field a, MonomialOrder ord, Ord v)
+              => Vars v -> Multi v ord a -> [Multi v ord a] -> Maybe ([Multi v ord a], Multi v ord a)
 ```
 
 **Buchberger first**, with both Buchberger criteria for discarding S-pairs and the selection
@@ -3773,6 +3778,12 @@ cannot be put back beside M: it reads a pair missing from the queue as reduced, 
 unreduced, so that combination failed `cassini-slow` on cyclic-4, cyclic-5 and cyclic-6. Reduction is Cohen's
 Figure 8.1, the leading term of the first divisor that divides it: that is the order WL's
 `PolynomialReduce` divides in, so `divide` gives WL's quotients, not just its remainder.
+
+**Degrees are checked**, as `timesChecked` checks a product (§5.2): reduction raises exponents, and
+`x^(2^63) y` modulo `y − x^(2^63)` is `x^(2^64)`, which wrapped to 1. Each step compares the
+shift's total degree with the divisor's, one comparison a step, and the builtins stay unevaluated
+where a `Word` could be passed. A parameter of `PolynomialReduce` past exponent 2³² is refused,
+since `Cassini.Poly.Fraction` does not check its products.
 
 **Sugar is the default selection, not the normal strategy.** The normal strategy, smallest lcm
 first, made katsura-4 in lex grow to 266 elements and run past 120 s; the sugar strategy (a pair's
@@ -4061,7 +4072,7 @@ converts at the boundary, in L4.
 | Builtin | Algorithm | Result form, and what the form must settle |
 | :--- | :--- | :--- |
 | `GroebnerBasis[polys, vars]` | §6.1 | a list of polynomials; the monomial order is an option naming §5.2's order type. As built at 3d, WL 15.0.1's forms: `MonomialOrder -> Lexicographic` (the default), `DegreeLexicographic` or `DegreeReverseLexicographic`; the variables given, then the expressions' other generalized variables in canonical order, all as variables; an equation as its difference; `GroebnerBasis[polys, vars, elims]` in lex with `elims` first, keeping the elements free of them, and in a degree order `GroebnerBasis::elmvar` and unevaluated. Each element primitive over ℤ with a positive leading coefficient, ascending by leading monomial. `Modulus -> p` for a prime `p` (0 is none, the sign dropped): monic, residues in `[0, p)`; an input with a denominator divisible by `p` stays unevaluated, as WL's does |
-| `PolynomialReduce[p, basis, vars]` | §6.1 | `{quotients, remainder}`; the surface form of "simplification with side relations" (§10). As built at 3d: with no `vars`, every variable in canonical order, as WL 15.0.1 does; otherwise the other variables are coefficients in ℚ(params), each written as content × primitive numerator × primitive denominator⁻¹, as WL writes them. `MonomialOrder` as for `GroebnerBasis`; `Modulus -> p` without parameters only |
+| `PolynomialReduce[p, basis, vars]` | §6.1 | `{quotients, remainder}`; the surface form of "simplification with side relations" (§10). As built at 3d: with no `vars`, every variable in canonical order but the numeric quantities (`Sqrt[2]`, `Pi`), which are coefficients, as in WL 15.0.1; otherwise the other variables are coefficients in ℚ(params), each written as content × primitive numerator × primitive denominator⁻¹, as WL writes them. `MonomialOrder` as for `GroebnerBasis`; `Modulus -> p` without parameters only |
 | `Resultant[p, q, x]`, `Discriminant[p, x]` | §5.4's `Cassini.Poly.Resultant` | a polynomial in the remaining variables |
 | `Collect`, `Cancel`, `ExpandAll` | §4.12's `Cassini.Simplify.Rational`; `Cancel` needs §5.4 | expressions; `Cancel` removes only the common factors the GCD finds |
 | `Solve[eqns, vars]` | §6.4, in `Cassini.Solve` | `{{x -> a, …}, …}`, one rule list per solution. Degenerate and parametric systems (a coefficient that may be zero) are not split into cases: that needs conditional results (D22) |
@@ -4238,6 +4249,9 @@ WL has that they do not, each left unevaluated:
   as independent variables would included. An integer coefficient is a variable, as in WL
   (`E^(2 x)`, `2^x`), and `PolynomialReduce` reads a radical as a coefficient, as WL does
   (2026-12-17).
+- **A numeric quantity**, such as `Pi`, `Log[2]` or `Sin[1]`: WL's `GroebnerBasis` reads it as a
+  number, so `GroebnerBasis[{Pi x - 1, x - 1}]` is `{1}`. The basis here is over ℚ, where it would be
+  a variable, so `GroebnerBasis` refuses it (2026-12-17).
 - **Two powers of one base** through a common monomial of their exponents, as §5.6's layer 3‴
   splits an exponent into terms (`exponentTerms`): `E^x` and `E^(-x)`, `E^x` and `E^(1 + x)`, or
   `x` and `Sqrt[x]`. WL relates them, and `GroebnerBasis[{E^x - 2, E^(-x) - 1}]` and
@@ -4247,6 +4261,7 @@ WL has that they do not, each left unevaluated:
   (`PolynomialReduce[E^x, {E^(-x) - 1}]` is `{{0}, E^x}` in both), but a coefficient that is a
   power of a variable's base would be divided by as if free of it: WL gives
   `PolynomialReduce[x^2, {Sqrt[x] - 2}, {x}]` as `{{0}, x^2}`, so `PolynomialReduce` refuses it.
+  `GroebnerBasis` compares the variables to eliminate too: WL eliminates `E^(1 + x)` with `E^x`.
   Checked in WL 15.0.1 through the Wolfram Cloud MCP on 2026-12-17.
 - **A relation that WL calls no polynomial.** An equation, an inequation, a conjunction or a
   disjunction among the generalized variables, such as `PolynomialReduce[x, {x == 1}, {x}]` or
@@ -4256,8 +4271,15 @@ WL has that they do not, each left unevaluated:
   variables, and so does this. One departure: with no variables given, WL's `::poly2` names
   variables of its own reading (`{x, y}` for `PolynomialReduce[x && y, {x}]`), which this does
   not reproduce, so it stays silent there.
+- **Related coefficients** of `PolynomialReduce`, such as `Sin[a]` and `Cos[a]` or the powers of
+  `Sqrt[2]`, are independent in ℚ(params), so a coefficient that is 0 can look non-zero there.
+  `isZero` is asked about each coefficient with a parameter that is no symbol, and a zero is dropped
+  before dividing; WL answers the same. An undecided one is kept (2026-12-17).
+- **A list among the polynomials.** WL's `PolynomialReduce` threads over one and its
+  `GroebnerBasis` reads its elements; this leaves either unevaluated (2026-12-17).
 - **The other options**: a weight matrix or `EliminationOrder` for `MonomialOrder`,
-  `ParameterVariables`, `CoefficientDomain`, `Method`, `Sort` and `Tolerance`. The corpus lists
+  `ParameterVariables`, `CoefficientDomain`, `Method`, `Sort` and `Tolerance`. Options may come in a
+  list, and the first of two for one name counts, as in WL. The corpus lists
   the pages' cases as divergences.
 - **A composite modulus**, which WL accepts (`GroebnerBasis[{x^2 - 1}, {x}, Modulus -> 4]` is
   `{3 + x^2}`): ℤ/4 is no field, and Buchberger's algorithm needs one. And `PolynomialReduce` with

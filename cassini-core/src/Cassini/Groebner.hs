@@ -26,6 +26,13 @@
 -- occurrence (§5.2). From there the work is positional on
 -- "Cassini.Poly.Multi.Internal"'s terms.
 --
+-- Exponents are 'Word's with no check of their own, and reduction raises
+-- them: @x^(2^63) y@ modulo @y - x^(2^63)@ is @x^(2^64)@. So the core stops
+-- where a monomial's total degree could pass @maxBound :: Word@, which
+-- bounds its every exponent and keeps the degree orders' sums exact. For
+-- input whose exponents are not known to be small, use
+-- 'groebnerBasisChecked' and 'divideChecked', which then give 'Nothing'.
+--
 -- A basis is returned reduced and monic, ascending by leading monomial, so
 -- that an ideal has one basis for one order (Geddes, Theorem 10.8). The
 -- ideal of no polynomial, or of zeros only, has the empty basis; an
@@ -34,8 +41,10 @@ module Cassini.Groebner
   ( Selection (..),
     groebnerBasis,
     groebnerBasisBy,
+    groebnerBasisChecked,
     reduce,
     divide,
+    divideChecked,
     sPolynomial,
     isGroebnerBasis,
   )
@@ -88,11 +97,21 @@ groebnerBasis :: (Field a, Eq a, MonomialOrder ord, Ord v) => Vars v -> [Multi v
 groebnerBasis = groebnerBasisBy Sugar
 
 -- | 'groebnerBasis' by the given selection strategy. The basis does not
--- depend on it, only the work done.
+-- depend on it, only the work done. Where a degree could pass a 'Word' the
+-- inputs are returned as they are ('groebnerBasisChecked').
 groebnerBasisBy :: (Field a, Eq a, MonomialOrder ord, Ord v) => Selection -> Vars v -> [Multi v ord a] -> [Multi v ord a]
-groebnerBasisBy selection vs ps =
+groebnerBasisBy selection vs ps = fromMaybe ps (checkedBy selection vs ps)
+
+-- | 'groebnerBasis'; 'Nothing' if a monomial's total degree could pass
+-- @maxBound :: Word@ on the way, where an exponent could wrap.
+groebnerBasisChecked :: (Field a, Eq a, MonomialOrder ord, Ord v) => Vars v -> [Multi v ord a] -> Maybe [Multi v ord a]
+groebnerBasisChecked = checkedBy Sugar
+
+checkedBy :: (Field a, Eq a, MonomialOrder ord, Ord v) => Selection -> Vars v -> [Multi v ord a] -> Maybe [Multi v ord a]
+checkedBy selection vs ps = do
   let (layout, ts) = alignAll vs ps
-   in map (Multi.fromAligned layout . (.eTerms)) (buchberger selection (mapMaybe element ts))
+  guard (all degreesFit ts)
+  map (Multi.fromAligned layout . (.eTerms)) <$> buchberger selection (mapMaybe element ts)
 
 -- | The remainder of the polynomial modulo the list, by 'divide'. Modulo a
 -- Gröbner basis it is the normal form, 0 exactly on the ideal.
@@ -106,7 +125,9 @@ reduce vs p fs = snd (divide vs p fs)
 -- the leading term of what is left is reduced by the first divisor whose
 -- leading monomial divides it, or else moves to the remainder. So
 -- @p = Σ qᵢ fᵢ + r@ and no term of @r@ is divisible by a divisor's leading
--- monomial. A zero divisor has the quotient 0.
+-- monomial. A zero divisor has the quotient 0. Where a degree could pass a
+-- 'Word' nothing is divided: the quotients are 0 and the remainder @p@
+-- ('divideChecked').
 --
 -- Cohen's Example 8.5, @u@ divided by @[x y − 1, x² + y² − 4]@, which gives
 -- the quotients @2 x − y@ and @x@ and the remainder @x + y³ − 4 y@:
@@ -116,16 +137,26 @@ reduce vs p fs = snd (divide vs p fs)
 -- >>> (map Multi.toTerms qs, Multi.toTerms r)
 -- ([[([('y',1)],(-1) % 1),([('x',1)],2 % 1)],[([('x',1)],1 % 1)]],[([('y',1)],(-4) % 1),([('y',3)],1 % 1),([('x',1)],1 % 1)])
 divide :: (Field a, Eq a, MonomialOrder ord, Ord v) => Vars v -> Multi v ord a -> [Multi v ord a] -> ([Multi v ord a], Multi v ord a)
-divide vs p fs =
+divide vs p fs = fromMaybe (S.zero <$ fs, p) (divideChecked vs p fs)
+
+-- | 'divide'; 'Nothing' if a monomial's total degree could pass
+-- @maxBound :: Word@ on the way, where an exponent could wrap.
+--
+-- >>> let h = x S.^ (2 ^ (63 :: Int) :: Integer)
+-- >>> isNothing (divideChecked (Multi.vars "yx") (h S.* y) [y S.- h])
+-- True
+divideChecked :: (Field a, Eq a, MonomialOrder ord, Ord v) => Vars v -> Multi v ord a -> [Multi v ord a] -> Maybe ([Multi v ord a], Multi v ord a)
+divideChecked vs p fs = do
   let (layout, ts) = alignAll vs (p : fs)
-      (u, ds) = fromMaybe (Map.empty, []) (uncons ts)
       quotient i t k = IntMap.insertWith addTerms i (Map.singleton t k)
-      (qs, r) = divideWith quotient IntMap.empty [(i, e) | (i, Just e) <- zip [0 ..] (map element ds)] u
-   in ([Multi.fromAligned layout (IntMap.findWithDefault Map.empty i qs) | (i, _) <- zip [0 ..] ds], Multi.fromAligned layout r)
+  guard (all degreesFit ts)
+  (u, ds) <- uncons ts
+  (qs, r) <- divideWith quotient IntMap.empty [(i, e) | (i, Just e) <- zip [0 ..] (map element ds)] u
+  pure ([Multi.fromAligned layout (IntMap.findWithDefault Map.empty i qs) | (i, _) <- zip [0 ..] ds], Multi.fromAligned layout r)
 
 -- | The S-polynomial: each multiplied up to the LCM of the leading
 -- monomials and divided by its leading coefficient, the first minus the
--- second; 0 if either is.
+-- second; 0 if either is, or if a degree could pass a 'Word'.
 --
 -- >>> Multi.toTerms (sPolynomial xy (x S.* y S.- c 1) (x S.* x S.+ y S.* y S.- c 4))
 -- [([('y',1)],4 % 1),([('y',3)],(-1) % 1),([('x',1)],(-1) % 1)]
@@ -133,13 +164,14 @@ sPolynomial :: (Field a, Eq a, MonomialOrder ord, Ord v) => Vars v -> Multi v or
 sPolynomial vs f g =
   let (layout, ts) = alignAll vs [f, g]
    in Multi.fromAligned layout $ case mapMaybe element ts of
-        [ef, eg] -> sPoly ef eg
+        [ef, eg] | all degreesFit ts -> fromMaybe Map.empty (sPoly ef eg)
         _ -> Map.empty
 
 -- | Whether the polynomials are a Gröbner basis of the ideal they generate:
 -- every S-polynomial of two of them reduces to 0 modulo them (Buchberger's
 -- criterion, Cohen's Theorem 8.42). A pair of coprime leading monomials is
--- not reduced, since it always does (Geddes, Theorem 10.9).
+-- not reduced, since it always does (Geddes, Theorem 10.9). 'False' too if
+-- a degree could pass a 'Word', where the criterion was not checked.
 --
 -- >>> isGroebnerBasis xy [x S.* y S.- c 1, x S.* x S.+ y S.* y S.- c 4]
 -- False
@@ -149,7 +181,7 @@ isGroebnerBasis :: (Field a, Eq a, MonomialOrder ord, Ord v) => Vars v -> [Multi
 isGroebnerBasis vs ps =
   let (_, ts) = alignAll vs ps
       es = mapMaybe element ts
-   in and [Map.null (remainder es (sPoly f g)) | f : rest <- tails es, g <- rest, not (coprime f.eLead g.eLead)]
+   in all degreesFit ts && and [maybe False Map.null (remainder es =<< sPoly f g) | f : rest <- tails es, g <- rest, not (coprime f.eLead g.eLead)]
 
 -- * The positional core
 
@@ -160,53 +192,72 @@ alignAll vs ps =
   let layout = Multi.vars (Multi.varList vs <> concatMap (Multi.varList . Multi.multiVars) ps)
    in (layout, map (Multi.terms . Multi.withVars layout) ps)
 
--- | A non-zero polynomial with its leading term at hand.
+-- | Whether every monomial's total degree is within a 'Word', so that
+-- 'degree' and the degree orders do not wrap on it.
+degreesFit :: Terms ord a -> Bool
+degreesFit = all (\(Monomial m) -> U.foldl' (\d e -> d + toInteger e) 0 m <= toInteger (maxBound :: Word)) . Map.keys
+
+-- | A non-zero polynomial with its leading term and its total degree at
+-- hand.
 data Element ord a = Element
   { eLead :: !(Monomial ord),
     eCoefficient :: !a,
+    eDegree :: !Word,
     eTerms :: !(Terms ord a)
   }
 
 -- | The polynomial as an 'Element'; 'Nothing' for zero.
 element :: Terms ord a -> Maybe (Element ord a)
-element ts = (\(m, c) -> Element m c ts) <$> Map.lookupMax ts
+element ts = (\(m, c) -> Element m c (foldl' max 0 (map degree (Map.keys ts))) ts) <$> Map.lookupMax ts
 
 -- | The polynomial divided by its leading coefficient.
 monic :: (Field a, Eq a) => Element ord a -> Element ord a
 monic e
   | e.eCoefficient == S.one = e
-  | otherwise = Element e.eLead S.one (scaleTerms (F.recip e.eCoefficient) e.eTerms)
+  | otherwise = Element e.eLead S.one e.eDegree (scaleTerms (F.recip e.eCoefficient) e.eTerms)
 
 -- | Cohen's Figure 8.1 on aligned terms, which is Geddes's Algorithm 10.1
 -- with the first available reducer: each quotient term handed to @step@
 -- with its divisor's index, and the remainder. 'remainder' passes a @step@
 -- that keeps nothing, so Buchberger's algorithm builds no quotients.
-divideWith :: (Field a, Eq a, MonomialOrder ord) => (i -> Monomial ord -> a -> q -> q) -> q -> [(i, Element ord a)] -> Terms ord a -> (q, Terms ord a)
+-- 'Nothing' if a step's product could pass a 'Word' ('fits').
+divideWith :: (Field a, Eq a, MonomialOrder ord) => (i -> Monomial ord -> a -> q -> q) -> q -> [(i, Element ord a)] -> Terms ord a -> Maybe (q, Terms ord a)
 divideWith step q0 divisors = go q0 Map.empty
   where
     go !q acc r = case Map.lookupMax r of
-      Nothing -> (q, acc)
+      Nothing -> Just (q, acc)
       -- in a field the step cancels the leading term exactly; it is
       -- deleted besides, so that the descent does not rest on that
       Just (m, c) -> case [(i, e, t) | (i, e) <- divisors, Just t <- [divMonomial m e.eLead]] of
-        (i, e, t) : _ ->
-          let k = c `E.quot` e.eCoefficient
-           in go (step i t k q) acc (Map.delete m (addTerms r (shiftTerms t (S.negate k) e.eTerms)))
+        (i, e, t) : _
+          | not (fits t e) -> Nothing
+          | otherwise ->
+              let k = c `E.quot` e.eCoefficient
+               in go (step i t k q) acc (Map.delete m (addTerms r (shiftTerms t (S.negate k) e.eTerms)))
         [] -> go q (Map.insert m c acc) (Map.delete m r)
 {-# INLINE divideWith #-}
 
--- | The remainder alone.
-remainder :: (Field a, Eq a, MonomialOrder ord) => [Element ord a] -> Terms ord a -> Terms ord a
-remainder gs = snd . divideWith (\_ _ _ q -> q) () [((), e) | e <- gs]
+-- | Whether a monomial times a polynomial keeps every total degree within a
+-- 'Word'.
+fits :: Monomial ord -> Element ord a -> Bool
+fits t e = degree t <= maxBound - e.eDegree
 
--- | The S-polynomial of two non-zero polynomials on one layout.
-sPoly :: (Field a, Eq a, MonomialOrder ord) => Element ord a -> Element ord a -> Terms ord a
-sPoly f g =
+-- | The remainder alone.
+remainder :: (Field a, Eq a, MonomialOrder ord) => [Element ord a] -> Terms ord a -> Maybe (Terms ord a)
+remainder gs = fmap snd . divideWith (\_ _ _ q -> q) () [((), e) | e <- gs]
+
+-- | The S-polynomial of two non-zero polynomials on one layout; 'Nothing' if
+-- a side's degree could pass a 'Word'.
+sPoly :: (Field a, Eq a, MonomialOrder ord) => Element ord a -> Element ord a -> Maybe (Terms ord a)
+sPoly f g = do
   let l = lcmMonomial f.eLead g.eLead
-      side e = case divMonomial l e.eLead of
-        Just t -> shiftTerms t (F.recip e.eCoefficient) e.eTerms
-        Nothing -> Map.empty
-   in Map.delete l (addTerms (side f) (Map.map S.negate (side g)))
+      side e = do
+        t <- divMonomial l e.eLead
+        guard (fits t e)
+        Just (shiftTerms t (F.recip e.eCoefficient) e.eTerms)
+  sf <- side f
+  sg <- side g
+  Just (Map.delete l (addTerms sf (Map.map S.negate sg)))
 
 -- | The least common multiple of two monomials of one layout.
 lcmMonomial :: Monomial ord -> Monomial ord -> Monomial ord
@@ -222,10 +273,6 @@ coprime (Monomial a) (Monomial b) = U.and (U.zipWith (\i j -> i == 0 || j == 0) 
 degree :: Monomial ord -> Word
 degree (Monomial m) = U.sum m
 
--- | An input's sugar: its total degree.
-sugarOf :: Element ord a -> Word
-sugarOf e = foldl' max 0 (map degree (Map.keys e.eTerms))
-
 -- | Whether the first monomial divides the second.
 divides :: Monomial ord -> Monomial ord -> Bool
 divides a b = isJust (divMonomial b a)
@@ -239,26 +286,28 @@ data Pair ord = Pair {pLcm :: !(Monomial ord), pSugar :: !Word}
 -- through 'update', which keeps only the pairs the criteria cannot show to
 -- reduce to 0, and each pair, taken by the selection strategy, is reduced,
 -- a non-zero remainder joining the basis monic; then the reduced basis
--- (Algorithm 10.3).
+-- (Algorithm 10.3). 'Nothing' if a degree could pass a 'Word'. A pair's LCM
+-- and sugar may wrap before that, which only changes the pair taken next.
 --
 -- A pair of the @i@th and @j@th elements, @i < j@, is keyed @(j, i)@: an
 -- element joins with the next index, and its pairs ascend by the other, so
 -- the keys ascend in the order the pairs were made, and the oldest is the
 -- least.
-buchberger :: forall ord a. (Field a, Eq a, MonomialOrder ord) => Selection -> [Element ord a] -> [Element ord a]
-buchberger selection inputs = reducedBasis (map fst (IntMap.elems final))
+buchberger :: forall ord a. (Field a, Eq a, MonomialOrder ord) => Selection -> [Element ord a] -> Maybe [Element ord a]
+buchberger selection inputs = reducedBasis . map fst . IntMap.elems =<< final
   where
-    final = uncurry loop (foldl' (\(g, pairs) e -> update g pairs (monic e, sugarOf e)) (IntMap.empty, Map.empty) inputs)
+    final = uncurry loop (foldl' (\(g, pairs) e -> update g pairs (monic e, e.eDegree)) (IntMap.empty, Map.empty) inputs)
 
-    loop :: IntMap (Element ord a, Word) -> Map (Int, Int) (Pair ord) -> IntMap (Element ord a, Word)
+    loop :: IntMap (Element ord a, Word) -> Map (Int, Int) (Pair ord) -> Maybe (IntMap (Element ord a, Word))
     loop g pairs = case select pairs of
-      Nothing -> g
+      Nothing -> Just g
       Just ((j, i), p) ->
         let rest = Map.delete (j, i) pairs
          in case (IntMap.lookup i g, IntMap.lookup j g) of
-              (Just (f, _), Just (h, _)) -> case element (remainder (map fst (IntMap.elems g)) (sPoly f h)) of
-                Nothing -> loop g rest
-                Just r -> uncurry loop (update g rest (monic r, p.pSugar))
+              (Just (f, _), Just (h, _)) -> case element <$> (remainder (map fst (IntMap.elems g)) =<< sPoly f h) of
+                Nothing -> Nothing
+                Just Nothing -> loop g rest
+                Just (Just r) -> uncurry loop (update g rest (monic r, p.pSugar))
               _ -> loop g rest
 
     -- the next pair, by the strategy; ties go to the oldest
@@ -319,10 +368,11 @@ pairOf (f, sf) (h, sh) =
 -- changes no leading monomial. A divisor's leading monomial is never the
 -- greater, so ascending by leading monomial, a stable sort, the kept
 -- elements before an element are the only ones to test it against.
-reducedBasis :: (Field a, Eq a, MonomialOrder ord) => [Element ord a] -> [Element ord a]
+reducedBasis :: (Field a, Eq a, MonomialOrder ord) => [Element ord a] -> Maybe [Element ord a]
 reducedBasis gs =
   let keep ks e = if any (\f -> divides f.eLead e.eLead) ks then ks else e : ks
       kept = reverse (foldl' keep [] (sortOn (.eLead) gs))
-   in [ e {eTerms = Map.insert e.eLead e.eCoefficient (remainder (pre <> post) (Map.delete e.eLead e.eTerms))}
-      | (pre, e : post) <- zip (inits kept) (tails kept)
-      ]
+   in sequence
+        [ (\r -> e {eTerms = Map.insert e.eLead e.eCoefficient r}) <$> remainder (pre <> post) (Map.delete e.eLead e.eTerms)
+        | (pre, e : post) <- zip (inits kept) (tails kept)
+        ]

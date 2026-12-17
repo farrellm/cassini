@@ -33,13 +33,13 @@ module Cassini.Builtins.Polynomial (definitions) where
 
 import Cassini.Algebra.Class (divideExactly)
 import Cassini.Algebra.Rational (Q (..))
-import Cassini.Attributes (Attribute (..), isNumericFunction, member)
+import Cassini.Attributes (Attribute (..))
 import Cassini.Builtins.Define (Definition, args, define, down, infinity, message)
 import Cassini.Builtins.Held (overList, unary)
-import Cassini.Builtins.Polynomial.RationalTerm (Factor (..), Outcome, P, Rat (..), Refusal (..), answer, cancel, combinable, contentPowerBits, coprimeBasis, express, factorsOf, gcdQ, integerParts, isDenominator, isRule, isSum, lrgexp, orNot, polyFactor, polyFactors, qBits, readCancelled, readTerm, untouched, writeRat)
+import Cassini.Builtins.Polynomial.RationalTerm (Factor (..), Outcome, P, Rat (..), Refusal (..), answer, cancel, combinable, contentPowerBits, coprimeBasis, express, factorsOf, gcdQ, integerParts, isDenominator, isRule, isSum, lrgexp, numericQuantity, orNot, polyFactor, polyFactors, qBits, readCancelled, readTerm, untouched, writeRat)
 import Cassini.Core.Expr (Expr, apply, mkRational, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Str, pattern Sym, pattern Times)
 import Cassini.Core.Symbol (sList, sPlus, sTimes, systemSymbol)
-import Cassini.Eval.Kernel (Kernel, lookupAttributes)
+import Cassini.Eval.Kernel (Kernel)
 import Cassini.Number (toRational')
 import Cassini.Poly.Convert (fromPolynomial, rationalVariables, symbolicPower, toPolynomial, variables)
 import Cassini.Poly.GCD (denseDegreeLimit, rationalContent, rationalGcd, withinDenseLimit)
@@ -471,7 +471,7 @@ variablesRule e = case args e of
       Power b (Num _) -> go b
       Power b e' -> do
         vb <- go b
-        nb <- numeric b
+        nb <- numericQuantity b
         if nb || Set.null vb
           then pure Set.empty
           else
@@ -484,14 +484,7 @@ variablesRule e = case args e of
                 )
                 (summands e')
       Call h _ | h `elem` relations -> pure Set.empty
-      _ -> numeric u <&> \n -> if n then Set.empty else Set.singleton u
-    numeric u = case u of
-      Num _ -> pure True
-      Sym s -> member Constant <$> lookupAttributes s
-      App (Sym f) as -> do
-        attrs <- lookupAttributes f
-        if isNumericFunction attrs then allM numeric (toList as) else pure False
-      _ -> pure False
+      _ -> numericQuantity u <&> \n -> if n then Set.empty else Set.singleton u
     summands = \case
       Plus ts -> ts
       t -> [t]

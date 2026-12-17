@@ -1,0 +1,3 @@
+Out[1]: GroebnerBasis[List[Plus[-1, Times[Pi, x]], Plus[-1, x]]]
+Out[2]: GroebnerBasis[List[Plus[-1, Times[Sin[1], x]], Plus[-1, x]], List[x]]
+Out[3]: GroebnerBasis[List[Plus[-1, Times[Log[2], x]], Plus[-3, Times[Log[4], x]]]]

@@ -4,6 +4,25 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* `GroebnerBasis` and `PolynomialReduce` no longer let an exponent wrap past a machine word:
+  `PolynomialReduce[x^(2^63) y, {y - x^(2^63)}, {y, x}]` had the remainder 1 for `x^(2^64)`. Such a
+  call stays unevaluated (DESIGN.md §6.1, regression 0177).
+* `GroebnerBasis` read a numeric quantity such as `Pi` or `Log[2]` as a variable, so
+  `GroebnerBasis[{Pi x - 1, x - 1}]` gave a basis of two where WL answers `{1}`; it now stays
+  unevaluated (DESIGN.md §6.5, regression 0178).
+* `PolynomialReduce` no longer divides by a coefficient that is 0 but does not look it, such as
+  `(Sqrt[2] - 1) (Sqrt[2] + 1) - 1` or `Sin[a]^2 + Cos[a]^2 - 1`, which gave infinities; a
+  coefficient that `isZero` shows to be 0 is dropped (DESIGN.md §6.5, regression 0172).
+* `PolynomialReduce` with no variables given reads a numeric quantity as a coefficient, as WL does:
+  `PolynomialReduce[Sqrt[2] x, {x - Sqrt[2]}]` is `{{Sqrt[2]}, 2}`, from `{{-x}, x^2}`
+  (DESIGN.md §6.5, regression 0173).
+* `GroebnerBasis` and `PolynomialReduce` read options in a list, which they took for variables, and
+  the first of two options for one name counts, not the last, as in WL (DESIGN.md §6.5,
+  regression 0174).
+* `GroebnerBasis` stays unevaluated when a variable to eliminate is a power related to one in the
+  polynomials, such as `E^x` and `E^(x + 1)`, which it left uneliminated (DESIGN.md §6.5,
+  regression 0175), and both builtins when a list is among the polynomials, which they read as a
+  variable (regression 0176).
 * `GroebnerBasis` read a power with a fractional exponent as an independent variable, so
   `GroebnerBasis[{E^(x/2) - 2}]` gave `{-2 + E^(x/2)}` where WL 15.0.1 ties it to `E^x` and
   answers `{-2 + E^(x/2), 4 - E^x}`; `Sqrt[x]`, `x^(3/2)` and `Sqrt[2]` likewise. Each now

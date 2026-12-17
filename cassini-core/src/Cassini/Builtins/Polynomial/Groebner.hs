@@ -19,13 +19,17 @@
 --   order with @elims@ issues @GroebnerBasis::elmvar@, unevaluated.
 -- * @MonomialOrder@ takes @Lexicographic@, @DegreeLexicographic@ and
 --   @DegreeReverseLexicographic@, §5.2's three orders. Any other option
---   leaves the call unevaluated.
+--   leaves the call unevaluated. Options may be in a list, and the first of
+--   two for one name counts.
 -- * @PolynomialReduce[p, divisors, vars]@ is @{quotients, remainder}@ by
 --   Cohen's Figure 8.1, which agrees with WL on every example of Cohen's §8.1.
 --   A generalized variable not in @vars@ is a coefficient there, from ℚ of
 --   them: @PolynomialReduce[x, {a x - 1}, {x}]@ is @{{1/a}, 1/a}@. A
 --   coefficient that is not a number is written as its numerator's rational
---   content times its primitive part, over its denominator's.
+--   content times its primitive part, over its denominator's. With no
+--   @vars@ every generalized variable is one but the numeric quantities,
+--   such as @Sqrt[2]@ and @Pi@, which are coefficients. A coefficient that
+--   'isZero' shows to be 0 is dropped before anything is divided by it.
 --
 -- An input that is no polynomial in its generalized variables leaves the
 -- call unevaluated, and so does one with a reciprocal among them, such as
@@ -42,17 +46,19 @@
 -- two powers of one base, such as @E^x@ and @E^(1 + x)@ or @x@ and
 -- @Sqrt[x]@, which WL relates and independent variables would not, and
 -- @PolynomialReduce@ with a coefficient that is a power of the base of one
--- of its variables, such as @Sqrt[x]@ among the variables @{x}@.
+-- of its variables, such as @Sqrt[x]@ among the variables @{x}@. A list
+-- among the polynomials, which WL threads over, leaves either unevaluated.
 module Cassini.Builtins.Polynomial.Groebner (definitions) where
 
 import Cassini.Algebra.Modular (Fp, residue, toFp, withPrime)
 import Cassini.Algebra.Rational (Q (..))
 import Cassini.Attributes (Attribute (..))
-import Cassini.Builtins.Define (Definition, args, define, down, listElements, sym)
-import Cassini.Builtins.Polynomial.RationalTerm (Outcome, Refusal (..), answer, integerParts, isDenominator, isRule, orNot)
+import Cassini.Builtins.Define (Definition, args, define, down, isList, listElements, sym)
+import Cassini.Builtins.Polynomial.RationalTerm (Outcome, Refusal (..), answer, integerParts, isDenominator, isRule, numericQuantity, orNot)
 import Cassini.Core.Expr (Expr, apply, mkPlus, mkRational, mkTimes, pattern Call, pattern Int_, pattern Power, pattern Sym)
 import Cassini.Core.Symbol (sList, sRule, sRuleDelayed, systemSymbol)
-import Cassini.Groebner (divide, groebnerBasis)
+import Cassini.Eval.Kernel (Kernel)
+import Cassini.Groebner (divideChecked, groebnerBasisChecked)
 import Cassini.Number.Integer (isProbablePrime)
 import Cassini.Poly.Convert (exponentTerms, fromPolynomial, toPolynomial, variables)
 import Cassini.Poly.Fraction (Frac)
@@ -60,17 +66,19 @@ import Cassini.Poly.Fraction qualified as Frac
 import Cassini.Poly.GCD (rationalContent)
 import Cassini.Poly.Multi (GRevLex, GrLex, Lex, MonomialOrder, Multi, varList)
 import Cassini.Poly.Multi qualified as Multi
+import Cassini.Zero (isZero)
 import Data.Euclidean (Field)
 import Data.Euclidean qualified as E
 import Data.Map.Strict qualified as Map
 import Data.Semiring qualified as S
 import Data.Set qualified as Set
+import Effectful (Eff, (:>))
 
 -- | The two builtins and their option names, with WL's attributes.
 definitions :: [Definition]
 definitions =
-  [ define "GroebnerBasis" [Protected] [down (answer . groebnerBasisRule . args)],
-    define "PolynomialReduce" [Protected] [down (answer . polynomialReduceRule . args)],
+  [ define "GroebnerBasis" [Protected] [down (answer <=< groebnerBasisRule . args)],
+    define "PolynomialReduce" [Protected] [down (answer <=< polynomialReduceRule . args)],
     -- option names and values, with no rules of their own
     define "MonomialOrder" [Protected] []
   ]
@@ -99,14 +107,19 @@ data Options = Options
 
 -- | The positional arguments and the options; 'Nothing' if an option is
 -- neither @MonomialOrder@ with one of the three orders nor @Modulus@ with
--- 0 or a prime, whose sign is dropped. The last of each counts.
+-- 0 or a prime, whose sign is dropped. Options may be in a list, nested
+-- or not, and the first of each counts, as in WL 15.0.1 (through the Wolfram
+-- Cloud MCP, 2026-12-17).
 withOptions :: [Expr] -> Maybe ([Expr], Options)
 withOptions xs = do
-  let (positional, options) = break isRule xs
-  guard (all isRule options)
-  parsed <- traverse option options
-  pure (positional, foldl' (&) (Options OrderLex Nothing) parsed)
+  let (positional, options) = break isOptions xs
+  guard (all isOptions options)
+  parsed <- traverse option (concatMap flat options)
+  -- applied from the last to the first, so that the first wins
+  pure (positional, foldr ($) (Options OrderLex Nothing) parsed)
   where
+    isOptions e = isRule e || (isList e && not (null (listElements e)) && all isOptions (listElements e))
+    flat e = if isList e then concatMap flat (listElements e) else [e]
     option = \case
       Call r [Sym n, Sym o]
         | isOption r n "MonomialOrder" ->
@@ -174,6 +187,12 @@ notPolynomial = find (any relation . varList . variables)
       _ -> False
     relations = map systemSymbol ["Equal", "Unequal", "And", "Or"]
 
+-- | Whether a list is among the expressions' generalized variables, as in
+-- @GroebnerBasis[{{x, y}, x - 1}]@: WL threads over it, and read as a
+-- variable it would lose its elements.
+hasList :: [Expr] -> Bool
+hasList = any (any isList . varList . variables)
+
 -- | Whether a generalized variable is a power with a fractional coefficient
 -- in its exponent, as 'exponentTerms' splits it: @Sqrt[x]@, @x^(3/2)@,
 -- @E^(x/2)@ or @Sqrt[2]@, not @E^x@ or @E^(2 x)@. WL 15.0.1's
@@ -227,11 +246,21 @@ residues = Multi.mapCoefficients (fromInteger . residue)
 
 -- | @GroebnerBasis[polys]@, @GroebnerBasis[polys, vars]@ and
 -- @GroebnerBasis[polys, vars, elims]@.
-groebnerBasisRule :: [Expr] -> Outcome Expr
-groebnerBasisRule xs = do
+groebnerBasisRule :: (Kernel :> es) => [Expr] -> Eff es (Outcome Expr)
+groebnerBasisRule xs = case xs of
+  -- WL reads a numeric quantity as a number, so that {Pi x - 1, x - 1} is the
+  -- whole ring; as a variable it would leave a basis of two
+  ps : _ -> anyM numericQuantity (othersOf [] (polynomialsOf ps)) <&> groebnerBasisOf xs
+  [] -> pure (Left NotApplicable)
+
+-- | 'groebnerBasisRule', told whether a numeric quantity is among the
+-- generalized variables, which leaves the call unevaluated.
+groebnerBasisOf :: [Expr] -> Bool -> Outcome Expr
+groebnerBasisOf xs hasNumeric = do
   (positional, opts) <- orNot (withOptions xs)
   case positional of
     ps : _ | Just e <- notPolynomial (polynomialsOf ps) -> Left (Refuse "GroebnerBasis" "poly" [e])
+    _ | hasNumeric -> Left NotApplicable
     [ps] -> orNot (basis opts (polynomialsOf ps) [] [])
     [ps, vs] -> orNot (variableList vs >>= \given -> basis opts (polynomialsOf ps) given [])
     [ps, vs, elims] -> do
@@ -240,8 +269,10 @@ groebnerBasisRule xs = do
         then Left (Refuse "GroebnerBasis" "elmvar" [sym name | (name, order) <- orders, order == opts.oOrder])
         else orNot (variableList vs >>= \given -> basis opts (polynomialsOf ps) given eliminated)
     _ -> Left NotApplicable
-  where
-    polynomialsOf = map difference . listElements
+
+-- | The first argument's polynomials, an equation as its difference.
+polynomialsOf :: Expr -> [Expr]
+polynomialsOf = map difference . listElements
 
 -- | The reduced basis, written as WL writes it: over ℚ, each element
 -- primitive over ℤ; modulo a prime, monic with residues in @[0, p)@.
@@ -250,59 +281,93 @@ basis opts ps given eliminated = withOrder opts.oOrder $ \(_ :: Proxy ord) -> do
   let named = eliminated <> given
       others = othersOf named ps
   guard (loneReciprocals Nothing ps && not (any (any fractionalPower . varList . variables) ps))
-  guard (not (relatedPowers ps))
+  -- the eliminated variables too: E^x eliminated from E^(1 + x) - y takes
+  -- E^(1 + x) with it, in WL
+  guard (not (relatedPowers (eliminated <> ps)) && not (hasList ps))
   let layout = Multi.vars (named <> others)
-      eliminating :: (Field k, Eq k) => [Multi Expr ord k] -> [Multi Expr ord k]
-      eliminating = filter (all (`notElem` eliminated) . Multi.occurring) . groebnerBasis layout
+      eliminating :: (Field k, Eq k) => [Multi Expr ord k] -> Maybe [Multi Expr ord k]
+      eliminating = fmap (filter (all (`notElem` eliminated) . Multi.occurring)) . groebnerBasisChecked layout
   polys :: [Multi Expr ord Q] <- traverse (toPolynomial layout) ps
   apply sList <$> case opts.oModulus of
-    Nothing -> pure [fromPolynomial (Multi.scale (recip (rationalContent g)) g) | g <- eliminating polys]
-    Just m -> withPrime m $ \(_ :: Proxy p) -> map (fromPolynomial . residues) . eliminating <$> traverse (modular @p) polys
+    Nothing -> map (\g -> fromPolynomial (Multi.scale (recip (rationalContent g)) g)) <$> eliminating polys
+    Just m -> withPrime m $ \(_ :: Proxy p) -> map (fromPolynomial . residues) <$> (eliminating =<< traverse (modular @p) polys)
 
 -- * PolynomialReduce
 
 -- | @PolynomialReduce[p, divisors]@ and @PolynomialReduce[p, divisors,
 -- vars]@.
-polynomialReduceRule :: [Expr] -> Outcome Expr
-polynomialReduceRule xs = do
-  (positional, opts) <- orNot (withOptions xs)
-  (p, fs, given) <- orNot $ case positional of
-    [p, fs] -> Just (p, listElements fs, Nothing)
-    [p, fs, vs] -> (p,listElements fs,) . Just <$> variableList vs
-    _ -> Nothing
-  -- WL names the variables in ::poly2; with none given, it names ones of
-  -- its own reading, which this does not reproduce, and stays silent
-  when (isJust (notPolynomial [p])) $
-    Left (maybe NotApplicable (\vs -> Refuse "PolynomialReduce" "poly2" [p, apply sList vs]) given)
-  for_ (notPolynomial fs) $ \f -> Left (Refuse "PolynomialReduce" "poly" [f])
-  orNot (reduction opts p fs given)
+polynomialReduceRule :: (Kernel :> es) => [Expr] -> Eff es (Outcome Expr)
+polynomialReduceRule xs = case request of
+  Left why -> pure (Left why)
+  Right (opts, p, fs, given) -> orNot <$> reduction opts p fs given
+  where
+    request = do
+      (positional, opts) <- orNot (withOptions xs)
+      (p, fs, given) <- orNot $ case positional of
+        [p, fs] -> Just (p, listElements fs, Nothing)
+        [p, fs, vs] -> (p,listElements fs,) . Just <$> variableList vs
+        _ -> Nothing
+      -- WL names the variables in ::poly2; with none given, it names ones of
+      -- its own reading, which this does not reproduce, and stays silent
+      when (isJust (notPolynomial [p])) $
+        Left (maybe NotApplicable (\vs -> Refuse "PolynomialReduce" "poly2" [p, apply sList vs]) given)
+      for_ (notPolynomial fs) $ \f -> Left (Refuse "PolynomialReduce" "poly" [f])
+      pure (opts, p, fs, given)
 
 -- | @PolynomialReduce@'s answer, once its arguments are read.
-reduction :: Options -> Expr -> [Expr] -> Maybe [Expr] -> Maybe Expr
+reduction :: forall es. (Kernel :> es) => Options -> Expr -> [Expr] -> Maybe [Expr] -> Eff es (Maybe Expr)
 reduction opts p fs given = do
-  guard (loneReciprocals given (p : fs))
-  let named = fromMaybe (othersOf [] (p : fs)) given
-      parameters = othersOf named (p : fs)
-  -- a coefficient that is a power of a variable's base, as Sqrt[x] of x,
-  -- would be divided by as if it were free of the variable
-  guard (not (or [related v c | v <- named, c <- parameters]))
-  let layout = Multi.vars (named <> parameters)
-  withOrder opts.oOrder $ \(_ :: Proxy ord) -> do
-    polys :: [Multi Expr ord Q] <- traverse (toPolynomial layout) (p : fs)
-    (u, divisors) <- uncons polys
-    case (opts.oModulus, parameters) of
-      (Nothing, []) -> pure (written fromPolynomial (divide layout u divisors))
-      (Nothing, _) ->
-        let over = overParameters named
-         in pure (written fromFracPolynomial (divide (Multi.vars named) (over u) (map over divisors)))
-      -- modulo a prime, parameters would need ℤ/p of them: not built
-      (Just _, _ : _) -> Nothing
-      (Just m, []) -> withPrime m $ \(_ :: Proxy n) -> do
-        fu <- modular @n u
-        fds <- traverse (modular @n) divisors
-        pure (written (fromPolynomial . residues) (divide layout fu fds))
+  -- with no variables given, a numeric quantity is a coefficient, as in WL
+  named <- maybe (filterM (fmap not . numericQuantity) (othersOf [] (p : fs))) pure given
+  let parameters = othersOf named (p : fs)
+      layout = Multi.vars (named <> parameters)
+      readable =
+        loneReciprocals given (p : fs)
+          && not (hasList (p : fs))
+          -- a coefficient that is a power of a variable's base, as Sqrt[x]
+          -- of x, would be divided by as if it were free of the variable
+          && not (or [related v c | v <- named, c <- parameters])
+  withOrder opts.oOrder $ \(_ :: Proxy ord) ->
+    case guard readable *> traverse (toPolynomial layout) (p : fs) :: Maybe [Multi Expr ord Q] of
+      Just (u : divisors) -> case (opts.oModulus, parameters) of
+        (Nothing, []) -> pure (written fromPolynomial <$> divideChecked layout u divisors)
+        -- the coefficients' arithmetic does not check its exponents
+        (Nothing, _) | any (parameterTooLarge parameters) (u : divisors) -> pure Nothing
+        (Nothing, _) -> do
+          v <- withoutZeros (overParameters named u)
+          ds <- traverse (withoutZeros . overParameters named) divisors
+          pure (written fromFracPolynomial <$> divideChecked (Multi.vars named) v ds)
+        -- modulo a prime, parameters would need ℤ/p of them: not built
+        (Just _, _ : _) -> pure Nothing
+        (Just m, []) -> pure $ withPrime m $ \(_ :: Proxy n) -> do
+          fu <- modular @n u
+          fds <- traverse (modular @n) divisors
+          written (fromPolynomial . residues) <$> divideChecked layout fu fds
+      _ -> pure Nothing
   where
     written f (qs, r) = apply sList [apply sList (map f qs), f r]
+
+-- | Whether a parameter's exponent passes 2^32. "Cassini.Poly.Fraction"'s
+-- products let a 'Word' wrap, and a step of a division adds exponents, so
+-- that @x^(2^63) y@ by @y - x^(2^63)@ had the remainder 1; from 2^32, a
+-- division that could reach 2^64 is past any that finishes.
+parameterTooLarge :: [Expr] -> Multi Expr ord Q -> Bool
+parameterTooLarge parameters q = any (\c -> fromMaybe 0 (Multi.degreeIn c q) > 2 ^ (32 :: Int)) parameters
+
+-- | The polynomial without the terms whose coefficients 'isZero' shows to be
+-- 0. Parameters that are not symbols may be related, so that a non-zero
+-- polynomial in them is 0, as @Sqrt[2]^2 - 2@ or @Sin[a]^2 + Cos[a]^2 - 1@
+-- is, and a leading coefficient like that would be divided by.
+withoutZeros :: (Kernel :> es) => Multi Expr ord (Frac Expr) -> Eff es (Multi Expr ord (Frac Expr))
+withoutZeros q = Multi.fromAligned (Multi.multiVars q) <$> Map.traverseMaybeWithKey (const kept) (Multi.terms q)
+  where
+    kept c = (\z -> if z then Nothing else Just c) <$> vanishes (Frac.numeratorOf c)
+    vanishes n
+      | all isSymbol (Multi.occurring n) = pure False
+      | otherwise = (== Just True) <$> isZero (fromPolynomial n)
+    isSymbol = \case
+      Sym _ -> True
+      _ -> False
 
 -- | A polynomial in the named variables, over ℚ of the others.
 overParameters :: (MonomialOrder ord) => [Expr] -> Multi Expr ord Q -> Multi Expr ord (Frac Expr)
