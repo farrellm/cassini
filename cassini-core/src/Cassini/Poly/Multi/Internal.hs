@@ -21,6 +21,7 @@ module Cassini.Poly.Multi.Internal
     addTerms,
     negateTerms,
     mulTerms,
+    shiftTerms,
     scaleTerms,
     mulMonomial,
     divMonomial,
@@ -70,7 +71,13 @@ instance MonomialOrder GrLex where
 
 instance MonomialOrder GRevLex where
   compareMonomial (Monomial a) (Monomial b) =
-    compare (U.sum a) (U.sum b) <> compare (U.reverse b) (U.reverse a)
+    -- the last differing exponent decides, the smaller greater, found
+    -- from the end without building reversed vectors
+    compare (U.sum a) (U.sum b) <> go (U.length a - 1)
+    where
+      go k = case (a U.!? k, b U.!? k) of
+        (Just i, Just j) | i == j -> go (k - 1) | otherwise -> compare j i
+        _ -> EQ
 
 -- | Terms by monomial: the positional core's representation.
 type Terms ord a = Map (Monomial ord) a
@@ -88,11 +95,14 @@ negateTerms = Map.map S.negate
 mulTerms :: (MonomialOrder ord, Eq a, Semiring a) => Terms ord a -> Terms ord a -> Terms ord a
 mulTerms p q
   | Map.size p > Map.size q = mulTerms q p
-  | otherwise = Map.foldlWithKey' (\acc m c -> addTerms acc (shifted m c)) Map.empty p
-  where
-    -- a monomial order is compatible with multiplication, so the keys stay
-    -- strictly ascending
-    shifted m c = Map.fromDistinctAscList [(mulMonomial m n, e) | (n, d) <- Map.toAscList q, let e = c S.* d, e /= S.zero]
+  | otherwise = Map.foldlWithKey' (\acc m c -> addTerms acc (shiftTerms m c q)) Map.empty p
+
+-- | @shiftTerms t k f@: the polynomial times the monomial @t@ and the
+-- coefficient @k@. A monomial order is compatible with multiplication, so
+-- the keys stay strictly ascending.
+shiftTerms :: (Eq a, Semiring a) => Monomial ord -> a -> Terms ord a -> Terms ord a
+shiftTerms t k q = Map.fromDistinctAscList [(mulMonomial t n, e) | (n, d) <- Map.toAscList q, let e = k S.* d, e /= S.zero]
+{-# INLINE shiftTerms #-}
 
 -- | Every coefficient times @c@.
 scaleTerms :: (Eq a, Semiring a) => a -> Terms ord a -> Terms ord a

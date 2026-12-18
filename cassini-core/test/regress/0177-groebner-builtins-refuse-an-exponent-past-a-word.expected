@@ -1,0 +1,4 @@
+Out[1]: PolynomialReduce[Times[Power[x, 9223372036854775808], y], List[Plus[Times[-1, Power[x, 9223372036854775808]], y]], List[y, x]]
+Out[2]: PolynomialReduce[Times[Power[x, 9223372036854775808], y], List[Plus[Times[-1, Power[x, 9223372036854775808]], y]], List[y]]
+Out[3]: GroebnerBasis[List[Plus[Times[-1, Power[x, 9223372036854775808]], y], Plus[Times[-1, Power[x, 9223372036854775808], y], z]], List[z, y, x]]
+Out[4]: List[List[Power[x, 4611686018427387904]], Power[x, 9223372036854775808]]

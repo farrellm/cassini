@@ -1,0 +1,8 @@
+(* GroebnerBasis and PolynomialReduce read a power that is a reciprocal only if its exponent was a number, so E^(-x) and a^(-2 b) were fresh variables: GroebnerBasis[{E^(-x) - 2, y - 1}] gave {-1 + y, -2 + E^(-x)}, where WL 15.0.1 relates E^(-x) to E^x and answers {-1 + 2 E^x, -2 + E^(-x), -1 + y}, and PolynomialReduce[E^(-x) + 1, {E^(-x) - 2}] gave {{1}, 3}, where WL answers {{1 + E^x}, 2 + 2 E^x}. Two powers of one base were related only if their whole exponents were a rational multiple of each other, so GroebnerBasis[{E^x - 2, E^(x + 1) - 1}] gave a basis of two, where WL answers {1}. And PolynomialReduce divided by a coefficient that is a power of a variable's base: PolynomialReduce[x^2, {Sqrt[x] - 2}, {x}] gave {{x^2/(-2 + Sqrt[x])}, 0}, where WL answers {{0}, x^2}. Each is now unevaluated (DESIGN.md §6.5): a symbolic negative power is a reciprocal, as isDenominator reads it, and two powers are related through any common monomial of their exponents' terms, as exponentTerms splits them. The last two inputs still answer, as WL does: E^x and E^y share no term, and Sqrt[x] is a coefficient free of the variable y. All checked in WL 15.0.1 through the Wolfram Cloud MCP on 2026-12-17. *)
+GroebnerBasis[List[Plus[Power[E, Times[-1, x]], -2], Plus[y, -1]]]
+GroebnerBasis[List[Plus[Power[a, Times[-2, b]], -1], c]]
+PolynomialReduce[Plus[Power[E, Times[-1, x]], 1], List[Plus[Power[E, Times[-1, x]], -2]]]
+GroebnerBasis[List[Plus[Power[E, x], -2], Plus[Power[E, Plus[x, 1]], -1]]]
+PolynomialReduce[Power[x, 2], List[Plus[Power[x, Rational[1, 2]], -2]], List[x]]
+GroebnerBasis[List[Plus[Power[E, x], -1], Plus[Power[E, y], -2]], List[Power[E, x], Power[E, y]]]
+PolynomialReduce[Times[x, y], List[Plus[Times[y, Power[x, Rational[1, 2]]], -2]], List[y]]

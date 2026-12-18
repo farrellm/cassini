@@ -110,6 +110,7 @@ mathics/builtin/numbers/test_calculus/test_calculus/6
 mathics/builtin/numbers/test_calculus/test_D/1
 mathics/builtin/numbers/test_constants/test_constants_private/1
 mathics/builtin/numbers/test_constants/test_constants_private/2
+mathics/builtin/numbers/test_constants/test_constants_private/3
 mathics/builtin/patterns/test_rules/test_associations/1
 mathics/builtin/specialfns/test_gamma/test_gamma/1
 mathics/builtin/test_attributes/test_attributes/1

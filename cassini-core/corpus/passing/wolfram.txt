@@ -250,6 +250,7 @@ wolfram/D/BasicExamples/4
 wolfram/D/BasicExamples/5
 wolfram/DeconvolutionLayer/PropertiesAndRelations/1
 wolfram/Decrement/PropertiesAndRelations/2
+wolfram/Degree/BasicExamples/3
 wolfram/Denominator/BasicExamples/1
 wolfram/Denominator/BasicExamples/2
 wolfram/Denominator/BasicExamples/3
@@ -601,6 +602,16 @@ wolfram/Greater/BasicExamples/1
 wolfram/GreaterEqual/BasicExamples/1
 wolfram/GreaterEqual/Scope/NumericInequalities/2
 wolfram/Greater/Scope/NumericInequalities/2
+wolfram/GroebnerBasis/BasicExamples/1
+wolfram/GroebnerBasis/GeneralizationsAndExtensions/1
+wolfram/GroebnerBasis/Options/Modulus/1
+wolfram/GroebnerBasis/PropertiesAndRelations/1
+wolfram/GroebnerBasis/PropertiesAndRelations/3
+wolfram/GroebnerBasis/Scope/1
+wolfram/GroebnerBasis/Scope/2
+wolfram/GroebnerBasis/Scope/3
+wolfram/GroebnerBasis/Scope/4
+wolfram/GroebnerBasis/Scope/5
 wolfram/Haloing/Applications/Graphics/3
 wolfram/Head/Applications/1
 wolfram/Head/BasicExamples/1
@@ -966,6 +977,7 @@ wolfram/Module/PropertiesAndRelations/7
 wolfram/Module/PropertiesAndRelations/8
 wolfram/Modulus/PropertiesAndRelations/1
 wolfram/Modulus/Scope/2
+wolfram/Modulus/Scope/3
 wolfram/Most/Applications/1
 wolfram/Most/BasicExamples/1
 wolfram/Most/GeneralizationsAndExtensions/1
@@ -1251,6 +1263,14 @@ wolfram/PolynomialGCD/Scope/AdvancedUses/5
 wolfram/PolynomialGCD/Scope/BasicUses/1
 wolfram/PolynomialGCD/Scope/BasicUses/2
 wolfram/PolynomialGCD/Scope/BasicUses/3
+wolfram/PolynomialQuotient/PropertiesAndRelations/2
+wolfram/PolynomialReduce/Applications/1
+wolfram/PolynomialReduce/Applications/3
+wolfram/PolynomialReduce/Options/Monomialorder/1
+wolfram/PolynomialReduce/PossibleIssues/1
+wolfram/PolynomialReduce/PropertiesAndRelations/2
+wolfram/PolynomialReduce/Scope/1
+wolfram/PolynomialRemainder/PropertiesAndRelations/2
 wolfram/Position/BasicExamples/1
 wolfram/Position/BasicExamples/2
 wolfram/Position/GeneralizationsAndExtensions/1

@@ -1,5 +1,6 @@
 -- | @cassini-slow@ (DESIGN.md §7.1, §8.5): factorization and the modular
--- GCD rungs at sizes too large for every commit, and milestone 3c's
+-- GCD rungs at sizes too large for every commit, milestone 3d's Gröbner
+-- bases on a fixed set of ideals, and milestone 3c's
 -- tier-1 integration problem list (§6.2), each under a timeout, run
 -- nightly (D45). A case here checks an answer, as @cassini-test@ does, and
 -- fails if it runs past its timeout: a superlinear algorithm without one
@@ -15,6 +16,7 @@ import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Uni (Uni)
 import Cassini.Poly.Uni qualified as Uni
 import Data.Semiring qualified as S
+import Test.Ideals qualified as Ideals
 import Test.Inputs (coefficients, dense, multiPair)
 import Test.Tasty (defaultMain, localOption, mkTimeout, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
@@ -78,6 +80,7 @@ main =
                     g = gcdWith Subresultant p q
                  in (gcdWith Brown p q, gcdWith Zippel p q) @?= (g, g)
             ],
+          Ideals.tests,
           Tier1.tests
         ]
 

@@ -17,6 +17,7 @@ module Cassini.Builtins.Define
     sub,
     args,
     isList,
+    listElements,
     message,
     sym,
     sNullE,
@@ -196,6 +197,12 @@ isList :: Expr -> Bool
 isList = \case
   App (Sym l) _ -> l == sList
   _ -> False
+
+-- | A list's elements, or the expression alone if it is no list.
+listElements :: Expr -> [Expr]
+listElements = \case
+  Call l xs | l == sList -> xs
+  x -> [x]
 
 -- | One bound of a level specification.
 data Bound = Level !Integer | Infinite

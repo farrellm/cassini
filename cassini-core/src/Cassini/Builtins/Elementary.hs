@@ -20,12 +20,21 @@ import Cassini.Core.Symbol (sDerivative, sE, sFunction, sSlot)
 import Cassini.Simplify.Elementary (Fn (..), fnOf, fnSymbol, simplifyElementary)
 import Data.Vector qualified as V
 
--- | The elementary heads, @Pi@ and @E@, and their derivatives.
+-- | The elementary heads, @Pi@ and @E@, the other constants WL 15.0.1 gives
+-- the attribute @Constant@, and the elementary heads' derivatives. A
+-- constant has no value here; the attribute makes it a number to
+-- @Variables@ and to the polynomial builtins, as in WL.
 definitions :: [Definition]
 definitions =
   [define (show fn) [Listable, NumericFunction, Protected] [down (rule fn)] | fn <- universe]
     <> [ define "Pi" [Constant, Protected, ReadProtected] [],
          define "E" [Constant, Protected, ReadProtected] [],
+         define "Degree" [Constant, Protected, ReadProtected] [],
+         define "GoldenRatio" [Constant, Protected] [],
+         define "EulerGamma" [Constant, Protected] [],
+         define "Catalan" [Constant, Protected] [],
+         define "Glaisher" [Constant, Protected] [],
+         define "Khinchin" [Constant, Protected] [],
          define "Derivative" [] [sub (pure . derivativeOf)]
        ]
   where

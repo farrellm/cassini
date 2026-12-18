@@ -1,0 +1,3 @@
+(* GroebnerBasis compared the powers in the polynomials with one another but not with the variables to eliminate: GroebnerBasis[{E^(x + 1) - y, y - z}, {y, z}, {E^x}] kept E^(1 + x), where WL eliminates it with E^x and answers {y - z}. It now stays unevaluated (DESIGN.md §6.5). E^(2 x) is a power of E^x itself, so the second answers {y - z}. Checked in WL 15.0.1 through the Wolfram Cloud MCP on 2026-12-17. *)
+GroebnerBasis[List[Plus[Power[E, Plus[x, 1]], Times[-1, y]], Plus[y, Times[-1, z]]], List[y, z], List[Power[E, x]]]
+GroebnerBasis[List[Plus[Power[E, Times[2, x]], Times[-1, y]], Plus[y, Times[-1, z]]], List[y, z], List[Power[E, x]]]

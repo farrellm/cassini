@@ -20,7 +20,7 @@ module Cassini.Builtins.Assign (definitions) where
 
 import Cassini.Attributes (Attribute (..), attributeFromName, attributeList, attributeName, holdsArgument, isLocked, isProtected)
 import Cassini.Attributes qualified as Attributes
-import Cassini.Builtins.Define (Definition, PartSpec (..), args, define, down, message, partSpec, sFailedE, sNullE)
+import Cassini.Builtins.Define (Definition, PartSpec (..), args, define, down, listElements, message, partSpec, sFailedE, sNullE)
 import Cassini.Builtins.Message (messageNameOf)
 import Cassini.Core.Expr (Expr, apply, exprArgs, mkApp, mkString, symbolOf, pattern App, pattern Call, pattern Str, pattern Sym)
 import Cassini.Core.Symbol (Symbol, globalSymbol, sBlank, sBlankNullSequence, sBlankSequence, sCondition, sHoldPattern, sList, sPattern, sPatternTest, symName, systemSymbol)
@@ -180,7 +180,7 @@ assignment timing e = case args e of
   [Call a [Sym s], rhs]
     | a == sAttributes,
       timing == Now,
-      Just attrs <- traverse attributeOf (listOf rhs) ->
+      Just attrs <- traverse attributeOf (listElements rhs) ->
         Just rhs <$ replaceAttributes s attrs
   [lhs, rhs] -> do
     lhs' <- prepareLhs lhs
@@ -388,7 +388,7 @@ changeAttributes :: (Kernel :> es) => (Attribute -> Attributes.AttributeSet -> A
 changeAttributes f e = case args e of
   -- HoldFirst: step 3 has already evaluated the attributes.
   [ss, as] ->
-    case (symbolList ss, traverse attributeOf (listOf as)) of
+    case (symbolList ss, traverse attributeOf (listElements as)) of
       (Just syms, Just attrs) -> do
         for_ syms $ \s -> unlessLocked s (\a -> foldr f a attrs)
         pure (Just sNullE)
@@ -439,9 +439,4 @@ attributeOf = \case
   _ -> Nothing
 
 symbolList :: Expr -> Maybe [Symbol]
-symbolList = traverse symbolOf . listOf
-
-listOf :: Expr -> [Expr]
-listOf = \case
-  Call l xs | l == sList -> xs
-  x -> [x]
+symbolList = traverse symbolOf . listElements

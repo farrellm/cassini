@@ -10,7 +10,7 @@ relative paths (`test/regress`, `corpus/wolfram-docs`, `oracle/cases`) resolve f
 | `cassini-core.cabal` | The library, the `intern` flag, `cassini-test`, `cassini-slow`, `cassini-corpus`, `cassini-oracle` and `cassini-bench`. |
 | `src/`, `src-intern/` | The library. `src-intern/{hash,weak}` are the two implementations of `Cassini.Core.Intern`, selected by the `intern` flag (§3.4). |
 | `test/` | The fast suite `cassini-test`, with the regression corpus `test/regress/` and golden traces `test/trace/` (§7). |
-| `slow/` | `cassini-slow`: factorization and the modular GCD rungs at size, and milestone 3c's tier-1 integration problem list `tier1-problems.txt`, each case under a timeout; nightly, never per commit (§7.1, D45). |
+| `slow/` | `cassini-slow`: factorization and the modular GCD rungs at size, milestone 3c's tier-1 integration problem list `tier1-problems.txt`, and milestone 3d's Gröbner ideals, each case under a timeout; nightly, never per commit (§7.1, D45). |
 | `test-support/` | `Test.Script`, the script-format comparison that `cassini-corpus` and `cassini-oracle` share; `Test.Inputs`, the pseudo-random polynomials that `cassini-bench` and `cassini-slow` share; `Test.Rubi`, the Rubi suite's reader and its `D ∘ ∫ ≡ id` judge, which `cassini-test`, `cassini-slow` and `cassini-corpus` share; and `Test.Integrate`, `cassini-test`'s exact check of rational integration in ℚ(x). |
 | `bench/` | `cassini-bench`, its committed baselines `bench/baseline/` and the allocation gate `bench/check-allocation.py` (§8). |
 | `oracle/` | `cassini-oracle`: differential testing against Mathics3 and SymPy (§7.5), with their cases (`cases/`, `sympy/`), their Python sides and the whitelist. |
@@ -113,8 +113,9 @@ Run them from the repository root, which is no package's directory: name the tar
   extractors exclude what they can recognise, and triage lists the rest.
 - The oracle: `CASSINI_MATHICS_PYTHON=$PWD/.venv/bin/python cabal test cassini-oracle`, from the
   root, with Mathics3 installed in the root's gitignored `.venv` (`.venv/bin/pip install Mathics3`).
-  It skips without the variable. SymPy's side runs under `CASSINI_SYMPY_PYTHON`, or else the same
-  interpreter, which has SymPy as Mathics3's dependency; regenerate SymPy's corpus with the command in
+  It skips without the variable. Singular's side runs only when `CASSINI_SINGULAR` names its
+  executable, a system package (`extra/singular` on Arch). SymPy's side runs under
+  `CASSINI_SYMPY_PYTHON`, or else the same interpreter, which has SymPy as Mathics3's dependency; regenerate SymPy's corpus with the command in
   `corpus/vendor/sympy/SOURCE`. `.github/workflows/nightly.yml` runs it, `cassini-corpus` over the
   vendored and fetched corpora, and `cassini-test` on a random seed at 1000 tests, daily (D45); a
   seed it prints reproduces with `--quickcheck-replay=SEED`.

@@ -25,7 +25,7 @@ import Data.Semiring qualified as S
 import System.Directory (listDirectory)
 import System.FilePath (takeExtension, (</>))
 import Test.Integrate (derivativeOf, frac, rationalOf)
-import Test.Kernel (eval, ff, messageNames, parseInfix, std)
+import Test.Kernel (eval, evalInfix, ff, messageNames, parseInfix, std)
 import Test.QuickCheck (Gen, Property, chooseInt, chooseInteger, counterexample, forAll, frequency, vectorOf)
 import Test.Rubi (Outcome (..), judge, problemLines)
 import Test.Tasty (TestTree, testGroup)
@@ -243,10 +243,6 @@ ratQ t = fromMaybe (error ("not a rational function of x over ℚ: " <> t)) (rat
 -- | 'integrateRational' of an expression of @x@.
 integrate :: Text -> Result
 integrate = uncurry integrateRational . ratQ
-
--- | Evaluate infix input in a fresh standard kernel, as FullForm.
-evalInfix :: Text -> Text
-evalInfix t = ff (fst (eval std (parseInfix t)))
 
 -- | A polynomial over ℚ from its coefficients, lowest first.
 uq :: [Rational] -> Uni Q

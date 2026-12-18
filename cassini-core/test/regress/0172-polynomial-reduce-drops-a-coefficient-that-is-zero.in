@@ -1,0 +1,4 @@
+(* PolynomialReduce read related parameters, such as powers of Sqrt[2] or Sin[a] and Cos[a], as independent, and divided by a leading coefficient that is 0: PolynomialReduce[x^2 + 1, {((Sqrt[2] - 1) (Sqrt[2] + 1) - 1) x + 1}, {x}] gave infinities, with Power::infy. A coefficient that isZero shows to be 0 is now dropped (DESIGN.md §6.5), and WL answers as this does: {{1 + x^2}, 0}, {{x/2}, 0} and {{1}, Sqrt[2]}. Checked in WL 15.0.1 through the Wolfram Cloud MCP on 2026-12-17. *)
+PolynomialReduce[Plus[Power[x, 2], 1], List[Plus[Times[Plus[Times[Plus[Power[2, Rational[1, 2]], -1], Plus[Power[2, Rational[1, 2]], 1]], -1], x], 1]], List[x]]
+PolynomialReduce[x, List[Plus[Times[Plus[Power[Sin[a], 2], Power[Cos[a], 2], -1], x], 2]], List[x]]
+PolynomialReduce[x, List[Plus[Times[Plus[Power[Sin[a], 2], Power[Cos[a], 2], -1], Power[x, 2]], x, Times[-1, Power[2, Rational[1, 2]]]]], List[x]]

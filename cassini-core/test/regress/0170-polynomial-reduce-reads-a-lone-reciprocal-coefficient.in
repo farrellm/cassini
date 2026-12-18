@@ -1,0 +1,7 @@
+(* Regression 0168's refusal of every reciprocal among the generalized variables went too far for PolynomialReduce: PolynomialReduce[E^(-x) + y, {y - 1}, {y}], which had answered, became unevaluated. With variables given, a reciprocal that is none of them, and whose base no other variable is a power of, is a coefficient of its own, as Sin[x] would be, and WL 15.0.1 reads it so: {{1}, 1 + E^(-x)}, {{1}, 1 + x^(-1)} and {{x y, E^z x}, 2 E^z x} for the first three. The rest stay unevaluated: without variables given WL ties a reciprocal to its base, PolynomialReduce[E^(-x) + 1, {E^(-x) - 2}] being {{1 + E^x}, 2 + 2 E^x} there; x^-1 beside x^-2 is related to it; and GroebnerBasis ties every reciprocal to its base, given variables or not, GroebnerBasis[{1/x + y, y^2 - 2}, {y}] being {-1 + 2 x^2, x^(-1) - 2 x, 2 x + y}. All checked through the Wolfram Cloud MCP on 2026-12-17. *)
+PolynomialReduce[Plus[Power[E, Times[-1, x]], y], List[Plus[y, -1]], List[y]]
+PolynomialReduce[Plus[Power[x, -1], y], List[Plus[y, -1]], List[y]]
+PolynomialReduce[Power[y, 3], List[Plus[Times[Power[x, -1], Power[y, 2]], -1], Plus[Times[Power[E, Times[-1, z]], y], -2]], List[y]]
+PolynomialReduce[Plus[Power[E, Times[-1, x]], 1], List[Plus[Power[E, Times[-1, x]], -2]]]
+PolynomialReduce[Plus[Power[x, -2], y], List[Plus[Times[Power[x, -1], y], -1]], List[y]]
+GroebnerBasis[List[Plus[Power[x, -1], y], Plus[Power[y, 2], -2]], List[y]]

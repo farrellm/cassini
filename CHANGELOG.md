@@ -4,6 +4,61 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* `GroebnerBasis` and `PolynomialReduce` no longer let an exponent wrap past a machine word:
+  `PolynomialReduce[x^(2^63) y, {y - x^(2^63)}, {y, x}]` had the remainder 1 for `x^(2^64)`. Such a
+  call stays unevaluated (DESIGN.md §6.1, regression 0177).
+* `GroebnerBasis` read a numeric quantity such as `Pi` or `Log[2]` as a variable, so
+  `GroebnerBasis[{Pi x - 1, x - 1}]` gave a basis of two where WL answers `{1}`. A constant symbol
+  is now a coefficient, independent of the others as in WL, and the answers whose written form WL
+  fixes are given: `{1}`, `{}` after elimination, and a basis of one polynomial. Other bases with
+  a constant, and any with a compound one such as `Log[2]`, stay unevaluated (DESIGN.md §6.5,
+  regressions 0178 and 0179).
+* `Degree`, `GoldenRatio`, `EulerGamma`, `Catalan`, `Glaisher` and `Khinchin` have WL's
+  attribute `Constant`, so `Variables` and the polynomial builtins read them as numbers:
+  `Variables[GoldenRatio x]` is `{x}`, from `{GoldenRatio, x}`.
+* `PolynomialReduce` no longer divides by a coefficient that is 0 but does not look it, such as
+  `(Sqrt[2] - 1) (Sqrt[2] + 1) - 1` or `Sin[a]^2 + Cos[a]^2 - 1`, which gave infinities; a
+  coefficient that `isZero` shows to be 0 is dropped (DESIGN.md §6.5, regression 0172).
+* `PolynomialReduce` with no variables given reads a numeric quantity as a coefficient, as WL does:
+  `PolynomialReduce[Sqrt[2] x, {x - Sqrt[2]}]` is `{{Sqrt[2]}, 2}`, from `{{-x}, x^2}`
+  (DESIGN.md §6.5, regression 0173).
+* `GroebnerBasis` and `PolynomialReduce` read options in a list, which they took for variables, and
+  the first of two options for one name counts, not the last, as in WL (DESIGN.md §6.5,
+  regression 0174).
+* `GroebnerBasis` stays unevaluated when a variable to eliminate is a power related to one in the
+  polynomials, such as `E^x` and `E^(x + 1)`, which it left uneliminated (DESIGN.md §6.5,
+  regression 0175), and both builtins when a list is among the polynomials, which they read as a
+  variable (regression 0176).
+* `GroebnerBasis` read a power with a fractional exponent as an independent variable, so
+  `GroebnerBasis[{E^(x/2) - 2}]` gave `{-2 + E^(x/2)}` where WL 15.0.1 ties it to `E^x` and
+  answers `{-2 + E^(x/2), 4 - E^x}`; `Sqrt[x]`, `x^(3/2)` and `Sqrt[2]` likewise. Each now
+  leaves it unevaluated, as a reciprocal does (DESIGN.md §6.5, regression 0171).
+* Buchberger's algorithm prunes each new element's pairs by Gebauer and Möller's criteria M and F,
+  in place of Geddes's chain criterion, and leaves their criterion B out, which made lex 25 times
+  slower (DESIGN.md §6.1): katsura-4 in lex takes 0.12 s, from 1.2 s, and the degree orders are
+  unchanged or faster (§8.5).
+* `GroebnerBasis` and `PolynomialReduce` read a conjunction, a disjunction or an inequation among
+  the generalized variables as a variable, so `GroebnerBasis[{y, (x || y)^2 + 1}]` gave a basis;
+  WL 15.0.1 calls it no polynomial. These and an equation now leave either unevaluated with
+  `::poly`, or `::poly2` for `PolynomialReduce`'s first argument, as in WL (DESIGN.md §6.5,
+  regression 0169).
+* `GroebnerBasis` and `PolynomialReduce` no longer answer wrongly when a variable is a power with a
+  symbolic negative exponent, two powers of one base share an exponent term, or a coefficient is a
+  power of a variable's base. `GroebnerBasis[{E^(-x) - 2, y - 1}]` gave `{-1 + y, -2 + E^(-x)}`,
+  `GroebnerBasis[{E^x - 2, E^(x + 1) - 1}]` a basis of two, and
+  `PolynomialReduce[x^2, {Sqrt[x] - 2}, {x}]` `{{x^2/(-2 + Sqrt[x])}, 0}`, where WL relates the
+  powers; each is now unevaluated (DESIGN.md §6.5, regression 0168). A reciprocal that is a
+  coefficient of `PolynomialReduce` and unrelated to its other variables still answers, as in WL:
+  `PolynomialReduce[E^(-x) + y, {y - 1}, {y}]` is `{{1}, 1 + E^(-x)}` (regression 0170).
+* Gröbner bases and side relations (DESIGN.md §6.1, §6.5, milestone 3d): `Cassini.Groebner` is
+  Buchberger's algorithm with both criteria and the sugar strategy, giving the reduced basis over
+  any field, and Cohen's division with quotients. `GroebnerBasis` and `PolynomialReduce` take
+  `MonomialOrder -> Lexicographic`, `DegreeLexicographic` or `DegreeReverseLexicographic` and a
+  prime `Modulus`, and `GroebnerBasis` eliminates variables, in WL 15.0.1's forms;
+  `PolynomialReduce[x^2 + y^2 + x, {x^2 + y^2 - 1}, {x, y}]` is `{{1}, 1 + x}`. `cassini-slow`
+  times eleven benchmark ideals, and the oracle compares bases with SymPy, and with Singular when
+  `CASSINI_SINGULAR` names it. Two powers of one base, such as `E^x` and `E^(-x)`, which WL
+  relates, and an equation among the generalized variables leave either builtin unevaluated.
 * The tier-1 integration rules (DESIGN.md §6.2 tier 1, §6.5, milestone 3c):
   `Cassini.Integrate.Rules` is a few dozen rules in the Wolfram Language, loaded as built-in
   downvalues of a private head, with natives for their side conditions. `Integrate[f, x]` tries

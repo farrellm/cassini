@@ -1,0 +1,7 @@
+Out[1]: GroebnerBasis[List[Plus[-2, Power[E, Times[-1, x]]], Plus[-1, y]]]
+Out[2]: GroebnerBasis[List[Plus[-1, Power[a, Times[-2, b]]], c]]
+Out[3]: PolynomialReduce[Plus[1, Power[E, Times[-1, x]]], List[Plus[-2, Power[E, Times[-1, x]]]]]
+Out[4]: GroebnerBasis[List[Plus[-2, Power[E, x]], Plus[-1, Power[E, Plus[1, x]]]]]
+Out[5]: PolynomialReduce[Power[x, 2], List[Plus[-2, Power[x, Rational[1, 2]]]], List[x]]
+Out[6]: List[Plus[-2, Power[E, y]], Plus[-1, Power[E, x]]]
+Out[7]: List[List[Power[x, Rational[1, 2]]], Times[2, Power[x, Rational[1, 2]]]]

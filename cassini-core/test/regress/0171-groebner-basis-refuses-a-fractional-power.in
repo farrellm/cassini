@@ -1,0 +1,8 @@
+(* GroebnerBasis read a power with a fractional coefficient in its exponent as an independent variable: GroebnerBasis[{E^(x/2) - 2}] gave {-2 + E^(x/2)}, where WL 15.0.1 ties E^(x/2) to E^x and answers {-2 + E^(x/2), 4 - E^x}; GroebnerBasis[{x^(3/2) - 8}] gave {-8 + x^(3/2)}, where WL answers {-64 + x^3, 8 Sqrt[x] - x^2}; and GroebnerBasis[{Sqrt[2] x - 1}, {x}] gave {-1 + Sqrt[2] x}, where WL reads Sqrt[2] as an algebraic number and answers {-Sqrt[2] + 2 x}. WL relates such a power with variables given too, though the relation shows only at times, as for a reciprocal (regression 0170), so GroebnerBasis now refuses each (DESIGN.md §6.5), GroebnerBasis[{Sqrt[x] + y}, {y}] too, where WL's answer {Sqrt[x] + y} happens to show no relation. An integer coefficient is an ordinary variable, as in WL: {-2 + E^(4 x), E^(2 x) + y} and {-3 + 2^x}. PolynomialReduce still reads a radical as a coefficient, as WL does: {{x^(-1/2) + y}, x^(-1/2)}. All checked through the Wolfram Cloud MCP on 2026-12-17. *)
+GroebnerBasis[List[Plus[Power[E, Times[Rational[1, 2], x]], -2]]]
+GroebnerBasis[List[Plus[Power[x, Rational[3, 2]], -8]]]
+GroebnerBasis[List[Plus[Times[Power[2, Rational[1, 2]], x], -1]], List[x]]
+GroebnerBasis[List[Plus[Power[x, Rational[1, 2]], y]], List[y]]
+GroebnerBasis[List[Plus[Power[E, Times[2, x]], y], Plus[Power[y, 2], -2]], List[y]]
+GroebnerBasis[List[Plus[Power[2, x], -3]]]
+PolynomialReduce[Times[Power[x, Rational[1, 2]], Power[y, 2]], List[Plus[Times[Power[x, Rational[1, 2]], y], -1]], List[y]]

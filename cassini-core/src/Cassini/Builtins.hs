@@ -35,6 +35,7 @@ import Cassini.Builtins.Logic qualified as Logic
 import Cassini.Builtins.Message qualified as Message
 import Cassini.Builtins.Pattern qualified as Pattern
 import Cassini.Builtins.Polynomial qualified as Polynomial
+import Cassini.Builtins.Polynomial.Groebner qualified as Groebner
 import Cassini.Builtins.Session qualified as Session
 import Cassini.Builtins.Simplify qualified as Simplify
 import Cassini.Builtins.Structural qualified as Structural
@@ -73,6 +74,7 @@ definitions =
     <> Simplify.definitions
     <> Polynomial.definitions
     <> Factor.definitions
+    <> Groebner.definitions
     <> Session.definitions
 
 -- | The attribute names as @System`@ symbols, so that the @Flat@ a user

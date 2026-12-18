@@ -223,7 +223,8 @@ expose the API (the `containers`/`vector` convention).
 | `Cassini.Builtins.Logic` | `Equal` and the orderings, `SameQ`, `TrueQ`, `And`/`Or`/`Not` (§4.14). |
 | `Cassini.Builtins.Integer` | `Abs`, `Sign`, `Floor`, `Ceiling`, `Round`, `Mod`, `Quotient`, `GCD`, `LCM`, `Binomial`, `Factorial`, `Max`, `Min`, `PrimeQ`, `FactorInteger`, `Numerator`, `Denominator` (§4.15). |
 | `Cassini.Builtins.Calculus` | `D`, `Derivative`, `Integrate`, `Series`, `Normal`, `Limit`, `Sum`, `Product`; `RootSum` (§6.5). 1c built `D` and `Derivative` (§4.9); 3b built `Integrate`, over ℚ's rational functions, and `RootSum`. |
-| `Cassini.Builtins.Polynomial` | `Expand` (built with the elementary-functions track, as `Cassini.Simplify.Rational`'s `algebraicExpand`), `ExpandAll`, `Collect`, `Cancel`, `Together`, `PolynomialGCD`, `Coefficient`, `Exponent`, `Variables`, `Resultant`, `Discriminant`, `GroebnerBasis`, `PolynomialReduce`, `Solve` (§6.5). |
+| `Cassini.Builtins.Polynomial` | `Expand` (built with the elementary-functions track, as `Cassini.Simplify.Rational`'s `algebraicExpand`), `ExpandAll`, `Collect`, `Cancel`, `Together`, `PolynomialGCD`, `Coefficient`, `Exponent`, `Variables`, `Resultant`, `Discriminant`, `Solve` (§6.5). |
+| `Cassini.Builtins.Polynomial.Groebner` | `GroebnerBasis` and `PolynomialReduce` (§6.1, §6.5), and the option values `MonomialOrder` names. Built at 3d. |
 | `Cassini.Builtins.Factor` | `Factor`, with and without `Modulus`, `FactorSquareFree` and `Apart` (§5.5, §6.5). |
 | `Cassini.Builtins.Polynomial.RationalTerm` | What the two modules above share: the refusal that leaves a call unevaluated, and the rational term, each factor kept as written beside its polynomial, which `Cancel`, `Together`, `PolynomialGCD`, `Factor` and `Apart` read an input into and write back. No builtins of its own. |
 | `Cassini.Integrate.Rules` | The tier-1 integration rule set and its loader (§6.2). **L4 despite its namespace**: it names `Expr`, `Cassini.Rules` and the surface syntax exactly as `Cassini.Builtins.*` does. |
@@ -3738,6 +3739,17 @@ groebnerBasis :: (Field a, MonomialOrder ord, Ord v)
               => Vars v -> [Multi v ord a] -> [Multi v ord a]
 reduce        :: (Field a, MonomialOrder ord, Ord v)
               => Vars v -> Multi v ord a -> [Multi v ord a] -> Multi v ord a
+-- | Quotients, one per divisor, and the remainder (PolynomialReduce).
+divide        :: (Field a, MonomialOrder ord, Ord v)
+              => Vars v -> Multi v ord a -> [Multi v ord a] -> ([Multi v ord a], Multi v ord a)
+groebnerBasisBy :: (Field a, MonomialOrder ord, Ord v)
+              => Selection -> Vars v -> [Multi v ord a] -> [Multi v ord a]
+data Selection = Normal | Sugar | Oldest
+-- | 'Nothing' where a total degree could pass a Word, for input whose exponents are unbounded.
+groebnerBasisChecked :: (Field a, MonomialOrder ord, Ord v)
+              => Vars v -> [Multi v ord a] -> Maybe [Multi v ord a]
+divideChecked :: (Field a, MonomialOrder ord, Ord v)
+              => Vars v -> Multi v ord a -> [Multi v ord a] -> Maybe ([Multi v ord a], Multi v ord a)
 ```
 
 **Buchberger first**, with both Buchberger criteria for discarding S-pairs and the selection
@@ -3746,6 +3758,40 @@ strategy (normal strategy: smallest lcm first) as a parameter. Sources:
 bases *are* completion, which is what connects them to §4 — and
 `references/papers/textbooks/geddes_czapor_labahn1992_*.pdf` ch. 10 for the algorithm as an
 implementer wants it.
+
+**As built at 3d.** The basis is the *reduced* one: monic, each element's terms irreducible by the
+others, ascending by leading monomial, so it is unique for the ideal and order, and two bases are
+compared by `==`. Pairs are pruned as each element joins, by Gebauer and Möller's criteria in
+Becker and Weispfenning's procedure UPDATE (cited in the module header; the corpus holds neither):
+of a new element's pairs, one whose lcm another's divides is dropped, one of several with equal
+lcms kept, and then one with coprime leading monomials (Buchberger's first criterion).
+
+**Gebauer and Möller's criterion B is left out** (2026-12-17). It drops a waiting pair `(f, g)` when
+the new element's lead divides its lcm, and that trades a pair of low sugar for two of higher. In
+lex that made katsura-4 25 times slower: 3.3 s for its basis against 0.13 s without B, and 1.2 s
+under the criteria it replaced (the first, and Geddes's chain criterion at selection, Algorithm
+10.4). The degree orders barely move: cyclic-6 in degrevlex is 0.66 s with B and 0.83 s without.
+Counted by reduction steps, about 90% of the work before went into pairs that reduce to 0. The
+criteria removed few of them in the degree orders (katsura-6: 140 such pairs down to 131), so the
+rest are pairs no criterion of this kind detects, which is F5's ground. Geddes's chain criterion
+cannot be put back beside M: it reads a pair missing from the queue as reduced, and M drops pairs
+unreduced, so that combination failed `cassini-slow` on cyclic-4, cyclic-5 and cyclic-6. Reduction is Cohen's
+Figure 8.1, the leading term of the first divisor that divides it: that is the order WL's
+`PolynomialReduce` divides in, so `divide` gives WL's quotients, not just its remainder.
+
+**Degrees are checked**, as `timesChecked` checks a product (§5.2): reduction raises exponents, and
+`x^(2^63) y` modulo `y − x^(2^63)` is `x^(2^64)`, which wrapped to 1. Each step compares the
+shift's total degree with the divisor's, one comparison a step, and the builtins stay unevaluated
+where a `Word` could be passed. A parameter of `PolynomialReduce` past exponent 2³² is refused,
+since `Cassini.Poly.Fraction` does not check its products.
+
+**Sugar is the default selection, not the normal strategy.** The normal strategy, smallest lcm
+first, made katsura-4 in lex grow to 266 elements and run past 120 s; the sugar strategy (a pair's
+degree as if the inputs were homogenized, smallest first, oldest on a tie:
+`references/papers/haskell/ishii2018_*.pdf` §4.4) did it in 1.4 s, 0.12 s with the pair criteria
+above, and is no slower on the
+degree orders. The three are a parameter (`groebnerBasisBy`), and a property test holds them to the
+same reduced basis.
 
 **F4 second**, replacing the S-pair reduction loop with sparse linear algebra over a Macaulay matrix:
 a larger implementation behind the same interface, with
@@ -4025,8 +4071,8 @@ converts at the boundary, in L4.
 
 | Builtin | Algorithm | Result form, and what the form must settle |
 | :--- | :--- | :--- |
-| `GroebnerBasis[polys, vars]` | §6.1 | a list of polynomials; the monomial order is an option naming §5.2's order type |
-| `PolynomialReduce[p, basis, vars]` | §6.1 | `{quotients, remainder}`; the surface form of "simplification with side relations" (§10) |
+| `GroebnerBasis[polys, vars]` | §6.1 | a list of polynomials; the monomial order is an option naming §5.2's order type. As built at 3d, WL 15.0.1's forms: `MonomialOrder -> Lexicographic` (the default), `DegreeLexicographic` or `DegreeReverseLexicographic`; the variables given, then the expressions' other generalized variables in canonical order, all as variables but the constant symbols, which are coefficients (below); an equation as its difference; `GroebnerBasis[polys, vars, elims]` in lex with `elims` first, keeping the elements free of them, and in a degree order `GroebnerBasis::elmvar` and unevaluated. Each element primitive over ℤ with a positive leading coefficient, ascending by leading monomial. `Modulus -> p` for a prime `p` (0 is none, the sign dropped): monic, residues in `[0, p)`; an input with a denominator divisible by `p` stays unevaluated, as WL's does |
+| `PolynomialReduce[p, basis, vars]` | §6.1 | `{quotients, remainder}`; the surface form of "simplification with side relations" (§10). As built at 3d: with no `vars`, every variable in canonical order but the numeric quantities (`Sqrt[2]`, `Pi`), which are coefficients, as in WL 15.0.1; otherwise the other variables are coefficients in ℚ(params), each written as content × primitive numerator × primitive denominator⁻¹, as WL writes them. `MonomialOrder` as for `GroebnerBasis`; `Modulus -> p` without parameters only |
 | `Resultant[p, q, x]`, `Discriminant[p, x]` | §5.4's `Cassini.Poly.Resultant` | a polynomial in the remaining variables |
 | `Collect`, `Cancel`, `ExpandAll` | §4.12's `Cassini.Simplify.Rational`; `Cancel` needs §5.4 | expressions; `Cancel` removes only the common factors the GCD finds |
 | `Solve[eqns, vars]` | §6.4, in `Cassini.Solve` | `{{x -> a, …}, …}`, one rule list per solution. Degenerate and parametric systems (a coefficient that may be zero) are not split into cases: that needs conditional results (D22) |
@@ -4177,6 +4223,80 @@ a sine or cosine comes back in sines and cosines, never in `Tan` or `Sec`. Each 
 was checked in WL 15.0.1 through the Wolfram Cloud MCP on 2026-12-11. Each is checked by `D ∘ ∫ ≡ id`, not by its form (§7.8). An integral whose
 antiderivative needs a D21 function, `∫ x Tan[x]`, whose answer has `PolyLog`, stays
 unevaluated.
+
+**Milestone 3d's result forms** are in the table's first two rows, each checked against WL 15.0.1
+through the Wolfram Cloud MCP (2026-12-13) and pinned in `test/Test/Cassini/Groebner.hs`. What
+WL has that they do not, each left unevaluated:
+
+- **A reciprocal as a variable.** WL reads `1/x` in `GroebnerBasis[{1/x + y, x - 1}, {x, y}]` as
+  a variable tied to `x` and answers `{1 + y, -1 + x}`; this reads no reciprocal at all, since a
+  polynomial over ℚ has none, rather than read it as a fresh symbol and lose the relation. A
+  reciprocal is any power `isDenominator` takes for a denominator, a symbolic negative exponent
+  included: WL ties `E^(-x)` to `E^x` and `a^(-2 b)` to `a^b` the same way. WL's `GroebnerBasis`
+  ties a reciprocal to its base with variables given too, though the relation shows in the basis
+  only at times (`GroebnerBasis[{1/x + y}, {y}]` is `{x^(-1) + y}`, and
+  `GroebnerBasis[{1/x + y, y^2 - 2}, {y}]` is `{-1 + 2 x^2, x^(-1) - 2 x, 2 x + y}`), so
+  `GroebnerBasis` reads none. Its `PolynomialReduce` reads a reciprocal that is not among the
+  variables given, and whose base no other variable is a power of, as a coefficient of its own,
+  and so does this: `PolynomialReduce[1/x + y, {y - 1}, {y}]` is `{{1}, 1 + x^(-1)}`. Without
+  variables given WL relates it there too, and this reads none (2026-12-17).
+- **A fractional power as a variable.** WL's `GroebnerBasis` ties a power with a fractional
+  coefficient in its exponent (`exponentTerms`) to its base's, as it ties a reciprocal, given
+  variables or not, and again the relation shows only at times: `GroebnerBasis[{E^(x/2) - 2}]` is
+  `{-2 + E^(x/2), 4 - E^x}`, `GroebnerBasis[{Sqrt[x] + y}, {y}]` is `{Sqrt[x] + y}`, and it reads
+  `Sqrt[2]` as an algebraic number, so `GroebnerBasis[{Sqrt[2] x - 1}, {x}]` is
+  `{-Sqrt[2] + 2 x}`. So `GroebnerBasis` refuses every such power, the cases WL happens to answer
+  as independent variables would included. An integer coefficient is a variable, as in WL
+  (`E^(2 x)`, `2^x`), and `PolynomialReduce` reads a radical as a coefficient, as WL does
+  (2026-12-17).
+- **A numeric quantity**, such as `Pi`, `Log[2]` or `Sin[1]`: WL's `GroebnerBasis` reads it as a
+  number, so `GroebnerBasis[{Pi x - 1, x - 1}]` is `{1}`. A *compound* one is refused: WL relates
+  it to others (`{Log[2] x - 1, Log[4] x - 2}` keeps `-2 + x Log[4]`, and `Sin[1]^2 + Cos[1]^2 - 1`
+  is 0 to it), which needs `isZero` inside Buchberger's algorithm. *Constant symbols* (`Pi`, `E`,
+  `Degree`, `GoldenRatio`, `EulerGamma`, `Catalan`, `Glaisher`, `Khinchin`, each with WL's
+  `Constant`) WL takes to be independent, even `Degree` and `Pi`: `{Degree x - 1, Pi x - 180}` is
+  `{1}`. So the basis is computed over ℚ(constants). WL's written form there depends on its
+  computation's path (`{Pi x - Pi, 1 - x}` is `{1 - x}`, `{1 - x, Pi x - Pi}` is `{-1 + x}`, and
+  `{Pi x^2 - Pi, x^2 + x - 2}` is `{1 - x}` where over ℚ the ideal is `{-1 + x}`), so only the
+  answers whose form is fixed are given: `{1}`; `{}` where no element is free of the variables to
+  eliminate; and the basis of one non-zero polynomial with a variable, which is itself, its sign
+  kept, divided by its content over ℤ[constants] (the GCD of its coefficients, signed positive in
+  lex order over the constants in canonical order, times the rational content left) and each
+  coefficient expanded: `{(Pi - E) x + E - Pi}` is `{1 - x}`, `{-(Pi + 1) x + 1}` is
+  `{1 + (-1 - Pi) x}`. Any other basis, one with no variable (`{Pi}` is `{Pi}` in WL) and `Modulus`
+  stay unevaluated. Checked in WL 15.0.1 through the Wolfram Cloud MCP on 2026-12-17.
+- **Two powers of one base** through a common monomial of their exponents, as §5.6's layer 3‴
+  splits an exponent into terms (`exponentTerms`): `E^x` and `E^(-x)`, `E^x` and `E^(1 + x)`, or
+  `x` and `Sqrt[x]`. WL relates them, and `GroebnerBasis[{E^x - 2, E^(-x) - 1}]` and
+  `GroebnerBasis[{E^x - 2, E^(x + 1) - 1}]` are `{1}` there; read as independent variables they
+  would give a basis of two, so `GroebnerBasis` refuses them. `E^x` and `E^y` stay two variables,
+  as in WL. `PolynomialReduce` does not relate two of its variables, and neither does WL
+  (`PolynomialReduce[E^x, {E^(-x) - 1}]` is `{{0}, E^x}` in both), but a coefficient that is a
+  power of a variable's base would be divided by as if free of it: WL gives
+  `PolynomialReduce[x^2, {Sqrt[x] - 2}, {x}]` as `{{0}, x^2}`, so `PolynomialReduce` refuses it.
+  `GroebnerBasis` compares the variables to eliminate too: WL eliminates `E^(1 + x)` with `E^x`.
+  Checked in WL 15.0.1 through the Wolfram Cloud MCP on 2026-12-17.
+- **A relation that WL calls no polynomial.** An equation, an inequation, a conjunction or a
+  disjunction among the generalized variables, such as `PolynomialReduce[x, {x == 1}, {x}]` or
+  `GroebnerBasis[{(x || y)^2 + 1}]`, leaves either builtin unevaluated with `::poly` naming the
+  input, or `::poly2` naming the variables for `PolynomialReduce`'s first argument, as in WL. WL
+  reads the other relations, `x < 1` and `!x`, and one inside a function, `f[x && y]`, as
+  variables, and so does this. One departure: with no variables given, WL's `::poly2` names
+  variables of its own reading (`{x, y}` for `PolynomialReduce[x && y, {x}]`), which this does
+  not reproduce, so it stays silent there.
+- **Related coefficients** of `PolynomialReduce`, such as `Sin[a]` and `Cos[a]` or the powers of
+  `Sqrt[2]`, are independent in ℚ(params), so a coefficient that is 0 can look non-zero there.
+  `isZero` is asked about each coefficient with a parameter that is no symbol, and a zero is dropped
+  before dividing; WL answers the same. An undecided one is kept (2026-12-17).
+- **A list among the polynomials.** WL's `PolynomialReduce` threads over one and its
+  `GroebnerBasis` reads its elements; this leaves either unevaluated (2026-12-17).
+- **The other options**: a weight matrix or `EliminationOrder` for `MonomialOrder`,
+  `ParameterVariables`, `CoefficientDomain`, `Method`, `Sort` and `Tolerance`. Options may come in a
+  list, and the first of two for one name counts, as in WL. The corpus lists
+  the pages' cases as divergences.
+- **A composite modulus**, which WL accepts (`GroebnerBasis[{x^2 - 1}, {x}, Modulus -> 4]` is
+  `{3 + x^2}`): ℤ/4 is no field, and Buchberger's algorithm needs one. And `PolynomialReduce` with
+  a modulus and parameters, which would need coefficients in 𝔽ₚ(params).
 
 ---
 
@@ -4352,7 +4472,7 @@ procedure — which is exactly why the library's zero test has no such layer (§
 | `Poly.Factor` | factors multiply back to the input; factoring any factor returns it unchanged | recombination errors |
 | `Zero` | `Just True` ⇒ the test evaluator gives 0 at random points; `Just False` ⇒ it gives nonzero somewhere | the soundness bugs §5.6 exists to prevent |
 | `Calculus` | `D` agrees with finite differences of the test evaluator | sign and chain-rule errors |
-| `Groebner` | every input reduces to 0 modulo the basis; all S-polynomials of basis pairs reduce to 0 | Buchberger's criterion, as a property |
+| `Groebner` | every input reduces to 0 modulo the basis; all S-polynomials of basis pairs reduce to 0. As built at 3d, in each of the three orders, over ideals of two or three random polynomials in up to three variables: also that the basis is reduced, monic and ascending, the same under all three selection strategies and fixed by a second run, that each element reduces to 0 modulo the inputs' basis, and that `divide`'s quotients and remainder sum back to its input with the remainder irreducible | Buchberger's criterion, as a property |
 | `Summation` | Gosper's antidifference `T` satisfies `T(n+1) − T(n) ≡ t(n)`: checked as `r(n) y(n+1) − y(n) = 1`, exactly, over terms constructed summable — over ℚ and over ℚ(a) — which must be found, and over random ratios, whose answers when found must satisfy it | the self-verifying trick, one section early |
 | `Integrate` | `D (integrate f) ≡ f`: checked exactly in ℚ(x), not by `isZero`, which cannot see through a `RootSum`. The rational part is differentiated as a quotient, and each logarithmic term is the trace from ℚ(x)[t]/(R) to ℚ(x) of `t S_x/S`, `S` inverted modulo `R` and the trace of `tʲ` the power sum of `R`'s roots by Newton's identities, so no algebraic number is built. Over generated rational functions, and over denominators that are powers of random factors | everything |
 
@@ -4457,6 +4577,14 @@ harness whitelists all three kinds. Two more are structural and listed per case:
 
 **The externals arrive with the milestones they check** (§10): Mathics3 with 1a, SymPy with 2a,
 Singular with 3d.
+
+**The Singular side, as built at 3d.** `oracle/sympy/groebner.in` runs through SymPy's side like
+the other SymPy scripts, its `groebner` and `reduced` writing a basis as WL writes it (§6.5).
+When `CASSINI_SINGULAR` names a Singular executable, the same script runs again with each
+`GroebnerBasis` computed by Singular's `std` under `option(redSB)`, in the ring of the variables
+with `lp`, `Dp` or `dp` for the three orders; SymPy only reads its answer. Singular is a system
+package, not a Python one, so it is off unless named, as the other sides are off without their
+interpreters.
 
 **The Mathics3 harness, as built at 1a.** `cassini-oracle` runs every script in `oracle/cases/` and
 every regression case in `test/regress/` twice. Cassini runs it through `runScript`.
@@ -5058,6 +5186,27 @@ where the time goes) and `1/(x² + 1)⁶` (0.24 ms, Hermite reduction over five 
 Gröbner bases live in `cassini-slow`, benchmarked on a small fixed set of ideals **with a timeout** —
 a double-exponential benchmark without one eventually becomes a hang. The number to watch is the
 Buchberger/F4 ratio on the same inputs, not absolute time.
+
+**As built at 3d**, `slow/Test/Ideals.hs` holds eleven ideals over ℚ, each checked against WL
+15.0.1's basis size and largest total degree, by `isGroebnerBasis`, and by every input reducing
+to 0, under the suite's two-minute timeout. Buchberger with the sugar strategy and the pair criteria
+of §6.1, the basis alone, on one machine (2026-12-17):
+
+| Ideal | Order | Basis | Time |
+| :--- | :--- | ---: | ---: |
+| cyclic-4 | degrevlex, lex | 7, 6 | under 1 ms each |
+| katsura-3 | lex | 4 | 1 ms |
+| katsura-4 | degrevlex | 13 | 6 ms |
+| Cohen Example 8.47 | lex | 2 | under 1 ms |
+| cyclic-5 | degrevlex | 20 | 18 ms |
+| cyclic-5 | lex | 11 | 28 ms |
+| katsura-4 | lex | 5 | 0.12 s |
+| katsura-5 | degrevlex | 22 | 56 ms |
+| katsura-6 | degrevlex | 41 | 0.83 s |
+| cyclic-6 | degrevlex | 45 | 0.71 s |
+
+katsura-5 in lex and cyclic-7 in degrevlex ran past 120 s and are left out, for F4; katsura-5 in lex
+still does with the pair criteria, with criterion B or without.
 
 ### 8.6 End-to-end, and the regression gate
 
@@ -5873,6 +6022,37 @@ Buchberger, `GroebnerBasis` and `PolynomialReduce`. Waits for 2a. **Done when**
 - Corpus: the Wolfram pages of `GroebnerBasis` and `PolynomialReduce`, triaged. Basis order and
   normalization follow WL's documented outputs or carry a divergence entry.
 
+**Done 2026-12-13.** `Cassini.Groebner` is Buchberger with both criteria and the sugar strategy,
+giving the reduced basis, and Cohen's reduction with quotients; `GroebnerBasis` and
+`PolynomialReduce` are its builtins, in WL 15.0.1's forms (§6.5). `PolynomialReduce[x^2 + y^2 +
+x, {x^2 + y^2 - 1}, {x, y}]` is `{{1}, 1 + x}`. Every worked example of Cohen's chapter 8 with a
+computed answer reproduces (Examples 8.1–8.59), as does the `Groebner` row, at 1000 tests in each
+order.
+
+- **Tests.** `test/Test/Cassini/Groebner.hs`: the `Groebner` row (§7.3), Cohen's examples, and 63
+  answers of WL 15.0.1 through the builtins.
+- **A misprint in the source**: Cohen's Example 8.2 prints `(8.10)` without its `+ 982`; WL agrees
+  with the computation, and `references/papers/textbooks/CLAUDE.md` records it.
+- **Benchmark**: §8.5's table, in `cassini-slow`. The normal strategy's blow-up in lex is why sugar
+  is the default (§6.1).
+- **Oracle**: `oracle/sympy/groebner.in` against SymPy, and against Singular when it is named
+  (§7.5). All 20 inputs agree with SymPy, and Singular's 13 bases (Singular 4.4.1, Arch's
+  `extra/singular`) are identical to SymPy's.
+- **Corpus**: 19 in scope of the two pages' 36 cases; 16 pass, and three are divergences: a weight
+  matrix and `ParameterVariables` (§6.5), and a stale answer from 14.1's variable order. With
+  `Modulus/Scope/3` and one case each of `PolynomialQuotient`'s and `PolynomialRemainder`'s pages,
+  19 join the ratchet. No ratchet case of any source broke.
+- **D17 considered, not answered**: `PolynomialReduce` is the side-relation half of a second
+  strategy, but nothing yet reads `x^2 + y^2 == 1` as a side relation inside `Simplify`, so
+  `Simplify` still has one strategy and needs no measure.
+
+The departures it found are recorded in their sections:
+
+- the reduced basis, Cohen's reduction order, and sugar as the default (§6.1);
+- the builtins' forms, and the reciprocal, options and moduli they do not take (§6.5);
+- the `Groebner` row's extra properties (§7.3);
+- the Singular side behind a variable (§7.5).
+
 #### Tracks
 
 None of these is on the critical path (§6.4); each has a criterion so that "done" is not a feeling.
@@ -5991,6 +6171,7 @@ answer, not a deletion.
 | D57 | **Opened 2026-12-09, in milestone 3b.** 3b's limits (§6.5). `RootSum` resolves only rational roots. WL 15.0.1 writes a quadratic factor's roots as radicals (`RootSum[(# - 1)^2 (#^2 + 1) &, Log[x - #] # &]` is `2 Log[-1 + x] + I Log[-I + x] - I Log[I + x]`), sums a form that is a polynomial by symmetric functions (`RootSum[#^3 - 2 &, #^2 &]` is 0), and leaves the whole call when the form is a symbol with no definition (`RootSum[(# - 1)^2 (#^2 + 1) &, f]`), where here the rational root is taken out. So `Integrate`'s logarithmic part stays a `RootSum` where WL writes logarithms of radicals or `ArcTan`s: `Integrate[1/(x^2 + 1), x]` is `RootSum[1 + 4 #^2 &, # Log[2 # + x] &]`, not `ArcTan[x]`. Rioboo's algorithm (`bronstein2005_*.pdf` §2.8) is the way to real arctangents. A rational function with a parameter in a denominator, `1/(x + a)`, a definite integral, and a rational function past the dense limit stay unevaluated: the first needs §6.2's algorithm over ℚ(v₁, …, vₖ), the coefficient field D43 also waits on, which `Cassini.Poly.Fraction` now supplies but whose every operation reduces by a multivariate GCD (§5.3). `RootSum` also factors its polynomial over ℚ each time it is evaluated, and the kernel keeps no mark of an expression already evaluated, so an answer that keeps a `RootSum` pays a factorization on every evaluation that reaches it. The fix waits on this row: a quadratic's roots as radicals reshape `rootSumRoots`, and a shared `rationalRoots` beside `Cassini.Poly.Dispersion.integerRoots` would serve both; splitting the linear factors off in `writeIntegral` only moves the cost. **Fired 2026-12-10 at milestone 3c, and deferred again:** the tier-1 rules integrate a parameter in a power of a linear denominator, `1/(x + a)` being `Log[a + x]`, by substitution and the power rule, which is what the Rubi problems with a parameter in a denominator mostly are; a parameter in a quadratic one, `1/(x^2 + a)`, still stays. One rational problem of the independent suites, `(a x + b)/(1 + x^2)`, is answered with a `RootSum` and a parameter, and was undecided, §7.8's exact check being over ℚ, until PR 42's review gave `isZero` the trace of a `RootSum` (§5.6's layer 2″), over the field of the parameters: it is solved. The real form waits as before; no rule needed it | a corpus case, a user, or the tier-1 rules (3c) needing `Integrate`'s real form or a parameter; or the transcendental Risch track, whose integrands carry their tower's generators as parameters; or a profile with `RootSum`'s factorization in it |
 | D58 | **Opened 2026-12-09, planning 3c.** The full Rubi suite (§7.8) runs in `cassini-corpus` every night, in full, like the other fetched corpora (§2.8, D45). It has 72,253 problems under a five-second limit each. A problem left unevaluated costs little, but the bound is about 100 hours, past GitHub's six-hour job limit, so the run's time is recorded with each count, and the run is bounded. It is its own job in `nightly.yml`, apart from the oracle and the other corpora, so a run cut short loses nothing of theirs, with a `timeout-minutes` of 330. Inside that, `cassini-corpus` gives the Rubi source a budget of five hours of wall clock, and runs the ratchet's solved IDs first, so the budget never leaves a regression unchecked while the solved problems alone fit in it; their twenty-second grace limit (§7.8) is spent from the same budget, and only by a solved problem that passes five seconds. A problem the budget does not reach is reported as *not run*, in its own count, and is not a failure; the counts are written for the rest. The job and the budget land with the source, in 3c. **Landed 2026-12-10 in 3c:** the full run took 275 s on eight threads, with 14 *slow* and none *not run* (§10, 3c), far inside the trigger | the nightly run of the suite taking more than an hour, or any run reaching the budget, which makes the choice one of sharding it by folder across runs, running it weekly, or running only the in-scope problems that are not yet solved; or the *slow* count (§7.8) growing from night to night, or a ratchet failure past the grace limit that a re-run does not reproduce, which makes the choice one of replacing the wall-clock limit with a count of evaluation steps |
 | D59 | **Opened 2026-12-12, in PR 42's review.** The tier-1 rules (§6.2) reduce `x^m F^v`, `Log[v]^n`, `x^m Log[c x]^n`, and `x^m` times a sine or cosine by parts one step at a time, each step an evaluation of `Int` inside the last, so their depth grows with the exponent and passes `$RecursionLimit` at about 340. `Integrate` catches the limit from its own `Int` evaluation and stays unevaluated (regression case 0161), where WL answers. The alternative, rules that write the whole reduction as one finite sum (`∫xᵐeˣ = eˣ Σₖ (−1)ᵏ m!/(m−k)! x^(m−k)`), costs a rule per family and a form that must match WL's; nothing has asked for an exponent past a few dozen, so the catch is the fix for now | a corpus case, a user, or the Rubi ratchet needing a by-parts family past the recursion limit; or a profile showing the step-at-a-time reduction's cost at an exponent the limit allows |
+| D60 | **Opened 2026-12-17, in PR 44.** `Degree`, `GoldenRatio`, `EulerGamma`, `Catalan`, `Glaisher` and `Khinchin` are defined with WL's attributes and no value, so they are symbols to every builtin, as `GroebnerBasis` needs (§6.5). WL also knows their values, and none of that is built. Their numerical values are D9's: comparisons such as `2 < Khinchin < 3` and `Round` of a power such as `Round[Glaisher^100]`. Their exact values are this row's: the elementary functions of a rational multiple of `Degree`, which WL reads as `π/180` (`Sin[60 Degree]` is `Sqrt[3]/2`, `wolfram/Sin/BasicExamples/2`), though `Degree` alone stays; and `GoldenRatio` as `(1 + Sqrt[5])/2`, so that `Equal` decides it and `Simplify[1 + 1/GoldenRatio - GoldenRatio]` is 0 (`wolfram/MatchQ/BasicExamples/3`). The first fits §4.11's rules for a rational multiple of `Pi`, the second an `isZero` layer (§5.6). The infinite sums and products on `Glaisher`'s and `Khinchin`'s pages are D21's. The corpus lists each such case as D60, D9 or D21 | a corpus measurement (§7.9) putting one of them among the most-wanted missing behaviours, a user, or D9's numerics landing, which settle the comparisons and `Round` |
 
 ### 11.3 Provenance
 

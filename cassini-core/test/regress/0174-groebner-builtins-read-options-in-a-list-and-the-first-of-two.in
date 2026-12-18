@@ -1,0 +1,5 @@
+(* GroebnerBasis and PolynomialReduce read a list of options as a list of variables, so GroebnerBasis[{x^2 - 1}, {x}, {Modulus -> 5}] ignored the modulus, and took the last of two options for one name. A list of options is now read as options, and the first counts (DESIGN.md §6.5), as in WL: {4 + x^2}, {{3 + x}, 4}, {4 + x^2} and {{3 + x}, 4}. Checked in WL 15.0.1 through the Wolfram Cloud MCP on 2026-12-17. *)
+GroebnerBasis[List[Plus[Power[x, 2], -1]], List[x], List[Rule[Modulus, 5]]]
+PolynomialReduce[Power[x, 2], List[Plus[x, -3]], List[Rule[Modulus, 5]]]
+GroebnerBasis[List[Plus[Power[x, 2], -1]], List[x], Rule[Modulus, 5], Rule[Modulus, 7]]
+PolynomialReduce[Power[x, 2], List[Plus[x, -3]], List[x], Rule[Modulus, 5], Rule[Modulus, 7]]

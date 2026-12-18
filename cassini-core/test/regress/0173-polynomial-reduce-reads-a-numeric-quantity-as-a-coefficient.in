@@ -1,0 +1,4 @@
+(* With no variables given, PolynomialReduce took a numeric quantity for a variable: PolynomialReduce[Sqrt[2] x, {x - Sqrt[2]}] gave {{-x}, x^2}. It is a coefficient in WL, as Variables has it, and now here (DESIGN.md §6.5): {{Sqrt[2]}, 2}, {{Pi}, Pi^2} and {{Pi/(-1 + Pi)}, 0}. Checked in WL 15.0.1 through the Wolfram Cloud MCP on 2026-12-17. *)
+PolynomialReduce[Times[Power[2, Rational[1, 2]], x], List[Plus[x, Times[-1, Power[2, Rational[1, 2]]]]]]
+PolynomialReduce[Times[Pi, x], List[Plus[x, Times[-1, Pi]]]]
+PolynomialReduce[Pi, List[Plus[Pi, -1]]]

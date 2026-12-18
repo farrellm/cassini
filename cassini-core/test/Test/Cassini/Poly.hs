@@ -14,8 +14,9 @@ import Cassini.Poly.Factor (distinctDegree, equalDegree, factorFp, factorModular
 import Cassini.Poly.Fraction (Frac)
 import Cassini.Poly.Fraction qualified as Frac
 import Cassini.Poly.GCD (Rung (..), gcdRational, gcdUni, gcdWith, prsEuclidean, prsPrimitive, prsSubresultant, rungs)
-import Cassini.Poly.Multi (Lex, Multi)
+import Cassini.Poly.Multi (GRevLex, Lex, Multi)
 import Cassini.Poly.Multi qualified as Multi
+import Cassini.Poly.Multi.Internal (Monomial (..), MonomialOrder (..))
 import Cassini.Poly.Resultant (discriminantIn, prsAndResultant, resultant, resultantIn, resultantLarge, resultantReducing)
 import Cassini.Poly.Uni (Uni)
 import Cassini.Poly.Uni qualified as Uni
@@ -24,6 +25,7 @@ import Data.Map.Strict qualified as Map
 import Data.Ratio ((%))
 import Data.Semiring (Ring)
 import Data.Semiring qualified as S
+import Data.Vector.Unboxed qualified as U
 import Test.Kernel (eval, ff, parseInfix, std)
 import Test.QuickCheck (Gen, Property, chooseInt, chooseInteger, conjoin, counterexample, cover, elements, forAll, oneof, property, shuffle, sublistOf, suchThat, vectorOf, (.&&.), (===), (==>))
 import Test.Tasty (TestTree, testGroup)
@@ -168,7 +170,11 @@ tests =
         ],
       testGroup
         "Poly.Multi (§7.3)"
-        [ testProperty "operations agree with the same operations after explicit alignment" $
+        [ testProperty "degrevlex is total degree, then the smaller last differing exponent the greater" $
+            forAll (chooseInt (0, 5)) $ \n -> forAll (vectorOf n (chooseInt (0, 3))) $ \a -> forAll (vectorOf n (chooseInt (0, 3))) $ \b ->
+              let m = Monomial @GRevLex . U.fromList . map fromIntegral
+               in compareMonomial (m a) (m b) === (compare (sum a) (sum b) <> compare (reverse b) (reverse a)),
+          testProperty "operations agree with the same operations after explicit alignment" $
             forAll genMulti $ \p -> forAll genMulti $ \q ->
               let (layout, _, _) = Multi.align p q
                   p' = Multi.withVars layout p

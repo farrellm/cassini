@@ -1,0 +1,2 @@
+Out[1]: GroebnerBasis[List[List[x, y], Plus[-1, x]]]
+Out[2]: PolynomialReduce[List[x, y], List[x], List[x, y]]
