@@ -19,7 +19,7 @@ All four build stages, at design depth:
 | 0 | Exact numbers, the `Expr` representation, interning, canonical order, traversal | [§3](#3-stage-0--foundations) |
 | 1 | In three milestones (§10): 1a attributes, rule tables, the evaluation sequence, automatic simplification; 1b the pattern matcher; 1c pure functions, `D`, surface syntax. Not gating: elementary functions, control flow, logic, radicals and integer functions | [§4](#4-stage-1--the-kernel) |
 | 2 | Polynomials, GCD, zero testing and their builtins (2a); modular GCD and factorization (2b) | [§5](#5-stage-2--the-polynomial-substrate) |
-| 3 | Gröbner bases, integration, summation | [§6](#6-stage-3--the-hard-algorithms) |
+| 3 | Gröbner bases, integration, summation; exact linear algebra and vector calculus | [§6](#6-stage-3--the-hard-algorithms) |
 
 Plus the cross-cutting plans: [testing](#7-testing), [benchmarking](#8-benchmarking),
 [risks](#9-risks), [milestones](#10-milestones).
@@ -227,6 +227,7 @@ expose the API (the `containers`/`vector` convention).
 | `Cassini.Builtins.Polynomial.Groebner` | `GroebnerBasis` and `PolynomialReduce` (§6.1, §6.5), and the option values `MonomialOrder` names. Built at 3d. |
 | `Cassini.Builtins.Factor` | `Factor`, with and without `Modulus`, `FactorSquareFree` and `Apart` (§5.5, §6.5). |
 | `Cassini.Builtins.Polynomial.RationalTerm` | What the two modules above share: the refusal that leaves a call unevaluated, and the rational term, each factor kept as written beside its polynomial, which `Cancel`, `Together`, `PolynomialGCD`, `Factor` and `Apart` read an input into and write back. No builtins of its own. |
+| `Cassini.Builtins.LinearAlgebra` | `Dot`, `Inner`, `Outer`, `Transpose`, `IdentityMatrix`, `DiagonalMatrix`, `Tr`, `Cross`, `Det`, `Inverse`, `LinearSolve`, `RowReduce`, `MatrixRank`, `NullSpace`, `CharacteristicPolynomial`, `Eigenvalues`, `Eigenvectors`; and `Grad`, `Div`, `Curl`, `Laplacian` (§6.6). |
 | `Cassini.Integrate.Rules` | The tier-1 integration rule set and its loader (§6.2). **L4 despite its namespace**: it names `Expr`, `Cassini.Rules` and the surface syntax exactly as `Cassini.Builtins.*` does. |
 | **L5** | |
 | `Cassini.Syntax.Lexer` | Tokens. |
@@ -255,7 +256,8 @@ expose the API (the `containers`/`vector` convention).
 | `Cassini.Summation.*` | Gosper, Zeilberger (§6.3). `.Gosper` from 3a. |
 | `Cassini.Summation.Field` | `SummationField`, the coefficient fields the summation algorithms share, with its instances for `Q` and `Frac v` (§6.3); apart from Gosper, so that Zeilberger need not import it. From 3a. |
 | `Cassini.Series`, `Cassini.Limit` | Truncated power series as a coefficient ring over §5.2's representations, and series-based limits (§6.4); `Cassini.Builtins.Calculus` converts to `SeriesData` and back (§6.5). |
-| `Cassini.Solve` | Fraction-free elimination and Gröbner-based polynomial systems (§6.4); returns triangular systems of polynomials, not `Expr` rules; `Solve` converts (§6.5). |
+| `Cassini.Solve` | Fraction-free elimination and Gröbner-based polynomial systems (§6.4); returns triangular systems of polynomials, not `Expr` rules; `Solve` converts (§6.5). Its linear part is `Cassini.Matrix`'s elimination. |
+| `Cassini.Matrix` | Dense matrices over a coefficient domain, and the fraction-free elimination that determinant, rank, null space, row reduction, inverse and linear solve share (§6.6). No `Expr`. |
 
 ### 2.3 The prelude
 
@@ -4058,7 +4060,8 @@ comparable size to Risch, reaching nested sums and products Gosper–Zeilberger 
 
 ### 6.4 The rest of Stage 3, briefly
 
-`Solve` (linear systems by fraction-free Gaussian elimination, polynomial systems by Gröbner),
+`Solve` (linear systems by fraction-free Gaussian elimination, which is §6.6's, polynomial systems
+by Gröbner),
 `Series` (truncated power series as a coefficient ring, reusing §5.2), and `Limit` (series-based,
 with documented incompleteness). Each is a module with a stated dependency on the substrate; none is
 on the critical path. §10 gives each a track with its own criterion.
@@ -4298,6 +4301,63 @@ WL has that they do not, each left unevaluated:
   `{3 + x^2}`): ℤ/4 is no field, and Buchberger's algorithm needs one. And `PolynomialReduce` with
   a modulus and parameters, which would need coefficients in 𝔽ₚ(params).
 
+### 6.6 Linear algebra and vector calculus
+
+Exact linear algebra over the coefficient domains of §5.3, and the vector-calculus operators over
+`D`. Neither is a hard algorithm, and neither is on the critical path. They are here because a
+user of a computer algebra system expects them, and because §6.4's `Solve` needs the elimination
+anyway. §10 gives each a track.
+
+**A matrix is a list of lists, as in WL.** There is no array type in `Expr` and no new atom: a
+vector is a `List`, a matrix a rectangular `List` of `List`s of equal length, and a builtin that
+needs a matrix checks the shape and otherwise leaves the call unevaluated with WL's message
+(`Det::matsq`, `Dot::dotsh`). So every structural builtin (`Part`, `Map`, `Thread`) already works
+on matrices, and `Listable` arithmetic is already elementwise addition and scalar multiplication.
+`SparseArray` and packed arrays are not built (D61).
+
+**The algorithm is fraction-free elimination**, in `Cassini.Matrix` (layer A), over an integral
+domain: `geddes_czapor_labahn1992_*.pdf` ch. 9, Algorithm 9.1, Bareiss's single-step form. Every
+division in it is exact, so over ℤ, or over `Multi v Lex Q` for entries polynomial in parameters,
+the intermediate entries stay polynomial and of bounded size, and no GCD is taken per step, which
+is §5.3's cost over `Frac v`. The last pivot is the determinant. Rank, null space, row-reduced
+echelon form, inverse and linear solve all come from the same elimination, with the back-solve
+done in the field of fractions only at the end. `Cassini.Solve`'s linear systems (§6.4) are this
+module's. A modular determinant by CRT (`vonzurgathen_gerhard2013_*.pdf` §5.5), which the modular
+GCD's machinery (§5.4) would supply, is not built unless §8.5 shows Bareiss's cost on integer
+matrices to be the limit.
+
+**Entries are read as the polynomial builtins read an input**: the matrix's generalized variables
+(§5.1), in canonical order, become the parameters, and the entries are read into `Frac v` and
+their denominators cleared row by row. So a pivot is zero only if it is zero as a rational
+function in those variables, and `Sin[x]` and `Cos[x]`, two variables to that reading, can give a
+pivot that is zero by an identity but looks non-zero. This is the same problem as
+`PolynomialReduce`'s related coefficients (§6.5), with the same answer: a candidate pivot with a
+generalized variable that is not a symbol is asked of `isZero` (§5.6); `Just True` skips it, and
+`Nothing` leaves the builtin unevaluated rather than answer from a pivot that may be zero.
+
+**Builtins** (`Cassini.Builtins.LinearAlgebra`), with WL 15.0.1's forms read off and pinned when
+they are built, as §6.5's were:
+
+- **Structure, no elimination**: `Dot` (which needs the `.` syntax, D36) on vectors and matrices of
+  any compatible depth, `Inner` and `Outer` (D44), `Transpose`, `IdentityMatrix`,
+  `DiagonalMatrix`, `Tr` and `Cross`.
+- **Elimination**: `Det`, `Inverse` (`Inverse::sing` and unevaluated for a singular matrix),
+  `LinearSolve`, `RowReduce`, `MatrixRank`, `NullSpace`.
+- **Spectral**: `CharacteristicPolynomial` is `Det[m - x IdentityMatrix[n]]`, as WL defines it,
+  which needs nothing new. `Eigenvalues` and `Eigenvectors` are the roots of that
+  polynomial, which needs `Solve` over a univariate polynomial and complex numbers (§6.4, D20),
+  and are built only after both.
+- **Not built**: `Norm` and anything that takes `Abs` of an entry (which waits on D20 for
+  complex entries), matrix functions (`MatrixExp`, `MatrixPower` of a symbolic exponent), and
+  the decompositions (`LUDecomposition`, `QRDecomposition`, `JordanDecomposition`), each of which
+  needs a reason before it gets a design.
+
+**Vector calculus sits on `D`, which already has the forms it needs** (§4.9): `D[f, {{x, y, z}}]`
+is the gradient, a list of functions gives the Jacobian, and `{{x, y, z}, 2}` the Hessian. `Grad`,
+`Div`, `Curl` and `Laplacian` are rules over those forms, in Cartesian coordinates only, with `Curl`
+in two and three dimensions as WL defines it. A coordinate system as a third argument
+(`"Spherical"`, `"Cylindrical"`) is not built (D62).
+
 ---
 
 ## 7. Testing
@@ -4475,6 +4535,8 @@ procedure — which is exactly why the library's zero test has no such layer (§
 | `Groebner` | every input reduces to 0 modulo the basis; all S-polynomials of basis pairs reduce to 0. As built at 3d, in each of the three orders, over ideals of two or three random polynomials in up to three variables: also that the basis is reduced, monic and ascending, the same under all three selection strategies and fixed by a second run, that each element reduces to 0 modulo the inputs' basis, and that `divide`'s quotients and remainder sum back to its input with the remainder irreducible | Buchberger's criterion, as a property |
 | `Summation` | Gosper's antidifference `T` satisfies `T(n+1) − T(n) ≡ t(n)`: checked as `r(n) y(n+1) − y(n) = 1`, exactly, over terms constructed summable — over ℚ and over ℚ(a) — which must be found, and over random ratios, whose answers when found must satisfy it | the self-verifying trick, one section early |
 | `Integrate` | `D (integrate f) ≡ f`: checked exactly in ℚ(x), not by `isZero`, which cannot see through a `RootSum`. The rational part is differentiated as a quotient, and each logarithmic term is the trace from ℚ(x)[t]/(R) to ℚ(x) of `t S_x/S`, `S` inverted modulo `R` and the trace of `tʲ` the power sum of `R`'s roots by Newton's identities, so no algebraic number is built. Over generated rational functions, and over denominators that are powers of random factors | everything |
+| `Matrix` | over integer matrices and matrices polynomial in one parameter, square of size up to 5: `Det[a.b] ≡ Det[a] Det[b]`; `Det` by elimination equals `Det` by minor expansion; `a.Inverse[a] ≡ IdentityMatrix[n]` when `Det[a] ≠ 0`; `a.LinearSolve[a, b] ≡ b`; `MatrixRank[a] + Length[NullSpace[a]]` is the number of columns; `RowReduce` is idempotent and its non-zero rows span the same space | the elimination's exact divisions, and the pivot test |
+| `VectorCalculus` | over generated scalar and vector fields of elementary functions in three variables: `Curl[Grad[f]] ≡ 0`, `Div[Curl[v]] ≡ 0` and `Div[Grad[f]] ≡ Laplacian[f]`, each `isZero`-`Just True` | the operators against each other, through `D` |
 
 Where a row says `≡` between results of different algorithms, it means `isZero (a − b) == Just True`;
 `Nothing` is reported as inconclusive, not as a pass.
@@ -6065,6 +6127,8 @@ None of these is on the critical path (§6.4); each has a criterion so that "don
 | `Series` (§6.4) | 2a; the elementary track for elementary functions | coefficients agree with repeated `D` at the expansion point, over arithmetic and elementary functions |
 | `Limit` (§6.4) | `Series` | every value it returns agrees with the test evaluator approaching the point; anything else stays unevaluated |
 | Rubi coverage (§7.8) | 3c | every in-scope problem of the full Rubi suite is solved, or listed in `divergences.txt` with a D-number or `pending §N`; none fails, and none is undecided. Unsolved is not an answer, and undecided is a gap in `isZero` to close. Until then the per-folder counts are the measure of `Integrate`: the solved only rise |
+| Linear algebra (§6.6) | 2a; `Solve` and D20 for eigenvalues | the `Matrix` row (§7.3) passes; the builtins' forms are pinned against WL 15.0.1; and the Wolfram pages of `Dot`, `Transpose`, `Det`, `Inverse`, `LinearSolve`, `RowReduce`, `MatrixRank` and `NullSpace` are triaged into the ratchet |
+| Vector calculus (§6.6) | the elementary track | the `VectorCalculus` row (§7.3) passes, and the Wolfram pages of `Grad`, `Div`, `Curl` and `Laplacian` are triaged, their coordinate-system cases listed as D62 |
 | Transcendental Risch (§6.2 tier 3) | 3b | `bronstein2005_*.pdf` ch. 5–6's worked examples (§6.2 lists the chapters they rest on); `D ∘ ∫ ≡ id` on every result; `NotElementary` on the source's non-elementary examples — whose answers, such as `Erf`, fire D21 |
 
 The algebraic case of Risch is not a milestone at all (§6.2).
@@ -6172,6 +6236,8 @@ answer, not a deletion.
 | D58 | **Opened 2026-12-09, planning 3c.** The full Rubi suite (§7.8) runs in `cassini-corpus` every night, in full, like the other fetched corpora (§2.8, D45). It has 72,253 problems under a five-second limit each. A problem left unevaluated costs little, but the bound is about 100 hours, past GitHub's six-hour job limit, so the run's time is recorded with each count, and the run is bounded. It is its own job in `nightly.yml`, apart from the oracle and the other corpora, so a run cut short loses nothing of theirs, with a `timeout-minutes` of 330. Inside that, `cassini-corpus` gives the Rubi source a budget of five hours of wall clock, and runs the ratchet's solved IDs first, so the budget never leaves a regression unchecked while the solved problems alone fit in it; their twenty-second grace limit (§7.8) is spent from the same budget, and only by a solved problem that passes five seconds. A problem the budget does not reach is reported as *not run*, in its own count, and is not a failure; the counts are written for the rest. The job and the budget land with the source, in 3c. **Landed 2026-12-10 in 3c:** the full run took 275 s on eight threads, with 14 *slow* and none *not run* (§10, 3c), far inside the trigger | the nightly run of the suite taking more than an hour, or any run reaching the budget, which makes the choice one of sharding it by folder across runs, running it weekly, or running only the in-scope problems that are not yet solved; or the *slow* count (§7.8) growing from night to night, or a ratchet failure past the grace limit that a re-run does not reproduce, which makes the choice one of replacing the wall-clock limit with a count of evaluation steps |
 | D59 | **Opened 2026-12-12, in PR 42's review.** The tier-1 rules (§6.2) reduce `x^m F^v`, `Log[v]^n`, `x^m Log[c x]^n`, and `x^m` times a sine or cosine by parts one step at a time, each step an evaluation of `Int` inside the last, so their depth grows with the exponent and passes `$RecursionLimit` at about 340. `Integrate` catches the limit from its own `Int` evaluation and stays unevaluated (regression case 0161), where WL answers. The alternative, rules that write the whole reduction as one finite sum (`∫xᵐeˣ = eˣ Σₖ (−1)ᵏ m!/(m−k)! x^(m−k)`), costs a rule per family and a form that must match WL's; nothing has asked for an exponent past a few dozen, so the catch is the fix for now | a corpus case, a user, or the Rubi ratchet needing a by-parts family past the recursion limit; or a profile showing the step-at-a-time reduction's cost at an exponent the limit allows |
 | D60 | **Opened 2026-12-17, in PR 44.** `Degree`, `GoldenRatio`, `EulerGamma`, `Catalan`, `Glaisher` and `Khinchin` are defined with WL's attributes and no value, so they are symbols to every builtin, as `GroebnerBasis` needs (§6.5). WL also knows their values, and none of that is built. Their numerical values are D9's: comparisons such as `2 < Khinchin < 3` and `Round` of a power such as `Round[Glaisher^100]`. Their exact values are this row's: the elementary functions of a rational multiple of `Degree`, which WL reads as `π/180` (`Sin[60 Degree]` is `Sqrt[3]/2`, `wolfram/Sin/BasicExamples/2`), though `Degree` alone stays; and `GoldenRatio` as `(1 + Sqrt[5])/2`, so that `Equal` decides it and `Simplify[1 + 1/GoldenRatio - GoldenRatio]` is 0 (`wolfram/MatchQ/BasicExamples/3`). The first fits §4.11's rules for a rational multiple of `Pi`, the second an `isZero` layer (§5.6). The infinite sums and products on `Glaisher`'s and `Khinchin`'s pages are D21's. The corpus lists each such case as D60, D9 or D21 | a corpus measurement (§7.9) putting one of them among the most-wanted missing behaviours, a user, or D9's numerics landing, which settle the comparisons and `Round` |
+| D61 | **Opened 2026-12-17, with §6.6.** A matrix is a `List` of `List`s, as WL writes one, with no array type in `Expr`: every structural builtin works on it unchanged, and the shape is checked by the builtin that needs one. `SparseArray`, packed arrays and the `Dimensions`-keyed storage they imply are not built, so a large or sparse matrix costs a boxed `Vector` of boxed `Expr`s per row (§3.3), and the elimination converts it to `Cassini.Matrix`'s dense form on every call | a corpus measurement (§7.9) putting `SparseArray` among the most-wanted missing behaviours; or §8.5 showing the conversion between `Expr` and `Cassini.Matrix`, not the elimination, as the cost of a linear-algebra builtin |
+| D62 | **Opened 2026-12-17, with §6.6.** `Grad`, `Div`, `Curl` and `Laplacian` are built in Cartesian coordinates only. WL's third argument, a coordinate system such as `"Spherical"` or `"Cylindrical"`, with its scale factors and its chart's own variable names, leaves the call unevaluated | a corpus measurement (§7.9) or a user putting a curvilinear coordinate system among the most-wanted missing behaviours |
 
 ### 11.3 Provenance
 

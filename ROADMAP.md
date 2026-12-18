@@ -10,8 +10,8 @@ entry is gone, delete this file.
 Stage 0, Milestone W, all of Stage 1, Stage 2, and Stage 3's milestones 3a–3d are done. What is
 left comes from five places in `DESIGN.md`:
 
-1. **§10's Stage 3 tracks**: Zeilberger, F4, `Solve`, `Series`, `Limit`, Rubi coverage and
-   transcendental Risch. Each already has its done-when criterion in §10's table.
+1. **§10's Stage 3 tracks**: Zeilberger, F4, `Solve`, `Series`, `Limit`, Rubi coverage,
+   transcendental Risch, linear algebra and vector calculus (the last two in §6.6). Each already has its done-when criterion in §10's table.
 2. **Work that 3a and 3d named and put off.** The `Sum` builtin for a symbolic bound (§6.3, §6.5,
    D21) and simplification with side relations inside `Simplify` (§6.1's acceptance test, D17).
 3. **Builtins listed in §2.2 and §6.5 that do not exist yet**: `Collect`, `ExpandAll`, `Series`,
@@ -45,6 +45,9 @@ C2 Solve, linear ──────────► C3
 D1 Series library+builtin ─► D2 Series, elementary ─► D3 Limit ─► D4 definite integrals
 P1 multivariate Hensel lifting (D56) ─────────────────────────────── (independent)
 K1 settled-subterm marker, recursion depth (D14, D47) ─────────────── (independent)
+L1 Dot/Inner/Outer/Transpose (D36, D44) ─► L2 Det/Inverse/LinearSolve ─► C2 Solve, linear
+L2 + C1 + C3 ─► L4 eigenvalues
+L3 Grad/Div/Curl/Laplacian ───────────────────────────────────────── (independent)
 E1 RootSum radicals / Rioboo real form (D57)
 E2 rational integration over ℚ(params) (D43, D57) ─► R1…R5 Risch
 S1 Zeilberger (library)
@@ -52,8 +55,8 @@ R1 towers ─► R2 primitive ─► R3 hyperexponential ─► R4 hypertangent 
 ```
 
 The suggested order follows §10's own rule for Stage 3: cheapest first, and each PR after the one
-whose machinery it reuses. Within that, the order is **A → B1 → C → D → S1 → E → R**, with P1 and K1 wherever there is
-room. F1 runs
+whose machinery it reuses. Within that, the order is **A → B1 → C → D → S1 → E → R**, with P1, K1 and L3 wherever there is
+room. L1 and L2 come before C2, since C2's elimination is L2's. F1 runs
 alongside everything else, and B2 can go anywhere after 3d. The phases do not block each other
 except where an arrow says so, so two people can take two letters at once.
 
@@ -209,9 +212,9 @@ This is CLAUDE.md's rule 5 and §2.8, repeated here so that no entry below has t
 
 ### C2. `Solve`, linear systems
 
-- **Waits for:** 2a.
-- **Scope:** new module `Cassini.Solve` (§2.2), using fraction-free Gaussian elimination over `Q`
-  and `Frac v`. The library returns a triangular system. The `Solve` builtin in
+- **Waits for:** L2.
+- **Scope:** new module `Cassini.Solve` (§2.2), using L2's fraction-free elimination
+  (`Cassini.Matrix`, §6.6). The library returns a triangular system. The `Solve` builtin in
   `Cassini.Builtins.Polynomial` turns that into `{{x -> a, …}}` (§6.5).
   - An inconsistent system gives `{}`.
   - An underdetermined one leaves the free variables free, as WL does.
@@ -415,6 +418,54 @@ examples of the chapters it covers.
 - **Risk:** this is the evaluation sequence, which the step order and the rule ladder make fragile
   (rule 5). Regression cases go in first.
 - **Size:** medium–large.
+
+## Phase L — linear algebra and vector calculus (§6.6)
+
+### L1. `Dot` and the structural matrix builtins (D36, D44)
+
+- **Waits for:** nothing.
+- **Scope:**
+  - the `.` syntax in the parser and printer, which answers D36 for `Dot`;
+  - `Dot` on vectors and matrices of compatible depth, with `Dot::dotsh` for a shape mismatch;
+  - `Inner` and `Outer`, which answers D44 for the two;
+  - `Transpose`, `IdentityMatrix`, `DiagonalMatrix`, `Tr` and `Cross`.
+
+  No elimination yet: all of these are structure.
+- **Done when:** the forms are pinned against WL 15.0.1, and the pages are triaged into the
+  ratchet.
+- **Size:** small–medium.
+
+### L2. `Cassini.Matrix` and the elimination builtins
+
+- **Waits for:** L1.
+- **Scope:** new module `Cassini.Matrix`, Bareiss's fraction-free elimination over ℤ and over
+  `Multi v Lex Q` (§6.6), with the pivot test through `isZero` that §6.6 describes. On top of it:
+  `Det`, `Inverse` (`Inverse::sing` when singular), `LinearSolve`, `RowReduce`, `MatrixRank`,
+  `NullSpace` and `CharacteristicPolynomial`.
+- **Done when:** the linear-algebra track's criterion holds without its eigenvalue part. That is,
+  the `Matrix` row (§7.3) passes, and the pages of the elimination builtins are triaged. §8.5 gains
+  a determinant benchmark over integer and parametric matrices, which tells D61 and the modular
+  determinant (§6.6) whether they are needed.
+- **Size:** medium–large.
+
+### L3. `Grad`, `Div`, `Curl` and `Laplacian`
+
+- **Waits for:** nothing. `D` already does the gradient, Jacobian and Hessian (§4.9).
+- **Scope:** the four operators as rules over `D`'s list forms, in Cartesian coordinates only.
+  Coordinate systems wait on D62.
+- **Done when:** the vector-calculus track's criterion holds: the `VectorCalculus` row (§7.3)
+  passes, and the four pages are triaged, with their coordinate-system cases listed under D62.
+- **Size:** small.
+
+### L4. `Eigenvalues` and `Eigenvectors`
+
+- **Waits for:** L2, C1 and C3.
+- **Scope:** the roots of `CharacteristicPolynomial` by C3's univariate solver, with complex roots
+  from C1. Eigenvectors come from L2's `NullSpace` of `m − λI` at each root. A root C3 leaves
+  unsolved leaves the call unevaluated, or gives `Root` objects if C3 chose them.
+- **Done when:** the linear-algebra track's criterion holds in full, including a property that
+  `m.v ≡ λ v` for every pair returned.
+- **Size:** medium.
 
 ## Phase F — Rubi coverage (track, continuous)
 
