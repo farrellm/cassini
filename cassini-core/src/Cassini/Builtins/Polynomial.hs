@@ -51,6 +51,7 @@ import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Resultant (discriminantIn, resultantIn, resultantLarge)
 import Cassini.Simplify.Rational (Form, algebraicExpand, algebraicExpandIn, collect, expandAll)
 import Cassini.Structure (freeOf)
+import Data.List (dropWhileEnd)
 import Data.Map.Strict qualified as Map
 import Data.Semiring qualified as S
 import Data.Set qualified as Set
@@ -60,9 +61,9 @@ import Effectful (Eff, (:>))
 -- | The polynomial builtins, with WL's attributes.
 definitions :: [Definition]
 definitions =
-  [ define "Expand" [Protected] [down (overFirst expandRule)],
-    define "ExpandAll" [Protected] [down (overFirst expandAllRule)],
-    define "Collect" [Protected] [down (overFirst collectRule)],
+  [ define "Expand" [Protected] [down (threadedFor 1 2 expandRule)],
+    define "ExpandAll" [Protected] [down (threadedFor 1 2 expandAllRule)],
+    define "Collect" [Protected] [down (threadedFor 2 3 collectRule)],
     define "PolynomialGCD" listable [down (answer . polynomialGCD . args)],
     define "Cancel" listable [down (overList (flagged . single cancel))],
     define "Together" listable [down (overList (flagged . single together))],
@@ -105,6 +106,24 @@ scaled c p = fromPolynomial (Multi.scale c p)
 
 -- * Expand, ExpandAll and Collect
 
+-- | 'overFirst' for a call with between @lo@ and @hi@ arguments before its
+-- options. Any other call goes to the rule unthreaded, so that its message
+-- is issued once, for the call: WL 15.0.1's @Collect[{a, b}]@ is one
+-- @Collect::argbu@ and stays as it is.
+threadedFor :: Int -> Int -> (Expr -> Eff es (Maybe Expr)) -> Expr -> Eff es (Maybe Expr)
+threadedFor lo hi f e
+  | n >= lo && n <= hi = overFirst f e
+  | otherwise = f e
+  where
+    n = positional (args e)
+
+-- | How many arguments come before the trailing options. The first is the
+-- expression, never an option, so @Expand[a -> b]@ has one.
+positional :: [Expr] -> Int
+positional = \case
+  [] -> 0
+  _ : rest -> 1 + length (dropWhileEnd isRule rest)
+
 -- | @Expand[expr]@, and @Expand[expr, patt]@, which leaves alone every part
 -- free of what the pattern matches (WL 15.0.1's
 -- @wolfram/Expand/Scope/AdvancedUses/5@ to @7@). An option, WL's
@@ -118,14 +137,14 @@ expandRule e = case args e of
 -- | @ExpandAll[expr]@ and @ExpandAll[expr, patt]@: every subexpression
 -- expanded, as 'expandAll' describes. Not @Listable@, as in WL, but
 -- threaded over lists, equations and logic heads (D50). An option leaves
--- it unevaluated; no argument, or more than two, is @ExpandAll::argt@, as in
--- WL 15.0.1.
+-- it unevaluated; no argument, or more than two before the options, is
+-- @ExpandAll::argt@, as in WL 15.0.1.
 expandAllRule :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
 expandAllRule e = case args e of
   [x] -> procedure (expandAll (const False)) e x
   [x, p] | not (isRule p) -> opaqueTo x p >>= \opaque -> procedure (expandAll opaque) e x
   as
-    | length as `notElem` [1, 2] -> Nothing <$ message "ExpandAll" "argt" [Sym (systemSymbol "ExpandAll"), Int_ (toInteger (length as)), Int_ 1, Int_ 2]
+    | positional as `notElem` [1, 2] -> Nothing <$ message "ExpandAll" "argt" [Sym (systemSymbol "ExpandAll"), Int_ (toInteger (positional as)), Int_ 1, Int_ 2]
     | otherwise -> pure Nothing
 
 -- | Whether a part of the expression is free of every part the pattern
@@ -165,15 +184,12 @@ collectRule e = case args e of
   [_] -> Nothing <$ message "Collect" "argbu" [Sym (systemSymbol "Collect"), Int_ 2, Int_ 4]
   _ -> pure Nothing
   where
-    collectIn x v h = do
-      forms <- formsOf x v
-      pure $ case forms of
-        Nothing -> Nothing
-        Just fs -> case collect h fs x of
-          Right (Just r) -> Just r
-          -- a base in a denominator: the input, whole
-          Right Nothing -> Just x
-          Left _ -> Nothing
+    -- an Undefined answer is WL's, with its message, as for Expand
+    collectIn x v h =
+      formsOf x v >>= \case
+        Nothing -> pure Nothing
+        -- a base in a denominator: the input, whole
+        Just fs -> procedure (\u -> fromMaybe u <$> collect h fs u) e x
 
 -- | The forms a @Collect@ variable stands for; 'Nothing' for one it does
 -- not handle.
@@ -181,13 +197,17 @@ formsOf :: (Kernel :> es) => Expr -> Expr -> Eff es (Maybe [Form])
 formsOf x v = case v of
   Call l vs | l == sList -> fmap concat . sequence <$> traverse (formsOf x) vs
   -- a pattern that matches nothing is a form that is absent:
-  -- Collect[(1 + x)^2, f[_], h] is h[(1 + x)^2]
-  _ | not (isPatternFree v) -> Just . (\os -> [[(o, 1)] | o <- if null os then [v] else os]) <$> matchedIn x v
+  -- Collect[(1 + x)^2, f[_], h] is h[(1 + x)^2]; a number it matches is
+  -- no form, so Collect[2 a + 2 b, _Integer] is the input, as in WL
+  _ | not (isPatternFree v) -> Just . (\os -> [[(o, 1)] | o <- if null os then [v] else os]) . filter (not . numeric) <$> matchedIn x v
   Num _ -> pure (Just [])
   Power b (Num k) | toRational' k /= 0 -> pure (Just [[(b, toRational' k)]])
   Times fs -> pure ((: []) <$> traverse base fs)
   _ -> pure (Just [[(v, 1)]])
   where
+    numeric = \case
+      Num _ -> True
+      _ -> False
     base = \case
       Num _ -> Nothing
       Power b (Num k) | toRational' k /= 0 -> Just (b, toRational' k)

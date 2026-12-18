@@ -162,7 +162,12 @@ type Form = [(Expr, Rational)]
 -- rest, and @h@ applied to the coefficients the last form leaves; with no
 -- form, the expression as it is. 'Nothing' where a term has a base of a
 -- form in a denominator, where WL returns the input whole, as its
--- @Exponent@ stays unevaluated there.
+-- @Exponent@ stays unevaluated there: a factor to a negative number whose
+-- base has the form's base outside every function and symbolic exponent,
+-- as @1/(1 + x)@, @1/Sqrt[1 + x]@ and @1/(y + Sqrt[x])@ have @x@. A
+-- reciprocal that has it only inside one, as @1/f[x]@, @1/(1 + E^x)@ and
+-- @1/(c + x^n)@ do, or a symbolic negative exponent, as in @E^-x@ and
+-- @x^-n@, is a coefficient.
 --
 -- What WL 15.0.1 does, read off its answers on 2026-12-18:
 --
@@ -230,7 +235,7 @@ grouped form e = do
     Times _ | e `notElem` bases -> term e
     _ -> do
       r <- met (algebraicExpandIn atomic e)
-      map (second pure) <$> traverse (splitTerm form free) (termsOf r)
+      map (second pure) <$> traverse (splitTerm form) (termsOf r)
   traverse (\(g, cs) -> (g,) <$> met (plus cs)) (Map.toAscList (Map.fromListWith (flip (<>)) parts))
   where
     bases = map fst form
@@ -246,14 +251,14 @@ grouped form e = do
       (_, []) -> Right [(0, [t])]
       (fs, gs) -> do
         r <- met (times gs >>= algebraicExpandIn atomic)
-        split <- traverse (splitTerm form free) (termsOf r)
+        split <- traverse (splitTerm form) (termsOf r)
         forM (Map.toList (Map.fromListWith (flip (<>)) [(g, [c]) | (g, c) <- split])) $ \(g, cs) -> do
           c <- met (plus cs >>= \s -> times (fs <> [s]))
           pure (g, [c])
 
 -- | A term's power of the form and its coefficient.
-splitTerm :: Form -> (Expr -> Bool) -> Expr -> Either Stop (Rational, Expr)
-splitTerm form free t = do
+splitTerm :: Form -> Expr -> Either Stop (Rational, Expr)
+splitTerm form t = do
   (exps, rest) <- foldlM step (Map.empty, []) (factors t)
   let ratios = [Map.findWithDefault 0 b exps / k | (b, k) <- form]
   case (ratios, form) of
@@ -270,12 +275,16 @@ splitTerm form free t = do
     step (exps, rest) f = case f of
       _ | f `elem` bases -> Right (Map.insertWith (+) f 1 exps, rest)
       Power b (Num n) | b `elem` bases -> Right (Map.insertWith (+) b (toRational' n) exps, rest)
-      _ | isDenominator f && not (free f) -> Left Stopped
+      Power b (Num n) | n < NInt 0 && exposes b -> Left Stopped
       _ -> Right (exps, f : rest)
-    isDenominator = \case
-      Power _ (Num n) -> n < NInt 0
-      Power _ (Times (Num n : _)) -> n < NInt 0
-      _ -> False
+    -- whether a base of the form is in it outside every function and
+    -- symbolic exponent, where WL's Exponent would see it
+    exposes u =
+      u `elem` bases || case u of
+        Plus ts -> any exposes ts
+        Times fs -> any exposes fs
+        Power b (Num _) -> exposes b
+        _ -> False
 
 -- | Cohen's @Expand_main_op@: distribute with respect to the main operator
 -- only, without expanding the operands first.

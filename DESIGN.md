@@ -2610,13 +2610,17 @@ pinned in `test/Test/Cassini/PolynomialWL.hs`:
   coefficient. That is why `Collect[(a x + b x)/(c + d), x]` is `((a + b) x)/(c + d)`, while the
   same product inside a sum gives `a/(c + d) + b/(c + d)`. A term with a base in a denominator, at
   any level of the recursion, makes `Collect` return its input whole, as WL's `Exponent` stays
-  unevaluated there.
+  unevaluated there. In a denominator means under a negative numeric exponent and outside every
+  function and symbolic exponent: `1/(1 + x)` and `1/Sqrt[1 + x]` stop it, while `1/f[x]`,
+  `1/(1 + E^x)`, `E^-x` and `x^-n` are coefficients, as in WL (regression 0181).
 
 Neither `Collect` nor `ExpandAll` is `Listable` in WL (both are `{Protected}`), and neither is here.
 Each threads its first argument over lists, equations, inequalities, rules and logic heads, as
 `Expand` does (D50), through `Cassini.Builtins.Held.overFirst`, which is `overList` for a builtin
-with further arguments. An option (`Modulus`, `Trig`) leaves all three unevaluated, as `Modulus`
-does elsewhere (D56).
+with further arguments. Only a call with the right number of arguments before its options is
+threaded, so `Collect[{a, b}]` is one `Collect::argbu` and stays as it is, as in WL (regression
+0180). An option (`Modulus`, `Trig`) is not counted as an argument, and leaves all three
+unevaluated, as `Modulus` does elsewhere (D56). A number a `Collect` pattern matches is no form.
 
 **Exponential–trigonometric conversion is not here.** `TrigToExp` and `ExpToTrig` need `I` with
 `I^2 → -1` and exact complex arithmetic, which `Number` does not have (§3.1); D19.
@@ -6162,7 +6166,7 @@ and `ExpandAll[e, patt]`, and `Expand`'s second argument, which D48 had listed a
 three are in `Cassini.Builtins.Polynomial` over `Cassini.Simplify.Rational`, in WL 15.0.1's forms
 (§4.12).
 
-- **Tests.** `test/Test/Cassini/PolynomialWL.hs` gains 132 answers of WL 15.0.1: 86 for `Collect`,
+- **Tests.** `test/Test/Cassini/PolynomialWL.hs` gains 139 answers of WL 15.0.1: 93 for `Collect`,
   19 for `Expand`'s second argument and 27 for `ExpandAll`. Four laws join `Simplify.Trig`'s rows
   in `test/Test/Cassini/Simplify/Trig.hs`. With nothing opaque, `algebraicExpandIn` is
   `algebraicExpand`. Expansion with respect to `x`, `expandAll` and `Collect` by `x` and by

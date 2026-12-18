@@ -98,6 +98,13 @@ answers =
     ("Collect[a x + b y + c x + d y, x | y]", "(a + c)*x + (b + d)*y"),
     ("Collect[a x y + b x y + x + y, x | y]", "y + x*(1 + (a + b)*y)"),
     ("Collect[x^2 a + x^2 b + x, x, h]", "x*h[1] + x^2*h[a + b]"),
+    ("Collect[2 a + 2 b, _Integer]", "2*a + 2*b"),
+    ("Collect[a x^-n + b x + c x, x]", "(b + c)*x + a/x^n"),
+    ("Collect[a x + b x + E^-x, x]", "E^(-x) + (a + b)*x"),
+    ("Collect[a x + b x + 1/f[x], x]", "(a + b)*x + f[x]^(-1)"),
+    ("Collect[a x + b x + 1/(1 + E^x), x]", "(1 + E^x)^(-1) + (a + b)*x"),
+    ("Collect[a x + b x + 1/(c + x^n), x]", "(a + b)*x + (c + x^n)^(-1)"),
+    ("Collect[a x + b x + 1/(y + Sqrt[x]), x]", "a*x + b*x + (Sqrt[x] + y)^(-1)"),
     -- Expand's second argument (A1): a part free of what the pattern matches
     -- is left alone, and not distributed over
     ("Expand[(a + b) (c + x), x]", "(a + b)*c + (a + b)*x"),
