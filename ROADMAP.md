@@ -8,7 +8,7 @@ entry is gone, delete this file.
 ## What is left
 
 Stage 0, Milestone W, all of Stage 1, Stage 2, and Stage 3's milestones 3a–3d are done. What is
-left comes from four places in `DESIGN.md`:
+left comes from five places in `DESIGN.md`:
 
 1. **§10's Stage 3 tracks**: Zeilberger, F4, `Solve`, `Series`, `Limit`, Rubi coverage and
    transcendental Risch. Each already has its done-when criterion in §10's table.
@@ -19,6 +19,10 @@ left comes from four places in `DESIGN.md`:
    `Exponent`, `Variables`, `Resultant` and `Discriminant` are already built.)
 4. **Deferred decisions whose triggers the work above will fire**: D17, D20, D21, D22, D43, D54,
    D57 and D60. A PR that fires one of them answers that row (§11.2: an answer, not a deletion).
+5. **Gaps that `DESIGN.md` records but no milestone or track schedules**, where the work above
+   leans on them: definite integrals (§6.5), multivariate factorization by Hensel lifting (D56),
+   Cohen's `Simplify_exp` (§4.11, D17), and the evaluator's settled-subterm marker and recursion
+   depth (D14, D47). Their triggers have fired or are near; they are B3, D4, P1 and K1.
 
 One thing is **not scheduled**: inexact numbers (D9). Its trigger has not fired; it has an
 entry at the end of this file so that the cases waiting on it have somewhere to point.
@@ -34,11 +38,13 @@ A1 Collect/ExpandAll ───────────────────�
 A5 exact constant values (D60) ───────────────────────────────────── (independent)
 A2 inverse hyperbolic fns ──► F1 Rubi coverage stream (folders 6–7)
 A3 Gamma/Pochhammer (D21a) ──► A4 Sum/Product, symbolic bound
-B1 Simplify side relations (D17)
+B1 Simplify side relations (D17) ─► B3 Simplify_exp
 B2 F4 ─────────────────────► (optional speedup for C3)
 C1 complex numbers (D20) ──► C3 Solve, polynomial ──► (D57 radicals in E1)
 C2 Solve, linear ──────────► C3
-D1 Series library+builtin ─► D2 Series, elementary ─► D3 Limit
+D1 Series library+builtin ─► D2 Series, elementary ─► D3 Limit ─► D4 definite integrals
+P1 multivariate Hensel lifting (D56) ─────────────────────────────── (independent)
+K1 settled-subterm marker, recursion depth (D14, D47) ─────────────── (independent)
 E1 RootSum radicals / Rioboo real form (D57)
 E2 rational integration over ℚ(params) (D43, D57) ─► R1…R5 Risch
 S1 Zeilberger (library)
@@ -46,7 +52,8 @@ R1 towers ─► R2 primitive ─► R3 hyperexponential ─► R4 hypertangent 
 ```
 
 The suggested order follows §10's own rule for Stage 3: cheapest first, and each PR after the one
-whose machinery it reuses. Within that, the order is **A → B1 → C → D → S1 → E → R**. F1 runs
+whose machinery it reuses. Within that, the order is **A → B1 → C → D → S1 → E → R**, with P1 and K1 wherever there is
+room. F1 runs
 alongside everything else, and B2 can go anywhere after 3d. The phases do not block each other
 except where an arrow says so, so two people can take two letters at once.
 
@@ -167,6 +174,18 @@ This is CLAUDE.md's rule 5 and §2.8, repeated here so that no entry below has t
   default and records the reason in §6.1.
 - **Size:** large.
 
+### B3. Cohen's `Simplify_exp` (D17's other strategy)
+
+- **Waits for:** B1, which settles the measure that chooses between strategies.
+- **Scope:** §4.11 explains why `Expand_exp` and `Contract_exp` are not implemented as automatic
+  rules: an exponential-expanded form cannot survive evaluation. Inside `Simplify` that does not
+  apply, so this PR adds `Simplify_exp`: rationalize, then contract the exponentials in the
+  numerator and the denominator. It becomes a third strategy under B1's measure. There is still no
+  `ExpExpand` builtin, which matches WL.
+- **Done when:** the worked examples of `Simplify_exp` in Cohen's §7.2 reproduce through
+  `Simplify`, and `Simplify`'s exponential cases on the Wolfram pages are triaged.
+- **Size:** medium.
+
 ## Phase C — `Solve`
 
 ### C1. Complex numbers (D20, D19)
@@ -180,7 +199,8 @@ This is CLAUDE.md's rule 5 and §2.8, repeated here so that no entry below has t
   - `DirectedInfinity` with complex directions.
 
   D19 (`E^(I π) → -1`, `TrigToExp` and `ExpToTrig`) is in scope only if it comes nearly free.
-  Otherwise it is recorded as still deferred.
+  Otherwise it is recorded as still deferred. The same goes for `Log[-r] → I π + Log[r]`, which
+  §4.11 says waits on complex numbers.
 - **Done when:** the `Number` laws in §7.3 hold over the new constructor under both precisions, and
   the corpus pages are triaged.
 - **Risk:** this touches the canonical order (§3.5) and automatic simplification (§4.6). Run the
@@ -259,6 +279,19 @@ This is CLAUDE.md's rule 5 and §2.8, repeated here so that no entry below has t
 - **Done when:** every value it returns agrees with the test evaluator approaching the point (the
   track criterion), and `Limit`'s pages are triaged.
 - **Size:** medium.
+
+### D4. Definite integrals
+
+- **Waits for:** D3. E1 is not required, but makes the answers readable.
+- **Scope:** `Integrate[f, {x, a, b}]`, which §6.5 currently leaves unevaluated. The plan is an
+  antiderivative from tiers 1–3, then `Limit` at each endpoint, with infinite endpoints included.
+  The part that needs most care is checking for poles and branch cuts inside `[a, b]`. Where that
+  check cannot decide, the call stays unevaluated rather than answering wrongly (§6.5's "never a
+  guess"). A parameter that would need a case split stays unevaluated as well; that is D22's
+  trigger, and this PR checks it.
+- **Done when:** each answer agrees with the test evaluator's numerical quadrature, as a property
+  row, and the definite-integral examples on `Integrate`'s Wolfram pages are triaged.
+- **Size:** medium–large.
 
 ## Phase S — summation
 
@@ -346,6 +379,42 @@ examples of the chapters it covers.
 - **Done when:** the Risch track's criterion is met in full. The Rubi per-folder counts are
   recorded; folders 2 and 3 should move most.
 - **Size:** medium.
+
+## Phase P — factorization
+
+### P1. Multivariate factorization by evaluation and Hensel lifting (D56)
+
+- **Waits for:** nothing. This is 2b's own follow-up.
+- **Scope:** `Cassini.Poly.Factor` factors in several variables by substitution today, and
+  gives up past its limits, keeping the polynomial whole (§5.5, D56). This PR adds the next step
+  that §5.5 and D56 name: evaluate at a point, factor the univariate image, then lift the factors
+  by multivariate Hensel lifting. Univariate recombination is still exponential. Van Hoeij is a
+  separate decision, recorded in D56 either way.
+- **Done when:** D56's 29 corpus cases pass or carry a narrower reason, `Factor` gives a complete
+  factorization wherever the old limits used to fire, and §8.5 records the cost against the old
+  method.
+- **Also:** C3 (solving systems) and E2 (parameters) both factor in several variables, so they
+  benefit from this.
+- **Size:** large.
+
+## Phase K — the evaluator
+
+### K1. The settled-subterm marker and the recursion depth (D14, D47)
+
+- **Waits for:** nothing.
+- **Scope:** both rows are about what the evaluator counts and what it evaluates again, so they
+  go in one PR.
+  - **D14:** mark an expression as already evaluated, so the fixed point stops re-evaluating
+    settled subterms. That closes §4.4's partial fix for repeated messages, and stops a `RootSum`
+    being factored on every evaluation (D57).
+  - **D47:** settle what `$RecursionLimit` counts, from probes against WL, so a deep but finite
+    input stops hitting the limit where WL does not.
+- **Done when:** the message in regression case 0013 is emitted once, as in WL, including the
+  `Plus[Part[{1, 2}, 3], x, x]` case; D47's 1022-level `Length` example evaluates; and §8.4's
+  fixed-point rows record the change. Any allocation regression fails CI as usual.
+- **Risk:** this is the evaluation sequence, which the step order and the rule ladder make fragile
+  (rule 5). Regression cases go in first.
+- **Size:** medium–large.
 
 ## Phase F — Rubi coverage (track, continuous)
 
