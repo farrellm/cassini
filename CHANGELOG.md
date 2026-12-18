@@ -4,6 +4,10 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* `Collect`, `ExpandAll` and `Expand`'s second argument, in WL 15.0.1's forms:
+  `Collect[a x + b x + c, x]` is `c + (a + b) x`, `ExpandAll[Sin[(1 + x)^2]]` is
+  `Sin[1 + 2 x + x^2]`, and `Expand[(a + b) (c + x), x]` is `(a + b) c + (a + b) x`
+  (DESIGN.md §4.12).
 * `GroebnerBasis` and `PolynomialReduce` no longer let an exponent wrap past a machine word:
   `PolynomialReduce[x^(2^63) y, {y - x^(2^63)}, {y, x}]` had the remainder 1 for `x^(2^64)`. Such a
   call stays unevaluated (DESIGN.md §6.1, regression 0177).

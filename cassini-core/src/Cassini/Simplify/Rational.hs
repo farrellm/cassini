@@ -14,9 +14,17 @@
 -- of automatic simplification. Cohen states @Algebraic_expand@ for integer
 -- exponents; with a non-integer one the result can fail to be expanded
 -- (his (6.43)), as @(1 + x)^(1/2) (1 + x)^(3/2)@ does here.
+--
+-- WL's @Expand[expr, patt]@, @ExpandAll@ and @Collect@ are built on
+-- @Algebraic_expand@ here too ('algebraicExpandIn', 'expandAll',
+-- 'collect'); their forms are WL 15.0.1's, which Cohen does not state.
 module Cassini.Simplify.Rational
   ( algebraicExpand,
     algebraicExpandFrom,
+    algebraicExpandIn,
+    expandAll,
+    Form,
+    collect,
     expandMainOp,
     expandProduct,
     expandPower,
@@ -29,11 +37,15 @@ module Cassini.Simplify.Rational
   )
 where
 
-import Cassini.Core.Expr (Expr, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Times)
-import Cassini.Number (Number (NInt, NRat))
+import Cassini.Core.Expr (Expr, mkRational, pattern App, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Times)
+import Cassini.Number (Number (NInt, NRat), toRational')
 import Cassini.Simplify.Automatic (Undefined)
-import Cassini.Simplify.Elementary (everyNode, plus, power, times)
+import Cassini.Simplify.Elementary (everyNode, plus, power, rebuildArgs, times)
+import Cassini.Structure (freeOf)
 import Data.HashSet qualified as HashSet
+import Data.List (partition)
+import Data.Map.Strict qualified as Map
+import Data.Vector qualified as V
 
 -- $setup
 -- >>> import Cassini.Core.Expr (apply, mkNumber, mkSymbol)
@@ -67,6 +79,203 @@ algebraicExpandFrom known = go
             foldlM expandProduct f' fs'
           Power b (Int_ n) | n >= 2 -> go b >>= (`expandPower` n)
           _ -> Right u
+
+-- | WL's @Expand[expr, patt]@: 'algebraicExpand', except that a subterm
+-- the predicate holds of, one free of what the pattern matched, is left as
+-- it is, and is not distributed over when it is a sum. A sum it does not
+-- hold of is distributed whole, its free terms included, so
+-- @Expand[(a + b) (c + x), x]@ is @(a + b) c + (a + b) x@ but
+-- @Expand[(x + a + b)^2, x]@ is fully expanded, as in WL 15.0.1.
+algebraicExpandIn :: (Expr -> Bool) -> Expr -> Either Undefined Expr
+algebraicExpandIn opaque = algebraicExpandInFrom opaque HashSet.empty
+
+-- | 'algebraicExpandIn', taking the subterms in the set as expanded
+-- already, as 'algebraicExpandFrom' does.
+algebraicExpandInFrom :: (Expr -> Bool) -> HashSet Expr -> Expr -> Either Undefined Expr
+algebraicExpandInFrom opaque known = go
+  where
+    go u
+      | HashSet.member u known || opaque u = Right u
+      | otherwise = case u of
+          Plus ts -> traverse go ts >>= plus
+          Times (f : fs) -> do
+            f' <- go f
+            fs' <- traverse go fs
+            foldlM (expandProductIn opaque) f' fs'
+          Power b (Int_ n) | n >= 2 -> do
+            b' <- go b
+            -- a sum's binomial expansion distributes only what came from it
+            if opaque b' then power b' (Int_ n) else expandPower b' n
+          _ -> Right u
+
+-- | 'expandProduct', distributing only over a sum the predicate does not
+-- hold of.
+expandProductIn :: (Expr -> Bool) -> Expr -> Expr -> Either Undefined Expr
+expandProductIn opaque r s = case (r, s) of
+  (Plus ts, _) | not (opaque r) -> traverse (\t -> expandProductIn opaque t s) ts >>= plus
+  (_, Plus _) | not (opaque s) -> expandProductIn opaque s r
+  _ -> times [r, s]
+
+-- | WL's @ExpandAll@: 'algebraicExpandIn' at every node, bottom up, through
+-- heads, function arguments and exponents, leaving alone a subterm the
+-- predicate holds of. Denominators are expanded too, as WL 15.0.1's are,
+-- where @Expand@ leaves them: a power to a negative integer as @1/b^n@,
+-- so @ExpandAll[1/(1 + x)^3]@ is @1/(1 + 3 x + 3 x^2 + x^3)@, and a product
+-- as Cohen's numerator over his denominator (Definition 6.48), the
+-- expanded numerator distributed over it, so @ExpandAll[1/(2 (1 + x))]@
+-- is @1/(2 + 2 x)@ and @ExpandAll[(1 + x)^2/(y (1 + y))]@ is
+-- @1/(y + y^2) + 2 x/(y + y^2) + x^2/(y + y^2)@.
+--
+-- >>> expandAll (const False) (Power (Plus [Int_ 1, x]) (Int_ (-2)))
+-- Right Power[Plus[1, Times[2, x], Power[x, 2]], -1]
+expandAll :: (Expr -> Bool) -> Expr -> Either Undefined Expr
+expandAll opaque = go
+  where
+    go u
+      | opaque u = Right u
+      | otherwise = case u of
+          Power b (Int_ n) | n <= -2 -> do
+            b' <- go b
+            d <- algebraicExpandInFrom opaque (HashSet.singleton b') =<< power b' (Int_ (negate n))
+            power d (Int_ (-1))
+          App h as -> do
+            (as', r) <- rebuildArgs go h as
+            let expand = algebraicExpandInFrom opaque (HashSet.fromList (V.toList as'))
+            case r of
+              Times _ -> do
+                d <- denominator' r
+                if d == Int_ 1
+                  then expand r
+                  else do
+                    n <- numerator' r >>= expand
+                    d' <- algebraicExpandIn opaque d >>= (`power` Int_ (-1))
+                    expandProductIn opaque n d'
+              _ -> expand r
+          _ -> Right u
+
+-- | A form @Collect@ collects by: its bases, each with its exponent in it.
+-- @x@ is @[(x, 1)]@, @x^2@ is @[(x, 2)]@ and @x y@ is @[(x, 1), (y, 1)]@.
+type Form = [(Expr, Rational)]
+
+-- | WL's @Collect[expr, {form₁, form₂, …}, h]@: the terms grouped by their
+-- power of the first form, each group's coefficient collected by the
+-- rest, and @h@ applied to the coefficients the last form leaves; with no
+-- form, the expression as it is. 'Nothing' where a term has a base of a
+-- form in a denominator, where WL returns the input whole, as its
+-- @Exponent@ stays unevaluated there.
+--
+-- What WL 15.0.1 does, read off its answers on 2026-12-18:
+--
+-- * A sum is expanded by 'algebraicExpandIn', which leaves alone what is
+--   free of the form's bases, and its terms grouped:
+--   @Collect[(1 + x)^2 (a + b) + c x, x]@ is
+--   @a + b + (2 (a + b) + c) x + (a + b) x^2@.
+-- * A product is split into its factors free of the bases and the rest.
+--   Only the rest is expanded and grouped, and the free factors multiply
+--   each group's coefficient, so @Collect[(a x + b x)/(c + d), x]@ is
+--   @((a + b) x)/(c + d)@, where @Collect[(a x + b x)/(c + d) + e x, x]@ has
+--   the coefficient @a/(c + d) + b/(c + d) + e@.
+-- * Only a number as the exponent of a base counts: a term's power of the
+--   form is its exponent over the form's. @x^n@, @Sin[x]@ and
+--   @Sqrt[1 + x]@ are coefficients, of @x^0@ where nothing else is.
+-- * A product form groups a term only where every base has exactly the
+--   form's exponent: @Collect[x + a x y + x^2 y^2, x y, h]@ is
+--   @x y h[a] + h[x + x^2 y^2]@.
+-- * A form that is a sum is one base, not distributed:
+--   @Collect[a (1 + x) + b (1 + x), 1 + x]@ is @(a + b) (1 + x)@.
+-- * @h@ reaches each group there is, @x^0@'s included, and 0 when there is
+--   none: @Collect[x, x, h]@ is @x h[1]@ and @Collect[0, x, h]@ is @h[0]@.
+collect :: (Expr -> Expr) -> [Form] -> Expr -> Either Undefined (Maybe Expr)
+collect h forms e = case forms of
+  [] -> Right (Just e)
+  _ -> runCollect (collectBy h forms e)
+
+-- | A collection's outcome: a base in a denominator stops it.
+data Stop = Stopped | Met Undefined
+
+runCollect :: Either Stop Expr -> Either Undefined (Maybe Expr)
+runCollect = \case
+  Right r -> Right (Just r)
+  Left Stopped -> Right Nothing
+  Left (Met u) -> Left u
+
+met :: Either Undefined a -> Either Stop a
+met = first Met
+
+collectBy :: (Expr -> Expr) -> [Form] -> Expr -> Either Stop Expr
+collectBy h forms e = case forms of
+  [] -> Right (h e)
+  form : rest -> do
+    groups <- grouped form e
+    if null groups
+      then collectBy h rest (Int_ 0)
+      else do
+        ts <- forM groups $ \(g, c) -> do
+          c' <- collectBy h rest c
+          p <- met (formPower form g)
+          met (times [p, c'])
+        met (plus ts)
+
+-- | The form to a power, as its bases' powers: @x^2@ to @3/2@ is @x^3@.
+formPower :: Form -> Rational -> Either Undefined Expr
+formPower form g
+  | g == 0 = Right (Int_ 1)
+  | otherwise = traverse (\(b, k) -> power b (mkRational (g * k))) form >>= times
+
+-- | The expression's terms grouped by their power of the form, in
+-- increasing order, each with its coefficient.
+grouped :: Form -> Expr -> Either Stop [(Rational, Expr)]
+grouped form e = do
+  parts <- case e of
+    Times _ | e `notElem` bases -> term e
+    _ -> do
+      r <- met (algebraicExpandIn atomic e)
+      map (second pure) <$> traverse (splitTerm form free) (termsOf r)
+  traverse (\(g, cs) -> (g,) <$> met (plus cs)) (Map.toAscList (Map.fromListWith (flip (<>)) parts))
+  where
+    bases = map fst form
+    free u = all (freeOf u) bases
+    atomic u = u `elem` bases || free u
+    termsOf = \case
+      u@(Plus ts) | u `notElem` bases -> ts
+      u -> [u]
+    factorsOf' = \case
+      Times fs -> fs
+      u -> [u]
+    term t = case partition free (factorsOf' t) of
+      (_, []) -> Right [(0, [t])]
+      (fs, gs) -> do
+        r <- met (times gs >>= algebraicExpandIn atomic)
+        split <- traverse (splitTerm form free) (termsOf r)
+        forM (Map.toList (Map.fromListWith (flip (<>)) [(g, [c]) | (g, c) <- split])) $ \(g, cs) -> do
+          c <- met (plus cs >>= \s -> times (fs <> [s]))
+          pure (g, [c])
+
+-- | A term's power of the form and its coefficient.
+splitTerm :: Form -> (Expr -> Bool) -> Expr -> Either Stop (Rational, Expr)
+splitTerm form free t = do
+  (exps, rest) <- foldlM step (Map.empty, []) (factors t)
+  let ratios = [Map.findWithDefault 0 b exps / k | (b, k) <- form]
+  case (ratios, form) of
+    _ | Map.null (Map.filter (/= 0) exps) -> Right (0, t)
+    ([g], _) -> (g,) <$> met (times (reverse rest))
+    -- a product form: only its own exponents count
+    _ | all (== 1) ratios -> (1,) <$> met (times (reverse rest))
+    _ -> Right (0, t)
+  where
+    bases = map fst form
+    factors = \case
+      Times fs -> fs
+      u -> [u]
+    step (exps, rest) f = case f of
+      _ | f `elem` bases -> Right (Map.insertWith (+) f 1 exps, rest)
+      Power b (Num n) | b `elem` bases -> Right (Map.insertWith (+) b (toRational' n) exps, rest)
+      _ | isDenominator f && not (free f) -> Left Stopped
+      _ -> Right (exps, f : rest)
+    isDenominator = \case
+      Power _ (Num n) -> n < NInt 0
+      Power _ (Times (Num n : _)) -> n < NInt 0
+      _ -> False
 
 -- | Cohen's @Expand_main_op@: distribute with respect to the main operator
 -- only, without expanding the operands first.

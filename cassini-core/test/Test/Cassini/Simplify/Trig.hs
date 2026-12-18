@@ -8,7 +8,9 @@ import Cassini.Core.Expr (Expr, apply, mkNumber, mkSymbol)
 import Cassini.Core.Symbol (globalSymbol, sPi, sPlus, sTimes)
 import Cassini.Number (fromRational')
 import Cassini.Simplify.Elementary (Fn (Sec), fnSymbol, simplifyE)
+import Cassini.Simplify.Rational (algebraicExpand, algebraicExpandIn, collect, expandAll)
 import Cassini.Simplify.Trig (contractTrig, expandTrig, expandTrigRules, isTrigContracted, isTrigExpanded, simplifyTrig, trigSubstitute)
+import Cassini.Structure (freeOf)
 import Data.Text qualified as T
 import Test.Gen (genTrig, genTrigQuotient, shrinkExpr)
 import Test.Kernel (evalStd, ff)
@@ -92,11 +94,42 @@ tests =
             forAllShrink genTrigQuotient shrinkExpr $ \u ->
               forAll genPoint $ \pt -> case simplifyE u >>= simplifyTrig of
                 Left _ -> counterexample "undefined" True
-                Right v -> sameValue pt u v
+                Right v -> sameValue pt u v,
+          -- ROADMAP A1: Expand[e, patt], ExpandAll and Collect
+          testProperty "algebraicExpandIn with nothing opaque is algebraicExpand" $
+            normalLaw $
+              \u _ -> algebraicExpandIn (const False) u === algebraicExpand u,
+          testProperty "algebraicExpandIn, opaque where free of x, preserves value" $
+            normalLaw $
+              \u pt -> valueLaw pt u (algebraicExpandIn (`freeOf` x) u),
+          testProperty "expandAll preserves value" $
+            normalLaw $
+              \u pt -> valueLaw pt u (expandAll (const False) u),
+          testProperty "Collect by x, and by {x, y}, preserves value" $
+            normalLaw $ \u pt ->
+              valueLaw pt u (fromMaybe u <$> collect id [[(x, 1)]] u)
+                .&&. valueLaw pt u (fromMaybe u <$> collect id [[(x, 1)], [(y, 1)]] u)
         ]
     ]
   where
     row name i o = testCase name (evalStd [i] @?= o)
+    x = mkSymbol (globalSymbol "x")
+    y = mkSymbol (globalSymbol "y")
+
+-- | A law over generated expressions in the evaluator's normal form, at a
+-- point.
+normalLaw :: (Expr -> Map Text Double -> Property) -> Property
+normalLaw law =
+  forAllShrink (sized genTrig) shrinkExpr $ \u ->
+    forAll genPoint $ \pt -> case simplifyE u of
+      Left _ -> counterexample "undefined" True
+      Right u' -> law u' pt
+
+-- | A procedure's result, where defined, has the input's value.
+valueLaw :: Map Text Double -> Expr -> Either e Expr -> Property
+valueLaw pt u = \case
+  Left _ -> counterexample "undefined" True
+  Right v -> sameValue pt u v
 
 -- | A procedure's output is in its normal form, is a fixed point, and has
 -- the input's value.

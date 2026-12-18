@@ -2,7 +2,8 @@
 {-# LANGUAGE PatternSynonyms #-}
 
 -- | Polynomial builtins (DESIGN.md §2.2, §6.5): @Expand@, which is Cohen's
--- @Algebraic_expand@ over the evaluator's normal form (§4.12), and from
+-- @Algebraic_expand@ over the evaluator's normal form (§4.12), with
+-- @ExpandAll@ and @Collect@ over the same procedure, and from
 -- milestone 2a @PolynomialGCD@, @Cancel@, @Together@, @Resultant@,
 -- @Discriminant@, @Coefficient@, @Exponent@ and @Variables@, over
 -- "Cassini.Poly.*" through "Cassini.Poly.Convert". The factoring builtins
@@ -35,28 +36,33 @@ import Cassini.Algebra.Class (divideExactly)
 import Cassini.Algebra.Rational (Q (..))
 import Cassini.Attributes (Attribute (..))
 import Cassini.Builtins.Define (Definition, args, define, down, infinity, message)
-import Cassini.Builtins.Held (overList, unary)
+import Cassini.Builtins.Held (overFirst, overList, procedure)
 import Cassini.Builtins.Polynomial.RationalTerm (Factor (..), Outcome, P, Rat (..), Refusal (..), answer, cancel, combinable, contentPowerBits, coprimeBasis, express, factorsOf, gcdQ, integerParts, isDenominator, isRule, isSum, lrgexp, numericQuantity, orNot, polyFactor, polyFactors, qBits, readCancelled, readTerm, untouched, writeRat)
-import Cassini.Core.Expr (Expr, apply, mkRational, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Str, pattern Sym, pattern Times)
+import Cassini.Core.Expr (Expr, apply, mkApp, mkRational, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Str, pattern Sym, pattern Times)
 import Cassini.Core.Symbol (sList, sPlus, sTimes, systemSymbol)
 import Cassini.Eval.Kernel (Kernel)
 import Cassini.Number (toRational')
+import Cassini.Pattern (isPatternFree, viewPattern)
+import Cassini.Pattern.Match (match, observeFirst)
 import Cassini.Poly.Convert (fromPolynomial, rationalVariables, symbolicPower, toPolynomial, variables)
 import Cassini.Poly.GCD (denseDegreeLimit, rationalContent, rationalGcd, withinDenseLimit)
 import Cassini.Poly.Multi (Vars, varList)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Resultant (discriminantIn, resultantIn, resultantLarge)
-import Cassini.Simplify.Rational (algebraicExpand)
+import Cassini.Simplify.Rational (Form, algebraicExpand, algebraicExpandIn, collect, expandAll)
 import Cassini.Structure (freeOf)
 import Data.Map.Strict qualified as Map
 import Data.Semiring qualified as S
 import Data.Set qualified as Set
+import Data.Vector qualified as V
 import Effectful (Eff, (:>))
 
 -- | The polynomial builtins, with WL's attributes.
 definitions :: [Definition]
 definitions =
-  [ define "Expand" [Protected] [down (overList (unary algebraicExpand))],
+  [ define "Expand" [Protected] [down (overFirst expandRule)],
+    define "ExpandAll" [Protected] [down (overFirst expandAllRule)],
+    define "Collect" [Protected] [down (overFirst collectRule)],
     define "PolynomialGCD" listable [down (answer . polynomialGCD . args)],
     define "Cancel" listable [down (overList (flagged . single cancel))],
     define "Together" listable [down (overList (flagged . single together))],
@@ -96,6 +102,96 @@ variablesOfAll f es = Multi.vars (Set.toAscList (Set.fromList (concatMap (varLis
 -- | @c p@ as an expression, @p@ expanded.
 scaled :: Q -> P -> Expr
 scaled c p = fromPolynomial (Multi.scale c p)
+
+-- * Expand, ExpandAll and Collect
+
+-- | @Expand[expr]@, and @Expand[expr, patt]@, which leaves alone every part
+-- free of what the pattern matches (WL 15.0.1's
+-- @wolfram/Expand/Scope/AdvancedUses/5@ to @7@). An option, WL's
+-- @Modulus@ or @Trig@, leaves it unevaluated.
+expandRule :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
+expandRule e = case args e of
+  [x] -> procedure algebraicExpand e x
+  [x, p] | not (isRule p) -> opaqueTo x p >>= \opaque -> procedure (algebraicExpandIn opaque) e x
+  _ -> pure Nothing
+
+-- | @ExpandAll[expr]@ and @ExpandAll[expr, patt]@: every subexpression
+-- expanded, as 'expandAll' describes. Not @Listable@, as in WL, but
+-- threaded over lists, equations and logic heads (D50). An option leaves
+-- it unevaluated; no argument, or more than two, is @ExpandAll::argt@, as in
+-- WL 15.0.1.
+expandAllRule :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
+expandAllRule e = case args e of
+  [x] -> procedure (expandAll (const False)) e x
+  [x, p] | not (isRule p) -> opaqueTo x p >>= \opaque -> procedure (expandAll opaque) e x
+  as
+    | length as `notElem` [1, 2] -> Nothing <$ message "ExpandAll" "argt" [Sym (systemSymbol "ExpandAll"), Int_ (toInteger (length as)), Int_ 1, Int_ 2]
+    | otherwise -> pure Nothing
+
+-- | Whether a part of the expression is free of every part the pattern
+-- matches; a pattern with no blank matches itself only.
+opaqueTo :: (Kernel :> es) => Expr -> Expr -> Eff es (Expr -> Bool)
+opaqueTo x p = do
+  objects <- matchedIn x p
+  pure (\u -> all (freeOf u) objects)
+
+-- | The distinct subexpressions, heads included, that the pattern matches,
+-- in canonical order; the pattern itself when it has no blank.
+matchedIn :: (Kernel :> es) => Expr -> Expr -> Eff es [Expr]
+matchedIn x p
+  | isPatternFree p = pure [p]
+  | otherwise = Set.toAscList <$> go Set.empty x
+  where
+    view = viewPattern p
+    go acc u = do
+      hit <- isJust <$> observeFirst (match view u mempty)
+      let acc' = if hit then Set.insert u acc else acc
+      case u of
+        App h as -> foldlM go acc' (h : V.toList as)
+        _ -> pure acc'
+
+-- | @Collect[expr, x]@, @Collect[expr, {x₁, x₂, …}]@ and
+-- @Collect[expr, x, h]@, by 'collect'. A pattern collects by the parts it
+-- matches, in canonical order, as WL 15.0.1's @Collect[e, f[_]]@ and
+-- @Collect[e, x | y]@ do. A number is no form: @Collect[a x + b x, 2]@ is
+-- the input, as in WL. An option, WL's @Modulus@, leaves it unevaluated, and
+-- so does a product form with a number in it; one argument, or none, is
+-- @Collect::argbu@ or @Collect::argb@.
+collectRule :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
+collectRule e = case args e of
+  [x, v] -> collectIn x v id
+  [x, v, h] | not (isRule h) -> collectIn x v (mkApp h . V.singleton)
+  [] -> Nothing <$ message "Collect" "argb" [Sym (systemSymbol "Collect"), Int_ 0, Int_ 2, Int_ 4]
+  [_] -> Nothing <$ message "Collect" "argbu" [Sym (systemSymbol "Collect"), Int_ 2, Int_ 4]
+  _ -> pure Nothing
+  where
+    collectIn x v h = do
+      forms <- formsOf x v
+      pure $ case forms of
+        Nothing -> Nothing
+        Just fs -> case collect h fs x of
+          Right (Just r) -> Just r
+          -- a base in a denominator: the input, whole
+          Right Nothing -> Just x
+          Left _ -> Nothing
+
+-- | The forms a @Collect@ variable stands for; 'Nothing' for one it does
+-- not handle.
+formsOf :: (Kernel :> es) => Expr -> Expr -> Eff es (Maybe [Form])
+formsOf x v = case v of
+  Call l vs | l == sList -> fmap concat . sequence <$> traverse (formsOf x) vs
+  -- a pattern that matches nothing is a form that is absent:
+  -- Collect[(1 + x)^2, f[_], h] is h[(1 + x)^2]
+  _ | not (isPatternFree v) -> Just . (\os -> [[(o, 1)] | o <- if null os then [v] else os]) <$> matchedIn x v
+  Num _ -> pure (Just [])
+  Power b (Num k) | toRational' k /= 0 -> pure (Just [[(b, toRational' k)]])
+  Times fs -> pure ((: []) <$> traverse base fs)
+  _ -> pure (Just [[(v, 1)]])
+  where
+    base = \case
+      Num _ -> Nothing
+      Power b (Num k) | toRational' k /= 0 -> Just (b, toRational' k)
+      f -> Just (f, 1)
 
 -- * PolynomialGCD
 

@@ -156,9 +156,13 @@ wolfram/TrigReduce/Scope/3 D16
 
 # D17: Simplify is Cohen's Simplify_trig, one strategy. Each of these is
 # equal in value to WL's answer (Sech/Applications/3's is 0 at every point
-# tried) in a form the strategy does not reduce further.
+# tried) in a form the strategy does not reduce further. The two Collect
+# cases pass Simplify as the coefficients' head, where WL factors
+# 1 + 3 a + 3 a^2 + a^3 into (1 + a)^3 and this strategy does not.
 wolfram/ArcCot/Applications/2 D17
 wolfram/ArcTan/Applications/3 D17
+wolfram/Collect/BasicExamples/4 D17
+wolfram/Collect/PropertiesAndRelations/2 D17
 wolfram/Sech/Applications/3 D17
 wolfram/Sinh/PropertiesAndRelations/2 D17
 
@@ -205,9 +209,6 @@ wolfram/D/BasicExamples/3 D48
 wolfram/Derivative/Scope/3 D48
 wolfram/D/Scope/BasicUses/11 D48
 wolfram/D/Scope/SymbolicFunctions/6 D48
-wolfram/Expand/Scope/AdvancedUses/5 D48
-wolfram/Expand/Scope/AdvancedUses/6 D48
-wolfram/Expand/Scope/AdvancedUses/7 D48
 wolfram/Exp/Scope/Differentiation/2 D48
 wolfram/Exp/Scope/SpecificValues/3 D48
 wolfram/Log/Scope/FunctionIdentitiesAndSimplifications/1 D48
@@ -523,8 +524,10 @@ wolfram/Thread/Scope/SequenceSpecifications/7 D53
 
 # D54: Equal decides a polynomial or rational identity through isZero's
 # layer 3 (§4.14, §5.6); WL 15.0.1 leaves (1 + x)^2 == 1 + 2 x + x^2
-# unevaluated until it is expanded.
+# unevaluated until it is expanded. ExpandAll/Applications/1 compares two
+# Expand results that WL leaves unevaluated and this evaluator decides True.
 wolfram/Equal/Scope/SymbolicEqualities/2 D54
+wolfram/ExpandAll/Applications/1 D54
 
 # D55: forms of milestone 2a's builtins it does not build. Resultant and
 # Discriminant of factored input, which WL answers as a product of
@@ -596,6 +599,8 @@ wolfram/Apart/Scope/BasicUses/4 D56
 wolfram/Apart/Scope/BasicUses/6 D56
 wolfram/Cancel/Options/Modulus/1 D56
 wolfram/Coefficient/Options/Modulus/1 D56
+wolfram/Collect/Options/Modulus/1 D56
+wolfram/Collect/Scope/AdvancedUses/3 D56
 wolfram/Denominator/Options/Modulus/1 D56
 wolfram/Denominator/Scope/8 D56
 wolfram/Discriminant/Options/Modulus/2 D56
@@ -604,6 +609,7 @@ wolfram/Discriminant/Scope/5 D56
 wolfram/Expand/Options/Modulus/1 D56
 wolfram/Expand/Options/Modulus/2 D56
 wolfram/Expand/Scope/AdvancedUses/1 D56
+wolfram/ExpandAll/Scope/5 D56
 wolfram/Exponent/Options/Modulus/1 D56
 wolfram/FactorSquareFree/Options/Modulus/1 D56
 wolfram/FactorSquareFree/Scope/8 D56
