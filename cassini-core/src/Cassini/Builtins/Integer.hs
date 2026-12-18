@@ -9,7 +9,7 @@
 -- deciding @Abs[x]@ or @Floor[x]@ needs assumptions (D18) or certified
 -- numerics (D9). The algorithms are "Cassini.Number.Integer"'s, which cite
 -- their sources; @Numerator@ and @Denominator@ are Cohen's
--- (@references/papers/textbooks/cohen2003_*.pdf@ Definition 6.48, through
+-- (@references/papers/textbooks/cohen2002_*.pdf@ Definition 6.48, through
 -- "Cassini.Simplify.Rational").
 module Cassini.Builtins.Integer (definitions) where
 

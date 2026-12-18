@@ -163,6 +163,34 @@ Wayback capture, the live URL being Cloudflare-gated.
 
 ---
 
+## Cited from the code, not from the bibliography
+
+A sweep on 2026-12-17 checked what the *implementation* depends on, rather than what the notes cite:
+every `references/` path in `cassini-core/`, the tooling and `DESIGN.md` (all resolve), and then every
+source the code names without a path. Seven are not held. None is in the bibliography, so none has a
+row in `downloaded-references-summary.md`'s "Not obtained" table; rule 2 there covers the
+bibliography's citations, and these entered through module headers and `DESIGN.md` instead. **No
+fetch has been tried for any of them.**
+
+| Source | Cited from | What rests on it | Nearest held cover |
+| :--- | :--- | :--- | :--- |
+| Gebauer & Möller, "On an installation of Buchberger's algorithm", *J. Symbolic Comput.* 6 (1988) | `cassini-core/src/Cassini/Groebner.hs`; `DESIGN.md` §6.1 | Pruning a new element's S-pairs (criteria M, F and B) | **Partial.** `textbooks/axiom_bookvol10-4_packages.pamphlet`, package `GBEUCLID` (near line 41450), is code by Gebauer and Möller with the criteria as `ecritM` and `ecritB`, over Euclidean domains. It is an implementation, not the paper's statement and proof. |
+| Becker & Weispfenning, *Gröbner Bases*, Springer 1993, §5.5 | `Groebner.hs`; `DESIGN.md` §6.1 | Procedure UPDATE, the form in which the module applies those criteria | **None found.** |
+| Giovini, Mora, Niesi, Robbiano & Traverso, "One sugar cube, please", ISSAC '91 | `Groebner.hs` | The sugar selection strategy, the default | `haskell/ishii2018_*.pdf` §4.4, which the module follows and which cites it. Low cost. |
+| H. Cohen, *A Course in Computational Algebraic Number Theory*, Algorithm 3.3.7 | `cassini-core/src/Cassini/Poly/Resultant.hs`; `DESIGN.md` §5.4 | The resultant by the subresultant algorithm, computed in the coefficient domain throughout | **Partial.** Geddes et al. §7.3 (subresultants) and §9.5 (resultants) carry the theory; the algorithm as written is Cohen's. Springer, 1993, per `textbooks/cohen2003_*.pdf`'s bibliography [22]. |
+| Baker's theorem on linear forms in logarithms (no work named) | `cassini-core/src/Cassini/Zero.hs` layer 3; `DESIGN.md` §5.6; regression case 0162 | `isZero` answering `Just False` for a non-zero linear form over ℚ in 1 and logarithms of multiplicatively independent rationals | **None found.** No held textbook states it. A correctness claim rests on it. |
+| The bound 3.3·10²⁴ below which the first 13 primes as strong-pseudoprime witnesses prove primality | `cassini-core/src/Cassini/Number/Integer.hs` (`isProbablePrime`); `DESIGN.md` §4.15, which says "bound from memory; the corpus does not hold it" | `PrimeQ` answering as a proof below the bound | **None.** vzGG §18.3 gives the test, not the bound. **[memory]** The likely source is Sorenson & Webster, "Strong pseudoprimes to twelve prime bases" (*Math. Comp.*, 2017); unverified. A correctness claim rests on it. |
+| Brent, "An improved Monte Carlo factorization algorithm", *BIT* 20 (1980) | `Number/Integer.hs` (`factorInteger`, `rho`); `DESIGN.md` §4.15 | Pollard's rho with Brent's cycle detection and batched gcds | **Partial.** vzGG §19.4 gives Pollard's rho with Floyd's cycle detection (Algorithm 19.6), and its notes to §19.4 cite "Brent (1980)" as an improvement without describing it. Title and venue are from vzGG's bibliography: *BIT* 20, 176–184. |
+
+**Priority.** Baker's theorem and the primality bound first: each backs an answer cassini gives as
+certain. Becker & Weispfenning next, because the module follows its procedure directly; the rest have
+a held source covering most of what the code needs.
+
+**Method, and its limit.** The sweep found these by explicit "not held" remarks and by grepping
+the code for authors' and theorems' names. A method used without naming anyone would not show up.
+
+---
+
 ## A different kind of missing: present but unreadable
 
 Files that are held and correctly indexed, but that a grep-based workflow cannot see.
@@ -244,7 +272,9 @@ for i in $(ls /tmp/p-*.png | sort -V); do tesseract "$i" - --psm 1 -l eng; print
 ## Summary
 
 Nothing in this corpus is missing because it was overlooked — every gap has a recorded reason, and
-the three that remain are unobtainable rather than unpursued. Every quotation in
+the three that remain are unobtainable rather than unpursued. (That covers the bibliography. Seven sources cited from the code but not
+the bibliography were found on 2026-12-17 and not yet pursued; see "Cited from the code, not from
+the bibliography".) Every quotation in
 `../notes/cas-haskell.md` and the bibliography resolves to a document held here, with **three deliberate
 exceptions**, all of them phrases quoted in order to say they are *not* the source's:
 
