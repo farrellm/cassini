@@ -17,8 +17,11 @@ left comes from four places in `DESIGN.md`:
 3. **Builtins listed in §2.2 and §6.5 that do not exist yet**: `Collect`, `ExpandAll`, `Series`,
    `Normal`, `Limit`, `Solve`, and `Sum`/`Product` with a symbolic bound. (`Coefficient`,
    `Exponent`, `Variables`, `Resultant` and `Discriminant` are already built.)
-4. **Deferred decisions whose triggers the work above will fire**: D17, D20, D21, D22, D43, D54
-   and D57. A PR that fires one of them answers that row (§11.2: an answer, not a deletion).
+4. **Deferred decisions whose triggers the work above will fire**: D17, D20, D21, D22, D43, D54,
+   D57 and D60. A PR that fires one of them answers that row (§11.2: an answer, not a deletion).
+
+One thing is **not scheduled**: inexact numbers (D9). Its trigger has not fired; it has an
+entry at the end of this file so that the cases waiting on it have somewhere to point.
 
 Two things are **out of scope on purpose**, and nothing below should creep into them. The
 algebraic case of Risch is not a roadmap item (§6.2). Karr/Schneider difference-field summation is
@@ -28,6 +31,7 @@ not scheduled (§6.3).
 
 ```
 A1 Collect/ExpandAll ─────────────────────────────────────────────── (independent)
+A5 exact constant values (D60) ───────────────────────────────────── (independent)
 A2 inverse hyperbolic fns ──► F1 Rubi coverage stream (folders 6–7)
 A3 Gamma/Pochhammer (D21a) ──► A4 Sum/Product, symbolic bound
 B1 Simplify side relations (D17)
@@ -119,6 +123,22 @@ This is CLAUDE.md's rule 5 and §2.8, repeated here so that no entry below has t
   checked by `T(n+1) − T(n) − t(n)` being `isZero`-`Just True`. Inputs with no hypergeometric
   antidifference stay unevaluated. The `Sum` pages are triaged.
 - **Size:** medium–large.
+
+### A5. The constants' exact values (D60)
+
+- **Waits for:** nothing.
+- **Scope:** the exact half of D60. These are not floating-point values, which are D9's.
+  - **`Degree` inside the elementary functions.** A rational multiple of `Degree` is read as `π/180`
+    by §4.11's rules for a rational multiple of `Pi`, so `Sin[60 Degree]` is `Sqrt[3]/2`
+    (`wolfram/Sin/BasicExamples/2`). `Degree` on its own stays a symbol, as WL leaves it.
+  - **`GoldenRatio` as `(1 + Sqrt[5])/2`,** reached through an `isZero` layer (§5.6), not through
+    automatic evaluation. That way `GroebnerBasis` still sees a symbol (§6.5), and `Equal` and
+    `Simplify` can still decide identities such as
+    `Simplify[1 + 1/GoldenRatio - GoldenRatio]` is `0` (`wolfram/MatchQ/BasicExamples/3`).
+- **Done when:** the corpus cases that `divergences.txt` lists under D60 pass and join the ratchet,
+  or are moved under D9 or D21 with a reason.
+- **DESIGN.md:** D60 answered, with its D9 and D21 remainders saying where they wait.
+- **Size:** small.
 
 ## Phase B — the Gröbner payoff
 
@@ -347,3 +367,23 @@ rises. In rough order of yield:
 
 D58's trigger (a nightly run longer than an hour) is checked on every F1 PR. More rules will
 lengthen the run.
+
+## Not scheduled — inexact numbers (D9)
+
+D9's trigger is "when they are needed", and nothing above needs inexact numbers. This entry exists
+so the work has a shape when the trigger fires. Waiting on it, as of this writing:
+
+- D60's numerical half: comparisons such as `2 < Khinchin < 3`, and `Round[Glaisher^100]`. The
+  corpus lists these cases under D9.
+- D15, a numerical layer in `isZero`. D15 waits on interval arithmetic with certified bounds, not
+  just on floating-point values.
+
+The scope, once the trigger fires:
+
+- a constructor in `Number`'s reserved O-7 slot (§3.1), with its place in the canonical order
+  (§3.5) and in automatic simplification (§4.6);
+- `N` with a precision;
+- numerical values for `Pi`, `E` and D60's constants.
+
+D15 would be a follow-up after that. This is large, and it touches the same places C1 does, so if
+both are wanted, decide the `Number` representation for both at once.
