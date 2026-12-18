@@ -50,6 +50,7 @@ L2 + C1 + C3 ─► L4 eigenvalues
 L3 Grad/Div/Curl/Laplacian ───────────────────────────────────────── (independent)
 E1 RootSum radicals / Rioboo real form (D57)
 E2 rational integration over ℚ(params) (D43, D57) ─► R1…R5 Risch
+X1 unplanned special functions: D-rows for Rubi's divergences ─────── (independent)
 S1 Zeilberger (library)
 R1 towers ─► R2 primitive ─► R3 hyperexponential ─► R4 hypertangent ─► R5 builtin + NotElementary (D21b)
 ```
@@ -99,7 +100,8 @@ This is CLAUDE.md's rule 5 and §2.8, repeated here so that no entry below has t
 - **Done when:** the elementary-track property rows cover them, and their Wolfram pages are
   triaged.
 - **Also:** this PR records D21's partial answer for the elementary half. Rubi folder 7's scope
-  goes from 1 problem to most of 6,552, so the PR records the new in-scope counts. Solved counts
+  goes from 1 problem to most of 6,552: 6,557 Rubi integrands name an inverse hyperbolic function
+  (`corpus/rubi-feature-analysis.md`). The PR records the new in-scope counts. Solved counts
   must not fall. Rules for these functions are F1's work, not this PR's.
 - **Size:** medium.
 
@@ -194,7 +196,9 @@ This is CLAUDE.md's rule 5 and §2.8, repeated here so that no entry below has t
 ### C1. Complex numbers (D20, D19)
 
 - **Waits for:** nothing. This PR comes first in the phase because C3 cannot answer `x^2 + 1 == 0`
-  without it, and that is D20's trigger.
+  without it, and that is D20's trigger. It also matters to the Rubi suite: `I` puts 2,792 of its
+  integrands out of scope, mostly folder 4's `(a + I a Tan[x])^n` family, and 517 more answers
+  need it (`corpus/rubi-feature-analysis.md`).
 - **Scope:** this PR makes the decision D20 left open: a Gaussian-rational `Number` constructor in
   the reserved slot (§3.1), or a symbolic `I` with `I^2 → -1`. Then it builds:
   - `Complex[a, b]` atoms, following D37's reading;
@@ -378,7 +382,10 @@ examples of the chapters it covers.
   - A `NotElementary` result leaves the call unevaluated. Where the source names the answer, `Erf`
     or `Ei` is written instead; that fires D21's second trigger, and this PR adds those functions
     and their derivatives.
-  - `PolyLog` is decided here as well. It is what would solve 3c's five unsolved tier-1 problems.
+  - `PolyLog` is decided here as well. It is what would solve 3c's five unsolved tier-1 problems,
+    and it is the largest of D21's functions in the Rubi suite: 3,330 problems need it, against
+    1,598 for `Erf` and the Fresnel functions, 729 for the Gamma family and 567 for the
+    exponential integrals (`corpus/rubi-feature-analysis.md`).
 - **Done when:** the Risch track's criterion is met in full. The Rubi per-folder counts are
   recorded; folders 2 and 3 should move most.
 - **Size:** medium.
@@ -472,21 +479,55 @@ examples of the chapters it covers.
 **F1** is a stream of small PRs, not a single one. Its goal is §10's: every in-scope problem is
 solved or listed in `divergences.txt` with a D-number or `pending §N`; none fails; none is
 undecided. Each PR records its per-folder deltas against 3c's table, and the solved count only
-rises. In rough order of yield:
+rises. `corpus/rubi-feature-analysis.md` (2026-12-17) says what each unsolved problem needs. In
+rough order of yield:
 
 1. **Folder 4's undecided problems.** These come from the 3′ budget on sines and cosines whose
    arguments are in ratio (§5.6). This is zero-test work: the target is zero undecided problems.
-2. **Folder 1, algebraic integrands** (25,623 in scope, 5,780 solved). Tier-1 rules for
-   `(a + b x)^(p/q)` and binomial forms by substitution. This is the largest pool.
-3. **Folders 5 and 6** (inverse trigonometric and hyperbolic functions, 0 solved). These are rule
-   families on the 3c pattern; folder 6 also needs A2.
-4. **Folder 7**, after A2.
-5. **Folders 2 and 3**: whatever R5 leaves unsolved, plus tier-1 families past D59's recursion
+2. **Algebraic integrands.** 17,247 unsolved problems have a radical in the integrand and an
+   elementary answer: 10,561 in folder 1 and 4,547 in folder 4. The work is tier-1 rules for
+   `(a + b x)^(p/q)` and binomial forms, by substitution. This is the largest pool.
+3. **The 10,024 unsolved problems with an elementary answer, and neither a radical nor a
+   symbolic exponent**, mostly in folders 4, 1 and 6. These are rule families on the 3c pattern;
+   R2–R4 reach some of them.
+4. **Folders 5 and 6** (inverse trigonometric and hyperbolic functions, 0 solved): the rule
+   families for those integrands. Folder 6 also needs A2.
+5. **Folder 7**, after A2.
+6. **Folders 2 and 3**: whatever R5 leaves unsolved, plus tier-1 families past D59's recursion
    limit, if a case calls for one.
-6. **Folder 8**: special functions, each one opened by a corpus measurement as D21 requires.
+7. **Folder 8**: special functions, each one opened by a corpus measurement as D21 requires.
+8. **The 2,664 problems for which Rubi gives no antiderivative** (`Unintegrable`,
+   `CannotIntegrate`) have no reference answer. List them in `divergences.txt` under the row that
+   X1 opens, so they stop counting as gaps.
 
 D58's trigger (a nightly run longer than an hour) is checked on every F1 PR. More rules will
 lengthen the run.
+
+## Phase X — the special functions no design covers
+
+### X1. Record the four unplanned families as deferred decisions
+
+- **Waits for:** nothing. This PR changes `DESIGN.md` only.
+- **Why:** 14,536 problems of the Rubi suite need one of four families of functions that
+  `DESIGN.md` does not plan and D21 does not name (`corpus/rubi-feature-analysis.md`):
+  - elliptic integrals (`EllipticF`, `EllipticE`, `EllipticPi`): 8,729 problems;
+  - hypergeometric functions (`Hypergeometric2F1`, `AppellF1`): 4,282;
+  - the trigonometric and hyperbolic integrals (`SinIntegral`, `CosIntegral`, `SinhIntegral`,
+    `CoshIntegral`): 1,127;
+  - `ProductLog`: 398.
+
+  The Rubi-coverage track asks for every in-scope problem to be solved or listed with a D-number,
+  and there is no row these can be listed under.
+- **Scope:** decide, for each family, whether it is a deferred decision with a trigger or out of
+  scope as the algebraic case of Risch is (§6.2). Elliptic integrals mostly come from radicals of
+  cubics and quartics, which is close to that case. Then:
+  - widen D21 or open new rows, with triggers;
+  - open a row for the problems Rubi itself does not integrate (F1 item 8);
+  - list each affected problem in `divergences.txt` under its row.
+- **Done when:** every unsolved in-scope problem whose Rubi answer needs one of these families, or
+  that Rubi does not integrate, is listed under a D-number. The track's "solved or listed" count
+  is recorded.
+- **Size:** small (`DESIGN.md` and the manifest only).
 
 ## Not scheduled — inexact numbers (D9)
 
