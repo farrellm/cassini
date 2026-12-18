@@ -635,3 +635,40 @@ wolfram/GroebnerBasis/Options/Parametervariables/1 §6.5
 # WL 15.0.1 reduces in x, y, z, the canonical order, through the Wolfram
 # Cloud MCP (2026-12-13), and gives this evaluator's quotients and remainder.
 wolfram/PolynomialReduce/Options/Modulus/1 stale
+
+# --- The constant symbols, defined in PR 44 (§6.5, D60) ---
+
+# D60: the exact values of the constant symbols: an elementary function of a
+# rational multiple of Degree, and GoldenRatio as (1 + Sqrt[5])/2.
+expreduce/trig/Degree/1 D60
+wolfram/Cos/BasicExamples/2 D60
+wolfram/Cot/BasicExamples/2 D60
+wolfram/Csc/BasicExamples/2 D60
+wolfram/Degree/BasicExamples/1 D60
+wolfram/GoldenRatio/PropertiesAndRelations/1 D60
+wolfram/MatchQ/BasicExamples/3 D60
+wolfram/Sec/BasicExamples/2 D60
+wolfram/Sin/BasicExamples/2 D60
+wolfram/Tan/BasicExamples/2 D60
+
+# D9: the numerical values of the constant symbols: comparisons, and Round.
+wolfram/Catalan/PropertiesAndRelations/1 D9
+wolfram/Catalan/Scope/1 D9
+wolfram/Degree/PropertiesAndRelations/1 D9
+wolfram/Degree/Scope/1 D9
+wolfram/EulerGamma/PropertiesAndRelations/1 D9
+wolfram/EulerGamma/Scope/1 D9
+wolfram/Glaisher/PropertiesAndRelations/1 D9
+wolfram/Glaisher/Scope/1 D9
+wolfram/GoldenRatio/Applications/3 D9
+wolfram/Khinchin/PropertiesAndRelations/1 D9
+wolfram/Khinchin/Scope/1 D9
+
+# D21: infinite sums and products whose values are special constants.
+wolfram/Glaisher/Applications/3 D21
+wolfram/Glaisher/Applications/4 D21
+wolfram/Khinchin/PropertiesAndRelations/2 D21
+
+# D57: Integrate[1/(x^2 + 1), x] is a RootSum, not ArcTan[x]. The case came
+# into scope with Degree, which the session's first input uses.
+wolfram/ArcTan/Applications/2 D57
