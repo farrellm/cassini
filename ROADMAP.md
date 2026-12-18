@@ -409,8 +409,8 @@ examples of the chapters it covers.
     being factored on every evaluation (D57).
   - **D47:** settle what `$RecursionLimit` counts, from probes against WL, so a deep but finite
     input stops hitting the limit where WL does not.
-- **Done when:** the message in regression case 0013 is emitted once, as in WL, including the
-  `Plus[Part[{1, 2}, 3], x, x]` case; D47's 1022-level `Length` example evaluates; and §8.4's
+- **Done when:** `Plus[Part[{1, 2}, 3], x, x]` emits `Part::partw` once, as WL does, with a new
+  regression case for it next to 0013, which pins the case already fixed; D47's 1022-level `Length` example evaluates; and §8.4's
   fixed-point rows record the change. Any allocation regression fails CI as usual.
 - **Risk:** this is the evaluation sequence, which the step order and the rule ladder make fragile
   (rule 5). Regression cases go in first.
