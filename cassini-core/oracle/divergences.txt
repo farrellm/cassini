@@ -341,3 +341,8 @@ polynomial 24 D8
 0169-groebner-builtins-refuse-a-conjunction-disjunction-or-inequation-as-a-variable 3 Mathics3
 0169-groebner-builtins-refuse-a-conjunction-disjunction-or-inequation-as-a-variable 4 Mathics3
 0169-groebner-builtins-refuse-a-conjunction-disjunction-or-inequation-as-a-variable 5 Mathics3
+# Mathics3: it issues no Collect::argbu for Collect with one argument, and no
+# ExpandAll::argt for ExpandAll with three; WL 15.0.1 does, and leaves each
+# call as it is (through the Wolfram Cloud MCP, 2026-12-18, as the case says).
+0180-collect-and-expand-all-thread-only-a-well-formed-call 1 Mathics3
+0180-collect-and-expand-all-thread-only-a-well-formed-call 2 Mathics3

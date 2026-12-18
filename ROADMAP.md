@@ -14,9 +14,9 @@ left comes from five places in `DESIGN.md`:
    transcendental Risch, linear algebra and vector calculus (the last two in §6.6). Each already has its done-when criterion in §10's table.
 2. **Work that 3a and 3d named and put off.** The `Sum` builtin for a symbolic bound (§6.3, §6.5,
    D21) and simplification with side relations inside `Simplify` (§6.1's acceptance test, D17).
-3. **Builtins listed in §2.2 and §6.5 that do not exist yet**: `Collect`, `ExpandAll`, `Series`,
-   `Normal`, `Limit`, `Solve`, and `Sum`/`Product` with a symbolic bound. (`Coefficient`,
-   `Exponent`, `Variables`, `Resultant` and `Discriminant` are already built.)
+3. **Builtins listed in §2.2 and §6.5 that do not exist yet**: `Series`, `Normal`, `Limit`,
+   `Solve`, and `Sum`/`Product` with a symbolic bound. (`Coefficient`, `Exponent`, `Variables`,
+   `Resultant` and `Discriminant` are already built, and A1 built `Collect` and `ExpandAll`.)
 4. **Deferred decisions whose triggers the work above will fire**: D17, D20, D21, D22, D43, D54,
    D57 and D60. A PR that fires one of them answers that row (§11.2: an answer, not a deletion).
 5. **Gaps that `DESIGN.md` records but no milestone or track schedules**, where the work above
@@ -34,7 +34,6 @@ not scheduled (§6.3).
 ## Order and dependencies
 
 ```
-A1 Collect/ExpandAll ─────────────────────────────────────────────── (independent)
 A5 exact constant values (D60) ───────────────────────────────────── (independent)
 A2 inverse hyperbolic fns ──► F1 Rubi coverage stream (folders 6–7)
 A3 Gamma/Pochhammer (D21a) ──► A4 Sum/Product, symbolic bound
@@ -79,17 +78,6 @@ This is CLAUDE.md's rule 5 and §2.8, repeated here so that no entry below has t
 ---
 
 ## Phase A — cheap builtins and the special functions they unblock
-
-### A1. `Collect` and `ExpandAll`
-
-- **Waits for:** nothing. Both sit on `Cassini.Simplify.Rational` (§6.5's `Collect`, `Cancel`,
-  `ExpandAll` row).
-- **Scope:** both go in `Cassini.Builtins.Polynomial`. `Collect[e, x]`, `Collect[e, {x, y}]` and
-  `Collect[e, x, h]`. `ExpandAll` expands inside every subexpression, as WL does. Both are
-  `Listable`, and both thread over equations and logic heads (D50).
-- **Done when:** their WL 15.0.1 forms are pinned in `test/Test/Cassini/PolynomialWL.hs`, and their
-  Wolfram pages are triaged into the ratchet.
-- **Size:** small.
 
 ### A2. Inverse hyperbolic functions
 

@@ -1,0 +1,7 @@
+(* Collect returns its input whole only for a term with a form's base under a negative numeric exponent, outside every function and symbolic exponent. A symbolic negative exponent (E^-x, x^-n) and a variable only inside a function (1/f[x], 1/(1 + E^x), 1/(c + x^n)) are coefficients, and the other terms are collected; 1/(y + Sqrt[x]) still stops it. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-18. *)
+Collect[Plus[Times[a, x], Times[b, x], Power[E, Times[-1, x]]], x]
+Collect[Plus[Times[a, Power[x, Times[-1, n]]], Times[b, x], Times[c, x]], x]
+Collect[Plus[Times[a, x], Times[b, x], Power[f[x], -1]], x]
+Collect[Plus[Times[a, x], Times[b, x], Power[Plus[1, Power[E, x]], -1]], x]
+Collect[Plus[Times[a, x], Times[b, x], Power[Plus[c, Power[x, n]], -1]], x]
+Collect[Plus[Times[a, x], Times[b, x], Power[Plus[y, Power[x, Rational[1, 2]]], -1]], x]

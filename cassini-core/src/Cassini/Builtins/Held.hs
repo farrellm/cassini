@@ -8,7 +8,7 @@
 -- (@Hold[1 + 1]@'s, @Function[x, 1 + 1]@'s body) is swapped for an opaque
 -- placeholder, the procedure runs, and the arguments go back. So
 -- @Expand[Hold[1 + 1]]@ stays @Hold[1 + 1]@, as WL 15.0.1's does.
-module Cassini.Builtins.Held (outsideHeld, unary, overList) where
+module Cassini.Builtins.Held (outsideHeld, unary, procedure, overList, overFirst) where
 
 import Cassini.Attributes (attributeSet, holdsArgument)
 import Cassini.Builtins.Arithmetic (fromSimplified)
@@ -33,8 +33,13 @@ import Effectful.State.Static.Local (State, get, put, runState)
 -- of it does, not the call.
 unary :: (Kernel :> es) => (Expr -> Either Undefined Expr) -> Expr -> Eff es (Maybe Expr)
 unary f e = case args e of
-  [x] -> outsideHeld f x >>= \r -> fromSimplified (either met (const e) r) r
+  [x] -> procedure f e x
   _ -> pure Nothing
+
+-- | 'unary''s procedure on one argument of the call, which an 'Undefined'
+-- answer's message quotes as 'unary' says.
+procedure :: (Kernel :> es) => (Expr -> Either Undefined Expr) -> Expr -> Expr -> Eff es (Maybe Expr)
+procedure f e x = outsideHeld f x >>= \r -> fromSimplified (either met (const e) r) r
   where
     met = \case
       ZeroToZero -> Power (Int_ 0) (Int_ 0)
@@ -50,6 +55,14 @@ unary f e = case args e of
 overList :: (Expr -> Eff es (Maybe Expr)) -> Expr -> Eff es (Maybe Expr)
 overList f e = case e of
   Call self [Call l xs] | l `elem` threaded -> pure (Just (apply l [apply self [x] | x <- xs]))
+  _ -> f e
+
+-- | 'overList' for a builtin with more arguments: the first is threaded
+-- over, the rest go to each call, as WL's @Collect[a x + b x == c x, x]@
+-- and @Expand[{(1 + x)^2}, x]@ do.
+overFirst :: (Expr -> Eff es (Maybe Expr)) -> Expr -> Eff es (Maybe Expr)
+overFirst f e = case e of
+  Call self (Call l xs : rest) | l `elem` threaded -> pure (Just (apply l [apply self (x : rest) | x <- xs]))
   _ -> f e
 
 -- | The heads 'overList' threads over (D50).

@@ -4,6 +4,18 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* `Collect`, `ExpandAll` and `Expand`'s second argument, in WL 15.0.1's forms:
+  `Collect[a x + b x + c, x]` is `c + (a + b) x`, `ExpandAll[Sin[(1 + x)^2]]` is
+  `Sin[1 + 2 x + x^2]`, and `Expand[(a + b) (c + x), x]` is `(a + b) c + (a + b) x`
+  (DESIGN.md §4.12).
+* `Collect`, `ExpandAll` and `Expand` thread a list only in a well-formed call, so `Collect[{a, b}]`
+  gives one `Collect::argbu` and stays as it is, not `{Collect[a], Collect[b]}`; `ExpandAll` no
+  longer counts an option as an argument for `ExpandAll::argt`; `Collect` gives `Indeterminate`
+  with `Infinity::indet` where it met one, and takes no number a pattern matches for a form, so
+  `Collect[2 a + 2 b, _Integer]` is `2 a + 2 b`. `Collect` returned its input whole for any term
+  with a negative exponent or a reciprocal that held the variable, such as `E^-x` or `1/f[x]`; now
+  only a form's base under a negative numeric exponent, outside every function, does that, as in
+  WL (DESIGN.md §4.12, regressions 0180 and 0181).
 * `GroebnerBasis` and `PolynomialReduce` no longer let an exponent wrap past a machine word:
   `PolynomialReduce[x^(2^63) y, {y - x^(2^63)}, {y, x}]` had the remainder 1 for `x^(2^64)`. Such a
   call stays unevaluated (DESIGN.md §6.1, regression 0177).
