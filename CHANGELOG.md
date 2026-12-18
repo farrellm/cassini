@@ -8,8 +8,14 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   `PolynomialReduce[x^(2^63) y, {y - x^(2^63)}, {y, x}]` had the remainder 1 for `x^(2^64)`. Such a
   call stays unevaluated (DESIGN.md §6.1, regression 0177).
 * `GroebnerBasis` read a numeric quantity such as `Pi` or `Log[2]` as a variable, so
-  `GroebnerBasis[{Pi x - 1, x - 1}]` gave a basis of two where WL answers `{1}`; it now stays
-  unevaluated (DESIGN.md §6.5, regression 0178).
+  `GroebnerBasis[{Pi x - 1, x - 1}]` gave a basis of two where WL answers `{1}`. A constant symbol
+  is now a coefficient, independent of the others as in WL, and the answers whose written form WL
+  fixes are given: `{1}`, `{}` after elimination, and a basis of one polynomial. Other bases with
+  a constant, and any with a compound one such as `Log[2]`, stay unevaluated (DESIGN.md §6.5,
+  regressions 0178 and 0179).
+* `Degree`, `GoldenRatio`, `EulerGamma`, `Catalan`, `Glaisher` and `Khinchin` have WL's
+  attribute `Constant`, so `Variables` and the polynomial builtins read them as numbers:
+  `Variables[GoldenRatio x]` is `{x}`, from `{GoldenRatio, x}`.
 * `PolynomialReduce` no longer divides by a coefficient that is 0 but does not look it, such as
   `(Sqrt[2] - 1) (Sqrt[2] + 1) - 1` or `Sin[a]^2 + Cos[a]^2 - 1`, which gave infinities; a
   coefficient that `isZero` shows to be 0 is dropped (DESIGN.md §6.5, regression 0172).

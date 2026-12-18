@@ -14,6 +14,12 @@
 --   @GroebnerBasis[{x^2 + y^2 - 1, x - y}, {x, y}]@ is
 --   @{-1 + 2 y^2, x - y}@. With no @vars@, every generalized variable is
 --   one, in canonical order. An equation stands for its difference.
+-- * A constant symbol, such as @Pi@ or @E@, is a coefficient, the
+--   constants independent, as in WL: @GroebnerBasis[{Pi x - 1, x - 1}]@ is
+--   @{1}@. WL's written form over them depends on its computation's path,
+--   so only @{1}@, @{}@ after elimination, and the basis of one polynomial
+--   are given ('constantBasis'); a compound numeric quantity, such as
+--   @Log[2]@, which WL relates to others, leaves the call unevaluated.
 -- * @GroebnerBasis[polys, vars, elims]@ eliminates @elims@: the elements,
 --   in lexicographic order with @elims@ first, free of them. Any other
 --   order with @elims@ issues @GroebnerBasis::elmvar@, unevaluated.
@@ -54,7 +60,7 @@ import Cassini.Algebra.Modular (Fp, residue, toFp, withPrime)
 import Cassini.Algebra.Rational (Q (..))
 import Cassini.Attributes (Attribute (..))
 import Cassini.Builtins.Define (Definition, args, define, down, isList, listElements, sym)
-import Cassini.Builtins.Polynomial.RationalTerm (Outcome, Refusal (..), answer, integerParts, isDenominator, isRule, numericQuantity, orNot)
+import Cassini.Builtins.Polynomial.RationalTerm (Outcome, Refusal (..), answer, gcdQ, integerParts, isDenominator, isRule, numericQuantity, orNot)
 import Cassini.Core.Expr (Expr, apply, mkPlus, mkRational, mkTimes, pattern Call, pattern Int_, pattern Power, pattern Sym)
 import Cassini.Core.Symbol (sList, sRule, sRuleDelayed, systemSymbol)
 import Cassini.Eval.Kernel (Kernel)
@@ -63,7 +69,7 @@ import Cassini.Number.Integer (isProbablePrime)
 import Cassini.Poly.Convert (exponentTerms, fromPolynomial, toPolynomial, variables)
 import Cassini.Poly.Fraction (Frac)
 import Cassini.Poly.Fraction qualified as Frac
-import Cassini.Poly.GCD (rationalContent)
+import Cassini.Poly.GCD (rationalContent, rationalGcd)
 import Cassini.Poly.Multi (GRevLex, GrLex, Lex, MonomialOrder, Multi, varList)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Zero (isZero)
@@ -250,24 +256,35 @@ groebnerBasisRule :: (Kernel :> es) => [Expr] -> Eff es (Outcome Expr)
 groebnerBasisRule xs = case xs of
   -- WL reads a numeric quantity as a number, so that {Pi x - 1, x - 1} is the
   -- whole ring; as a variable it would leave a basis of two
-  ps : _ -> anyM numericQuantity (othersOf [] (polynomialsOf ps)) <&> groebnerBasisOf xs
+  ps : _ -> filterM numericQuantity (othersOf [] (polynomialsOf ps)) <&> groebnerBasisOf xs . constantsOf
   [] -> pure (Left NotApplicable)
+  where
+    -- WL takes constant symbols to be independent, as ℚ of them does, but
+    -- relates compound ones, Log[4] to Log[2]: those need a zero test
+    constantsOf numerics = numerics <$ guard (all isSymbol numerics)
+    isSymbol = \case
+      Sym _ -> True
+      _ -> False
 
--- | 'groebnerBasisRule', told whether a numeric quantity is among the
--- generalized variables, which leaves the call unevaluated.
-groebnerBasisOf :: [Expr] -> Bool -> Outcome Expr
-groebnerBasisOf xs hasNumeric = do
+-- | 'groebnerBasisRule', given the constant symbols among the generalized
+-- variables, or 'Nothing' for a compound numeric quantity there, which
+-- leaves the call unevaluated.
+groebnerBasisOf :: [Expr] -> Maybe [Expr] -> Outcome Expr
+groebnerBasisOf xs constants = do
   (positional, opts) <- orNot (withOptions xs)
+  let solve ps given eliminated = case constants of
+        Just [] -> basis opts ps given eliminated
+        Just cs -> constantBasis opts ps given eliminated cs
+        Nothing -> Nothing
   case positional of
     ps : _ | Just e <- notPolynomial (polynomialsOf ps) -> Left (Refuse "GroebnerBasis" "poly" [e])
-    _ | hasNumeric -> Left NotApplicable
-    [ps] -> orNot (basis opts (polynomialsOf ps) [] [])
-    [ps, vs] -> orNot (variableList vs >>= \given -> basis opts (polynomialsOf ps) given [])
+    [ps] -> orNot (solve (polynomialsOf ps) [] [])
+    [ps, vs] -> orNot (variableList vs >>= \given -> solve (polynomialsOf ps) given [])
     [ps, vs, elims] -> do
       eliminated <- orNot (variableList elims)
       if opts.oOrder /= OrderLex && not (null eliminated)
         then Left (Refuse "GroebnerBasis" "elmvar" [sym name | (name, order) <- orders, order == opts.oOrder])
-        else orNot (variableList vs >>= \given -> basis opts (polynomialsOf ps) given eliminated)
+        else orNot (variableList vs >>= \given -> solve (polynomialsOf ps) given eliminated)
     _ -> Left NotApplicable
 
 -- | The first argument's polynomials, an equation as its difference.
@@ -280,10 +297,7 @@ basis :: Options -> [Expr] -> [Expr] -> [Expr] -> Maybe Expr
 basis opts ps given eliminated = withOrder opts.oOrder $ \(_ :: Proxy ord) -> do
   let named = eliminated <> given
       others = othersOf named ps
-  guard (loneReciprocals Nothing ps && not (any (any fractionalPower . varList . variables) ps))
-  -- the eliminated variables too: E^x eliminated from E^(1 + x) - y takes
-  -- E^(1 + x) with it, in WL
-  guard (not (relatedPowers (eliminated <> ps)) && not (hasList ps))
+  guard (basisReadable eliminated ps)
   let layout = Multi.vars (named <> others)
       eliminating :: (Field k, Eq k) => [Multi Expr ord k] -> Maybe [Multi Expr ord k]
       eliminating = fmap (filter (all (`notElem` eliminated) . Multi.occurring)) . groebnerBasisChecked layout
@@ -291,6 +305,83 @@ basis opts ps given eliminated = withOrder opts.oOrder $ \(_ :: Proxy ord) -> do
   apply sList <$> case opts.oModulus of
     Nothing -> map (\g -> fromPolynomial (Multi.scale (recip (rationalContent g)) g)) <$> eliminating polys
     Just m -> withPrime m $ \(_ :: Proxy p) -> map (fromPolynomial . residues) <$> (eliminating =<< traverse (modular @p) polys)
+
+-- | Whether 'basis' can read the polynomials, with these variables to
+-- eliminate.
+basisReadable :: [Expr] -> [Expr] -> Bool
+basisReadable eliminated ps =
+  loneReciprocals Nothing ps
+    && not (any (any fractionalPower . varList . variables) ps)
+    -- the eliminated variables too: E^x eliminated from E^(1 + x) - y takes
+    -- E^(1 + x) with it, in WL
+    && not (relatedPowers (eliminated <> ps))
+    && not (hasList ps)
+
+-- | The basis over ℚ of the constant symbols, which WL 15.0.1 takes to be
+-- independent: @{Degree x - 1, Pi x - 180}@ is @{1}@ there. Its written
+-- form depends on the path its computation took, so that @{Pi x - Pi, 1 - x}@
+-- is @{1 - x}@ and @{1 - x, Pi x - Pi}@ is @{-1 + x}@ (through the Wolfram
+-- Cloud MCP on 2026-12-17). So only three answers are given, whose form is
+-- fixed: @{1}@ for the whole ring, @{}@ where nothing is free of the
+-- variables to eliminate, and one polynomial, which is its own basis,
+-- written as 'withoutContent' writes it. With no variable, or modulo a
+-- prime, or for any other basis, 'Nothing'.
+constantBasis :: Options -> [Expr] -> [Expr] -> [Expr] -> [Expr] -> Maybe Expr
+constantBasis opts ps given eliminated constants = withOrder opts.oOrder $ \(_ :: Proxy ord) -> do
+  let named = eliminated <> given <> filter (`notElem` constants) (othersOf (eliminated <> given) ps)
+      free = all (`notElem` eliminated) . Multi.occurring
+  -- with no variable WL returns the constants as they are: {Pi} is {Pi}
+  guard (isNothing opts.oModulus && basisReadable eliminated ps && not (null named))
+  guard (all (`notElem` constants) named)
+  polys :: [Multi Expr ord Q] <- traverse (toPolynomial (Multi.vars (named <> constants))) ps
+  guard (not (any (parameterTooLarge constants) polys))
+  apply sList <$> case filter (not . Multi.isZero) (map (overParameters named) polys) of
+    [p] | not (null (Multi.occurring p)) -> do
+      q <- withoutContent p
+      pure [w | free p, Just w <- [expanded q]]
+    over -> do
+      g <- groebnerBasisChecked (Multi.vars named) over
+      case filter free g of
+        [] -> pure []
+        [c] | null (Multi.occurring c) -> pure [Int_ 1]
+        _ -> Nothing
+
+-- | A polynomial over ℚ of the constants, divided by its content, as WL
+-- 15.0.1 writes a basis of one: the greatest common divisor of its
+-- coefficients over ℚ, signed so that its leading coefficient, in lex order
+-- over the constants in canonical order, is positive, then the rational
+-- content left, positive. So its sign is kept: @{-2 Pi x + 4}@ is
+-- @{2 - Pi x}@, @{(Pi - E) x + E - Pi}@ is @{1 - x}@ and
+-- @{(Pi^2 - 1) x - Pi - 1}@ is @{-1 + (-1 + Pi) x}@ there (through the
+-- Wolfram Cloud MCP on 2026-12-17). 'Nothing' where a coefficient is no
+-- polynomial or the GCD is past its limit.
+withoutContent :: Multi Expr ord (Frac Expr) -> Maybe (Multi Expr ord (Frac Expr))
+withoutContent p = do
+  cs <- traverse polynomialOf (Multi.coefficients p)
+  g <- case cs of
+    c : rest -> rightToMaybe (foldlM gcdQ c rest)
+    [] -> Nothing
+  let (_, primitive) = integerParts (Multi.withVars (Multi.vars (sort (Multi.occurring g))) g)
+      byPrimitive = (`E.quot` Frac.fromPolynomial primitive)
+  rest <- traverse (polynomialOf . byPrimitive) (Multi.coefficients p)
+  let content = Frac.fromPolynomial (Multi.scale (rationalGcd (concatMap Multi.coefficients rest)) primitive)
+  pure (Multi.mapCoefficients (`E.quot` content) p)
+
+-- | A polynomial over ℚ of the constants as an expression, each
+-- coefficient a polynomial written expanded, as WL 15.0.1 writes one in a
+-- basis: @{(Pi + 1)^2 x + 1}@ is @{1 + (1 + 2 Pi + Pi^2) x}@, and
+-- @{-(Pi + 1) x + 1}@ is @{1 + (-1 - Pi) x}@ (through the Wolfram Cloud MCP
+-- on 2026-12-17). 'Nothing' where a coefficient is no polynomial.
+expanded :: Multi Expr ord (Frac Expr) -> Maybe Expr
+expanded p = mkPlus <$> traverse term (Multi.toTerms p)
+  where
+    term (ps, c) = (\k -> mkTimes (fromPolynomial k : map power ps)) <$> polynomialOf c
+    power (v, e) = if e == 1 then v else Power v (Int_ (toInteger e))
+
+-- | A coefficient over ℚ of the constants as a polynomial in them;
+-- 'Nothing' where its denominator is not a number.
+polynomialOf :: Frac Expr -> Maybe (Multi Expr Lex Q)
+polynomialOf f = (\d -> Multi.scale (recip d) (Frac.numeratorOf f)) <$> Multi.constantValue (Frac.denominatorOf f)
 
 -- * PolynomialReduce
 

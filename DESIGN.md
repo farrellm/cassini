@@ -4071,7 +4071,7 @@ converts at the boundary, in L4.
 
 | Builtin | Algorithm | Result form, and what the form must settle |
 | :--- | :--- | :--- |
-| `GroebnerBasis[polys, vars]` | §6.1 | a list of polynomials; the monomial order is an option naming §5.2's order type. As built at 3d, WL 15.0.1's forms: `MonomialOrder -> Lexicographic` (the default), `DegreeLexicographic` or `DegreeReverseLexicographic`; the variables given, then the expressions' other generalized variables in canonical order, all as variables; an equation as its difference; `GroebnerBasis[polys, vars, elims]` in lex with `elims` first, keeping the elements free of them, and in a degree order `GroebnerBasis::elmvar` and unevaluated. Each element primitive over ℤ with a positive leading coefficient, ascending by leading monomial. `Modulus -> p` for a prime `p` (0 is none, the sign dropped): monic, residues in `[0, p)`; an input with a denominator divisible by `p` stays unevaluated, as WL's does |
+| `GroebnerBasis[polys, vars]` | §6.1 | a list of polynomials; the monomial order is an option naming §5.2's order type. As built at 3d, WL 15.0.1's forms: `MonomialOrder -> Lexicographic` (the default), `DegreeLexicographic` or `DegreeReverseLexicographic`; the variables given, then the expressions' other generalized variables in canonical order, all as variables but the constant symbols, which are coefficients (below); an equation as its difference; `GroebnerBasis[polys, vars, elims]` in lex with `elims` first, keeping the elements free of them, and in a degree order `GroebnerBasis::elmvar` and unevaluated. Each element primitive over ℤ with a positive leading coefficient, ascending by leading monomial. `Modulus -> p` for a prime `p` (0 is none, the sign dropped): monic, residues in `[0, p)`; an input with a denominator divisible by `p` stays unevaluated, as WL's does |
 | `PolynomialReduce[p, basis, vars]` | §6.1 | `{quotients, remainder}`; the surface form of "simplification with side relations" (§10). As built at 3d: with no `vars`, every variable in canonical order but the numeric quantities (`Sqrt[2]`, `Pi`), which are coefficients, as in WL 15.0.1; otherwise the other variables are coefficients in ℚ(params), each written as content × primitive numerator × primitive denominator⁻¹, as WL writes them. `MonomialOrder` as for `GroebnerBasis`; `Modulus -> p` without parameters only |
 | `Resultant[p, q, x]`, `Discriminant[p, x]` | §5.4's `Cassini.Poly.Resultant` | a polynomial in the remaining variables |
 | `Collect`, `Cancel`, `ExpandAll` | §4.12's `Cassini.Simplify.Rational`; `Cancel` needs §5.4 | expressions; `Cancel` removes only the common factors the GCD finds |
@@ -4250,8 +4250,21 @@ WL has that they do not, each left unevaluated:
   (`E^(2 x)`, `2^x`), and `PolynomialReduce` reads a radical as a coefficient, as WL does
   (2026-12-17).
 - **A numeric quantity**, such as `Pi`, `Log[2]` or `Sin[1]`: WL's `GroebnerBasis` reads it as a
-  number, so `GroebnerBasis[{Pi x - 1, x - 1}]` is `{1}`. The basis here is over ℚ, where it would be
-  a variable, so `GroebnerBasis` refuses it (2026-12-17).
+  number, so `GroebnerBasis[{Pi x - 1, x - 1}]` is `{1}`. A *compound* one is refused: WL relates
+  it to others (`{Log[2] x - 1, Log[4] x - 2}` keeps `-2 + x Log[4]`, and `Sin[1]^2 + Cos[1]^2 - 1`
+  is 0 to it), which needs `isZero` inside Buchberger's algorithm. *Constant symbols* (`Pi`, `E`,
+  `Degree`, `GoldenRatio`, `EulerGamma`, `Catalan`, `Glaisher`, `Khinchin`, each with WL's
+  `Constant`) WL takes to be independent, even `Degree` and `Pi`: `{Degree x - 1, Pi x - 180}` is
+  `{1}`. So the basis is computed over ℚ(constants). WL's written form there depends on its
+  computation's path (`{Pi x - Pi, 1 - x}` is `{1 - x}`, `{1 - x, Pi x - Pi}` is `{-1 + x}`, and
+  `{Pi x^2 - Pi, x^2 + x - 2}` is `{1 - x}` where over ℚ the ideal is `{-1 + x}`), so only the
+  answers whose form is fixed are given: `{1}`; `{}` where no element is free of the variables to
+  eliminate; and the basis of one non-zero polynomial with a variable, which is itself, its sign
+  kept, divided by its content over ℤ[constants] (the GCD of its coefficients, signed positive in
+  lex order over the constants in canonical order, times the rational content left) and each
+  coefficient expanded: `{(Pi - E) x + E - Pi}` is `{1 - x}`, `{-(Pi + 1) x + 1}` is
+  `{1 + (-1 - Pi) x}`. Any other basis, one with no variable (`{Pi}` is `{Pi}` in WL) and `Modulus`
+  stay unevaluated. Checked in WL 15.0.1 through the Wolfram Cloud MCP on 2026-12-17.
 - **Two powers of one base** through a common monomial of their exponents, as §5.6's layer 3‴
   splits an exponent into terms (`exponentTerms`): `E^x` and `E^(-x)`, `E^x` and `E^(1 + x)`, or
   `x` and `Sqrt[x]`. WL relates them, and `GroebnerBasis[{E^x - 2, E^(-x) - 1}]` and

@@ -250,6 +250,7 @@ wolfram/D/BasicExamples/4
 wolfram/D/BasicExamples/5
 wolfram/DeconvolutionLayer/PropertiesAndRelations/1
 wolfram/Decrement/PropertiesAndRelations/2
+wolfram/Degree/BasicExamples/3
 wolfram/Denominator/BasicExamples/1
 wolfram/Denominator/BasicExamples/2
 wolfram/Denominator/BasicExamples/3
