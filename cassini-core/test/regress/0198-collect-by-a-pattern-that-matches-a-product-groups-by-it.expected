@@ -1,0 +1,2 @@
+Out[1]: Plus[Times[a, h[1], x, y], Times[b, h[1], x, y]]
+Out[2]: Plus[Times[2, h[1], x, y], Times[3, h[1], x, y, z]]

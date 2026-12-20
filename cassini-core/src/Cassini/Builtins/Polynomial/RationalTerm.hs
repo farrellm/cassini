@@ -30,6 +30,7 @@ module Cassini.Builtins.Polynomial.RationalTerm
     isSum,
     isDenominator,
     isRule,
+    isOptions,
     numericQuantity,
     combinable,
 
@@ -55,7 +56,7 @@ import Cassini.Algebra.Rational (Q (..))
 import Cassini.Attributes (Attribute (Constant), isNumericFunction, member)
 import Cassini.Builtins.Define (message)
 import Cassini.Core.Expr (Expr, mkRational, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Sym, pattern Times)
-import Cassini.Core.Symbol (sPower, sRule, sRuleDelayed, systemSymbol)
+import Cassini.Core.Symbol (sList, sPower, sRule, sRuleDelayed, systemSymbol)
 import Cassini.Eval.Kernel (Kernel, lookupAttributes)
 import Cassini.Number (toRational')
 import Cassini.Poly.Convert (fromPolynomial, rationalVariables, symbolicPower, toPolynomial)
@@ -155,6 +156,13 @@ isRule :: Expr -> Bool
 isRule = \case
   Call h [_, _] -> h == sRule || h == sRuleDelayed
   _ -> False
+
+-- | Whether an argument is an option or a list of options, nested or not, as
+-- WL takes them; an empty list is none.
+isOptions :: Expr -> Bool
+isOptions = \case
+  Call l es@(_ : _) | l == sList -> all isOptions es
+  e -> isRule e
 
 -- | Whether an expression is a numeric quantity: a number, a @Constant@
 -- symbol, or a @NumericFunction@ of numeric quantities, such as @Sqrt[2]@,

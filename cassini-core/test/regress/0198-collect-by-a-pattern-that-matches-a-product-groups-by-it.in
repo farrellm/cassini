@@ -1,0 +1,3 @@
+(* Each product _Times matches is a form, where none was found. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-20. *)
+Collect[Plus[Times[a, x, y], Times[b, x, y]], Blank[Times], h]
+Collect[Plus[Times[2, x, y], Times[3, x, y, z]], Blank[Times], h]

@@ -1,0 +1,4 @@
+(* A list of options in the last place leaves the call unevaluated, as an option does (D56), where Expand returned its input and Collect applied the list to the coefficients. WL 15.0.1 reads the options, giving 1 + x^2 for the first two and (a + b) x for the third, checked through the Wolfram Cloud MCP on 2026-12-20. *)
+Expand[Power[Plus[1, x], 2], List[Rule[Modulus, 2]]]
+ExpandAll[Power[Plus[1, x], 2], List[Rule[Modulus, 2]]]
+Collect[Plus[Times[a, x], Times[b, x]], x, List[Rule[Modulus, 2]]]

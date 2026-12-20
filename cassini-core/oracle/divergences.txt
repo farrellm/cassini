@@ -383,3 +383,29 @@ polynomial 24 D8
 # WL 15.0.1's (2 (a + b x)^(5/2) (-2 a + 5 b x))/(35 b^2) in another form
 # (through the Wolfram Cloud MCP, 2026-12-20).
 0193-integrate-takes-a-root-of-a-linear-power-whole 2 Mathics3
+# Mathics3: it takes a symbolic power for a form only where the whole power is
+# it, not in a longer exponent or as a multiple; WL 15.0.1 gives this
+# evaluator's answers (through the Wolfram Cloud MCP, 2026-12-20, as the case
+# says).
+0195-collect-by-a-power-with-a-sum-for-its-exponent-takes-no-multiple-of-it 3 Mathics3
+0195-collect-by-a-power-with-a-sum-for-its-exponent-takes-no-multiple-of-it 4 Mathics3
+# D56: a list of options leaves Expand, ExpandAll and Collect unevaluated;
+# Mathics3 takes it for a pattern, or for the coefficients' head.
+0197-a-list-of-options-is-no-pattern-or-head 1 D56
+0197-a-list-of-options-is-no-pattern-or-head 2 D56
+0197-a-list-of-options-is-no-pattern-or-head 3 D56
+# Mathics3: it matches _Times against the form's powers and gives h[2] for a
+# sum of two terms; WL 15.0.1 gives this evaluator's answers (through the
+# Wolfram Cloud MCP, 2026-12-20, as the case says).
+0198-collect-by-a-pattern-that-matches-a-product-groups-by-it 1 Mathics3
+0198-collect-by-a-pattern-that-matches-a-product-groups-by-it 2 Mathics3
+# Mathics3: the same, and it does not take a form out of functions' arguments;
+# WL 15.0.1 gives this evaluator's answers (through the Wolfram Cloud MCP,
+# 2026-12-20, as the case says).
+0199-collect-finds-no-form-with-an-earlier-product-form-in-a-function 1 Mathics3
+0199-collect-finds-no-form-with-an-earlier-product-form-in-a-function 2 Mathics3
+0199-collect-finds-no-form-with-an-earlier-product-form-in-a-function 3 Mathics3
+0199-collect-finds-no-form-with-an-earlier-product-form-in-a-function 4 Mathics3
+0199-collect-finds-no-form-with-an-earlier-product-form-in-a-function 5 Mathics3
+0199-collect-finds-no-form-with-an-earlier-product-form-in-a-function 6 Mathics3
+0199-collect-finds-no-form-with-an-earlier-product-form-in-a-function 7 Mathics3

@@ -178,13 +178,15 @@ expandAll opaque = go
             case r of
               Times _ -> do
                 (top, bottom) <- symbolicQuotient r
-                d <- denominator' top >>= \q -> times [q, bottom]
-                if d == Int_ 1
-                  then expand r
-                  else do
+                d <- denominator' top >>= \q -> times [q, bottom] >>= expand
+                case d of
+                  Plus _ -> do
                     n <- numerator' top >>= expand
-                    d' <- expand d >>= (`power` Int_ (-1))
+                    d' <- power d (Int_ (-1))
                     expandProductIn opaque n d'
+                  -- nothing to distribute over, and 1/E^(x + y) would put
+                  -- back E^(-(x + y)) for E^(-x - y)
+                  _ -> expand r
               _ -> expand r
           _ -> Right u
 
@@ -245,7 +247,9 @@ type Form = [(Expr, Rational)]
 --   @Sqrt[1 + x]@ are coefficients, of @x^0@ where nothing else is.
 -- * A form that is a symbolic power counts the rational multiples of its
 --   exponent, in a sum too: @Collect[a E^(2 x) + b E^(2 x), E^x]@ is
---   @(a + b) E^(2 x)@, and @E^(x + y)@ is @E^x@ times @E^y@.
+--   @(a + b) E^(2 x)@, and @E^(x + y)@ is @E^x@ times @E^y@. One whose
+--   exponent is a sum counts only itself: @E^(2 x + 2 y)@ is a coefficient
+--   of @E^(x + y)@.
 -- * A product form groups a term only where every base has exactly the
 --   form's exponent: @Collect[x + a x y + x^2 y^2, x y, h]@ is
 --   @x y h[a] + h[x + x^2 y^2]@. One with a number in it is found only
@@ -267,10 +271,12 @@ collect h forms e = case forms of
     symbolicForm (b, k) = maybe (b, k) (second (* k)) (symbolicMultiple b)
 
 -- | A power to a symbolic exponent, as the power without the exponent's
--- rational factor, and that factor: @E^(2 x)@ is @(E^x, 2)@.
+-- rational factor, and that factor: @E^(2 x)@ is @(E^x, 2)@. A sum has no
+-- multiples: @E^(2 (x + y))@ is itself.
 symbolicMultiple :: Expr -> Maybe (Expr, Rational)
 symbolicMultiple = \case
   Power _ (Num _) -> Nothing
+  u@(Power _ (Times [Num _, Plus _])) -> Just (u, 1)
   Power b (Times (Num k : rest)) -> Just (Power b (case rest of [s] -> s; _ -> Times rest), toRational' k)
   u@(Power _ _) -> Just (u, 1)
   _ -> Nothing
@@ -289,7 +295,9 @@ freeOfBase u b
 
 -- | A power whose exponent is a sum, as a form's base to a number and what
 -- is left of the sum: for @x@, @x^(1 + n)@ is @x@ times @x^n@, and for @E^x@,
--- @E^(2 x + y)@ is @(E^x)^2@ times @E^y@. The number a plain base takes is an
+-- @E^(2 x + y)@ is @(E^x)^2@ times @E^y@. A base whose own exponent is a sum
+-- is found only whole: WL 15.0.1's @E^(2 x + 2 y)@ is a coefficient of
+-- @E^(x + y)@. The number a plain base takes is an
 -- integer: WL 15.0.1 keeps @x^(1/2 + n)@ whole.
 splitExponent :: Expr -> Expr -> Maybe (Rational, Either Undefined Expr)
 splitExponent b = \case
@@ -302,6 +310,7 @@ splitExponent b = \case
               shared = map multiple ts
           (k, s') <- listToMaybe parts
           q <- (/ k) . fst <$> find ((== s') . snd) shared
+          guard (q == 1 || length parts == 1)
           let wanted = map (first (* q)) parts
           guard (all (`elem` shared) wanted)
           Just (q, rest c [t | (t, m) <- zip ts shared, m `notElem` wanted])

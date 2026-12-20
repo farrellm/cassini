@@ -2587,7 +2587,9 @@ pinned in `test/Test/Cassini/PolynomialWL.hs`:
   never distributed over. A sum that is not free is distributed whole, its free terms included.
   So `Expand[(a + b) (c + x), x]` is `(a + b) c + (a + b) x`, but `Expand[(x + a + b)^2, x]` is
   fully expanded, and `Expand[(x + (a + b)^2)^2, x]` keeps `(a + b)^4`. "Free" is structural
-  (`freeOf`), so `Expand[(1 + x)^2, x^2]` leaves the square alone, as WL does. A pattern with
+  (`freeOf`), so `Expand[(1 + x)^2, x^2]` leaves the square alone, as WL does; but a sum or product
+  is found in a longer one, so `Expand[(a + b) (c + x y z), x y]` distributes (regression 0196). A
+  pattern with
   blanks stands for the subexpressions it matches in the input, found by the matcher before the
   pure procedure runs. The test reads a part with its held arguments put back, so `Hold[x]` is
   found, and is not free of `x` (regression 0183).
@@ -2603,7 +2605,8 @@ pinned in `test/Test/Cassini/PolynomialWL.hs`:
   (Definition 6.48), the rational's denominator included, and its expanded numerator is
   distributed over the expanded denominator. The denominator takes a symbolic exponent's negative
   terms too, which Cohen's does not: `ExpandAll[E^(a - x)/(1 + z)]` is `E^a/(E^x + E^x z)`
-  (regression 0186). So `ExpandAll[1/(2 (1 + x))]` is `1/(2 + 2 x)`, and
+  (regression 0186). A denominator that expands to no sum is left where it was, so
+  `ExpandAll[E^(-x - y) z]` is unchanged (regression 0194). So `ExpandAll[1/(2 (1 + x))]` is `1/(2 + 2 x)`, and
   `ExpandAll[(1 + x)^2/(y (1 + y))]` has three terms over `y + y^2`. A lone negative rational power stays:
   `ExpandAll[(1 + x)^(-3/2)]` is unchanged. Held arguments stay out of reach, through
   `outsideHeld`, as for `Expand`.
@@ -2615,9 +2618,15 @@ pinned in `test/Test/Cassini/PolynomialWL.hs`:
   `x` (regression 0188). A sum form is one opaque base. Only a
   numeric exponent counts, an integer in a sum included, so `x^(1 + n)` is `x` times `x^n`: `x^n`, `Sin[x]` and `Sqrt[1 + x]` are coefficients. A form that is
   itself a symbolic power counts the rational multiples of its exponent, so `E^(2 x)` is `E^x`'s
-  second power (regression 0185), and `E^(x + y)` is `E^x` times `E^y` (regression 0192). A group
+  second power (regression 0185), and `E^(x + y)` is `E^x` times `E^y` (regression 0192); one whose
+  exponent is a sum counts only itself, so `E^(2 x + 2 y)` is a coefficient of `E^(x + y)`
+  (regression 0195). A group
   whose terms cancel is left out, `h` and all (regression 0190). A power a pattern matches stands
-  for its base, so `_^2` groups by `x` where it matches `x^2` (regression 0191). A sum is expanded
+  for its base, so `_^2` groups by `x` where it matches `x^2` (regression 0191), and a product it
+  matches is a product form (regression 0198). WL takes a product or sum form out of functions'
+  arguments too, so a form with one there is dropped: by `_Times`, `a f[x y] + b f[x y]` has the
+  form `x y` only. A lone base is dropped for any such form, a product or sum for an earlier one or
+  one the same pattern matches (regression 0199). A sum is expanded
   with respect to the form's bases and its terms grouped. A product is split into its free factors
   and the rest; only the rest is expanded and grouped, and the free factors multiply each group's
   coefficient. That is why `Collect[(a x + b x)/(c + d), x]` is `((a + b) x)/(c + d)`, while the
@@ -2636,7 +2645,8 @@ with further arguments. Only a call with the right number of arguments before it
 threaded, so `Collect[{a, b}]` is one `Collect::argbu` and stays as it is, as in WL (regression
 0180). An option (`Modulus`, `Trig`) is not counted as an argument or taken for `Collect`'s form
 (regression 0184), and leaves all three
-unevaluated, as `Modulus` does elsewhere (D56). A number a `Collect` pattern matches is no form.
+unevaluated, as `Modulus` does elsewhere (D56); so does a list of options in the last place
+(regression 0197). A number a `Collect` pattern matches is no form.
 
 **Exponential–trigonometric conversion is not here.** `TrigToExp` and `ExpToTrig` need `I` with
 `I^2 → -1` and exact complex arithmetic, which `Number` does not have (§3.1); D19.

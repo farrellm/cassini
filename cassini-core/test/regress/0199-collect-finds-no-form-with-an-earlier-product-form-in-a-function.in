@@ -1,0 +1,8 @@
+(* A product or sum form is taken out of functions' arguments too, so a form with one there is not found: _Times matches x y and a f[x y], and only x y is a form. An explicit form is kept where it comes first, and one with x y in an exponent always. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-20. *)
+Collect[Plus[Times[a, f[Times[x, y]]], Times[b, f[Times[x, y]]]], Blank[Times], h]
+Collect[Plus[Times[a, f[Times[x, y]]], Times[b, f[z]], Times[c, d]], Blank[Times], h]
+Collect[Plus[Times[a, f[Times[x, y]]], Times[b, f[Times[x, y]]]], List[Times[x, y], Times[a, f[Times[x, y]]]], h]
+Collect[Plus[Times[a, f[Times[x, y]]], Times[b, f[Times[x, y]]]], List[Times[a, f[Times[x, y]]], Times[x, y]], h]
+Collect[Plus[Times[a, f[Times[x, y]]], Times[b, f[Times[x, y]]]], List[f[Times[x, y]], Times[x, y]], h]
+Collect[Plus[Times[a, f[Plus[x, y]]], Times[b, f[Plus[x, y]]]], List[Plus[x, y], f[Plus[x, y]]], h]
+Collect[Plus[Times[a, Power[E, Times[x, y]]], Times[b, Power[E, Times[x, y]]]], Blank[Times], h]

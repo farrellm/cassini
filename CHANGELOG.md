@@ -37,6 +37,18 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 * `Integrate` gives one term for a fractional power of a linear argument again:
   `Integrate[(a + b x)^(7/3), x]` was a sum of nested terms once `Expand` expanded such a power
   (DESIGN.md §6.2, regression 0193).
+* `ExpandAll` keeps a negative sum in an exponent expanded, so `ExpandAll[E^(-x - y) z]` is
+  unchanged, where it gave `E^(-(x + y)) z`; and `Collect` by a power whose exponent is a sum takes
+  no multiple of it, so `Collect[a E^(2 x + 2 y) + b E^(2 x + 2 y), E^(x + y)]` is its input, where
+  it gave `(a + b) E^(2 (x + y))` (DESIGN.md §4.12, regressions 0194 and 0195).
+* `Expand` and `ExpandAll` find a sum or product pattern inside a longer one, so
+  `Expand[(a + b) (c + x y z), x y]` is `(a + b) c + (a + b) x y z`; a list of options in the last
+  place leaves `Expand`, `ExpandAll` and `Collect` unevaluated, where `Expand` took it for a pattern
+  and `Collect` for the coefficients' head; and `Collect` by a pattern that matches a product
+  groups by that product (DESIGN.md §4.12, regressions 0196 to 0198).
+* `Collect` no longer finds a form that has an earlier product or sum form in a function's
+  arguments: `Collect[a f[x y] + b f[x y], {x y, f[x y]}]` is its input, as in WL, where it gave
+  `(a + b) f[x y]` (DESIGN.md §4.12, regression 0199).
 * `GroebnerBasis` and `PolynomialReduce` no longer let an exponent wrap past a machine word:
   `PolynomialReduce[x^(2^63) y, {y - x^(2^63)}, {y, x}]` had the remainder 1 for `x^(2^64)`. Such a
   call stays unevaluated (DESIGN.md §6.1, regression 0177).

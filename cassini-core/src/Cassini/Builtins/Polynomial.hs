@@ -37,7 +37,7 @@ import Cassini.Algebra.Rational (Q (..))
 import Cassini.Attributes (Attribute (..))
 import Cassini.Builtins.Define (Definition, args, define, down, infinity, message, sym)
 import Cassini.Builtins.Held (overFirst, overList, procedure, procedureWith)
-import Cassini.Builtins.Polynomial.RationalTerm (Factor (..), Outcome, P, Rat (..), Refusal (..), answer, cancel, combinable, contentPowerBits, coprimeBasis, express, factorsOf, gcdQ, integerParts, isDenominator, isRule, isSum, lrgexp, numericQuantity, orNot, polyFactor, polyFactors, qBits, readCancelled, readTerm, untouched, writeRat)
+import Cassini.Builtins.Polynomial.RationalTerm (Factor (..), Outcome, P, Rat (..), Refusal (..), answer, cancel, combinable, contentPowerBits, coprimeBasis, express, factorsOf, gcdQ, integerParts, isDenominator, isOptions, isRule, isSum, lrgexp, numericQuantity, orNot, polyFactor, polyFactors, qBits, readCancelled, readTerm, untouched, writeRat)
 import Cassini.Core.Expr (Expr, apply, mkApp, mkRational, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Str, pattern Sym, pattern Times)
 import Cassini.Core.Symbol (sList, sPlus, sTimes, systemSymbol)
 import Cassini.Eval.Kernel (Kernel)
@@ -154,15 +154,29 @@ expanding ::
   Eff es (Maybe Expr)
 expanding f other e = case args e of
   [x] -> procedure (f (const False)) e x
-  [x, p] | not (isRule p) -> opaqueTo x p >>= \opaque -> procedureWith (\reveal -> f (opaque . reveal)) e x
+  [x, p] | not (isOptions p) -> opaqueTo x p >>= \opaque -> procedureWith (\reveal -> f (opaque . reveal)) e x
   as -> other as
 
 -- | Whether a part of the expression is free of every part the pattern
--- matches; a pattern with no blank matches itself only.
+-- matches; a pattern with no blank matches itself only. A sum or product is
+-- found in a longer one, as WL's @FreeQ@ finds it: @Expand[e, x y]@
+-- distributes over @c + x y z@.
 opaqueTo :: (Kernel :> es) => Expr -> Expr -> Eff es (Expr -> Bool)
 opaqueTo x p = do
   objects <- matchedIn x p
-  pure (\u -> all (freeOf u) objects)
+  pure (\u -> all (freeOfPart u) objects)
+
+-- | 'freeOf', for a sum or product also of a longer one with all its
+-- operands.
+freeOfPart :: Expr -> Expr -> Bool
+freeOfPart u t = case t of
+  Call h ts | h == sPlus || h == sTimes -> go u
+    where
+      go = \case
+        Call g us | g == h -> not (all (`elem` us) ts) && all go us
+        App f as -> go f && all go as
+        _ -> True
+  _ -> freeOf u t
 
 -- | The distinct subexpressions, heads included, that the pattern matches,
 -- in canonical order; the pattern itself when it has no blank.
@@ -193,39 +207,68 @@ matchedIn x p
 collectRule :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
 collectRule e = case args e of
   [x, v] | not (isRule v) -> collectIn x v id
-  [x, v, h] | not (isRule v || isRule h) -> collectIn x v (mkApp h . V.singleton)
+  [x, v, h] | not (isRule v || isOptions h) -> collectIn x v (mkApp h . V.singleton)
   [] -> Nothing <$ message "Collect" "argb" [sym "Collect", Int_ 0, Int_ 2, Int_ 4]
   [_] -> Nothing <$ message "Collect" "argbu" [sym "Collect", Int_ 2, Int_ 4]
   _ -> pure Nothing
   where
     -- an Undefined answer is WL's, with its message, as for Expand
     collectIn x v h =
-      formsOf x v >>= \fs -> procedure (collectShielded h fs) e (apply sList (x : map (apply sList . map fst) fs))
+      formsOf x v >>= \groups -> let fs = reachable groups in procedure (collectShielded h fs) e (apply sList (x : map (apply sList . map fst) fs))
     -- the forms' bases go through 'outsideHeld' with the expression, so that
     -- a form with a held argument, as Hold[x] has, is still found in it
     collectShielded h fs = \case
       Call _ (x : bs) -> collect h (zipWith (\form b -> zip (args b) (map snd form)) fs bs) x
       u -> Right u
 
--- | The forms a @Collect@ variable stands for.
-formsOf :: (Kernel :> es) => Expr -> Expr -> Eff es [Form]
+-- | The forms left once those no term can have are dropped. A product or sum
+-- form is taken out of functions' arguments too, so a form with one there is
+-- no longer found: @Collect[a f[x y] + b f[x y], _Times, h]@ has the form
+-- @x y@, and is @h[a f[x y] + b f[x y]]@. A lone base is dropped for any such
+-- form, and a product or sum for one that comes before it or that the same
+-- pattern matches: by @{a f[x y], x y}@ the first form is kept. All as in WL
+-- 15.0.1, which keeps a form with @x y@ in an exponent or a head.
+reachable :: [[Form]] -> [Form]
+reachable groups = concat (zipWith keep (drop 1 (inits groups)) groups)
+  where
+    keep upTo = filter (\form -> not (any (`shields` form) (if isCompound form then concat upTo else concat groups)))
+    shields p form = isCompound p && not (all (all (`freeOfPart` whole p) . arguments . fst) form)
+    isCompound = \case
+      [(b, _)] -> isSum b
+      _ -> True
+    whole form = case [if k == 1 then b else Power b (mkRational k) | (b, k) <- form] of
+      [b] -> b
+      bs -> Call sTimes bs
+    -- the arguments of the functions in a base, but for those in an exponent
+    arguments = \case
+      Plus ts -> concatMap arguments ts
+      Times ts -> concatMap arguments ts
+      Power b _ -> arguments b
+      App _ as -> V.toList as
+      _ -> []
+
+-- | The forms a @Collect@ variable stands for, those of each element of a
+-- list apart.
+formsOf :: (Kernel :> es) => Expr -> Expr -> Eff es [[Form]]
 formsOf x v = case v of
   Call l vs | l == sList -> concat <$> traverse (formsOf x) vs
   -- a pattern that matches nothing is a form that is absent:
   -- Collect[(1 + x)^2, f[_], h] is h[(1 + x)^2]; a number it matches is
   -- no form, so Collect[2 a + 2 b, _Integer] is the input, as in WL
-  _ | not (isPatternFree v) -> (\os -> [[(o, 1)] | o <- if null os then [v] else os]) . ordNub . map matchedBase . filter (not . numeric) <$> matchedIn x v
+  _ | not (isPatternFree v) -> one . (\os -> if null os then [[(v, 1)]] else os) . ordNub . map matchedForm . filter (not . numeric) <$> matchedIn x v
   Num _ -> pure []
-  _ -> pure [map base (factorsOf v)]
+  _ -> pure (one [map base (factorsOf v)])
   where
+    one = (: [])
     numeric = \case
       Num _ -> True
       _ -> False
     -- a power a pattern matches stands for its base: Collect[e, _^2]
-    -- collects x^4 and x where x^2 is in e, as WL's does
-    matchedBase = \case
-      Power b (Num _) | not (numeric b) -> b
-      o -> o
+    -- collects x^4 and x where x^2 is in e, as WL's does; a product is the
+    -- product form
+    matchedForm = \case
+      Power b (Num _) | not (numeric b) -> [(b, 1)]
+      o -> map base (factorsOf o)
     base = \case
       Power b (Num k) | toRational' k /= 0 -> (b, toRational' k)
       f -> (f, 1)
