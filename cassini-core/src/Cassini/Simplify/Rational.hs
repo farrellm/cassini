@@ -201,6 +201,9 @@ symbolicQuotient u = do
   where
     split f = case f of
       Power _ (Num _) -> Right (f, Int_ 1)
+      -- WL never splits a power of 0: ExpandAll[0^-x/(1 + z)] is its
+      -- input, and the split put 0^0 in the numerator of ExpandAll[y 0^-x]
+      Power (Int_ 0) _ -> Right (f, Int_ 1)
       Power b e | (below@(_ : _), above) <- partition isNegative (summands e) -> do
         n <- plus above >>= power b
         d <- traverse (\t -> times [Int_ (-1), t]) below >>= plus >>= power b

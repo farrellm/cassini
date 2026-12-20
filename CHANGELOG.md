@@ -49,6 +49,9 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 * `Collect` no longer finds a form that has an earlier product or sum form in a function's
   arguments: `Collect[a f[x y] + b f[x y], {x y, f[x y]}]` is its input, as in WL, where it gave
   `(a + b) f[x y]` (DESIGN.md §4.12, regression 0199).
+* `ExpandAll` no longer splits a power of 0 over its exponent's negative terms, as WL does not:
+  `ExpandAll[y 0^-x]` put `0^0` in the numerator and was `Indeterminate`, and
+  `ExpandAll[0^-x/(1 + z)]` was `1/(0^x + 0^x z)` where WL gives its input (regression 0200).
 * `GroebnerBasis` and `PolynomialReduce` no longer let an exponent wrap past a machine word:
   `PolynomialReduce[x^(2^63) y, {y - x^(2^63)}, {y, x}]` had the remainder 1 for `x^(2^64)`. Such a
   call stays unevaluated (DESIGN.md §6.1, regression 0177).
