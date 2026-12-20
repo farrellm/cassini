@@ -1,0 +1,4 @@
+(* A product's negative symbolic powers are expanded into its denominator. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-20. *)
+ExpandAll[Times[Power[E, Times[-1, x]], Plus[1, y], Power[Plus[1, z], -1]]]
+ExpandAll[Times[Power[E, Plus[a, Times[-1, x]]], Power[Plus[1, z], -1]]]
+ExpandAll[Times[Power[E, Times[-1, x]], Plus[1, y]]]

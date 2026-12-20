@@ -2589,22 +2589,33 @@ pinned in `test/Test/Cassini/PolynomialWL.hs`:
   fully expanded, and `Expand[(x + (a + b)^2)^2, x]` keeps `(a + b)^4`. "Free" is structural
   (`freeOf`), so `Expand[(1 + x)^2, x^2]` leaves the square alone, as WL does. A pattern with
   blanks stands for the subexpressions it matches in the input, found by the matcher before the
-  pure procedure runs.
+  pure procedure runs. The test reads a part with its held arguments put back, so `Hold[x]` is
+  found, and is not free of `x` (regression 0183).
+- **Fractional powers** (`expandRootsIn`). `Expand` and `ExpandAll` go past Cohen's procedure, whose
+  result can fail to be expanded where an exponent is a fraction (his (6.43)). A sum to a fraction
+  above 1 gives up its integer part, so `Expand[(1 + x)^(3/2)]` is
+  `Sqrt[1 + x] + x Sqrt[1 + x]`, and a sum that two roots multiply into is expanded again. The
+  trigonometric procedures and the zero test keep `algebraicExpand` (regression 0189).
 - **`ExpandAll`** (`expandAll`) rebuilds bottom up through `nodeE`, heads, function arguments and
   exponents included, and expands each node it rebuilds with its operands known to be expanded,
   as `Expand_trig` does. Unlike `Expand`, it expands denominators. A power to a negative integer
   `-n` is expanded as `1/b^n`. A product is written as Cohen's `Numerator` over his `Denominator`
   (Definition 6.48), the rational's denominator included, and its expanded numerator is
-  distributed over the expanded denominator. So `ExpandAll[1/(2 (1 + x))]` is `1/(2 + 2 x)`, and
-  `ExpandAll[(1 + x)^2/(y (1 + y))]` has three terms over `y + y^2`. A rational power stays:
+  distributed over the expanded denominator. The denominator takes a symbolic exponent's negative
+  terms too, which Cohen's does not: `ExpandAll[E^(a - x)/(1 + z)]` is `E^a/(E^x + E^x z)`
+  (regression 0186). So `ExpandAll[1/(2 (1 + x))]` is `1/(2 + 2 x)`, and
+  `ExpandAll[(1 + x)^2/(y (1 + y))]` has three terms over `y + y^2`. A lone negative rational power stays:
   `ExpandAll[(1 + x)^(-3/2)]` is unchanged. Held arguments stay out of reach, through
   `outsideHeld`, as for `Expand`.
 - **`Collect[e, {f₁, f₂, …}, h]`** (`collect`) groups by the first form and collects each
   coefficient by the rest. `h` is applied to the coefficients the last form leaves, including
   `x^0`'s; with no form at all, the input is returned as it is, without `h`. A form `x^k` divides
   the exponents by `k`, so `x^3` is a group of its own under `x^2`. A product form groups a term
-  only when every base has exactly the form's exponent. A sum form is one opaque base. Only a
-  numeric exponent counts: `x^n`, `Sin[x]` and `Sqrt[1 + x]` are coefficients. A sum is expanded
+  only when every base has exactly the form's exponent; a number in it is one more base, so `2 x` groups `2 x y` and not
+  `x` (regression 0188). A sum form is one opaque base. Only a
+  numeric exponent counts: `x^n`, `Sin[x]` and `Sqrt[1 + x]` are coefficients. A form that is
+  itself a symbolic power counts the rational multiples of its exponent, so `E^(2 x)` is `E^x`'s
+  second power (regression 0185). A sum is expanded
   with respect to the form's bases and its terms grouped. A product is split into its free factors
   and the rest; only the rest is expanded and grouped, and the free factors multiply each group's
   coefficient. That is why `Collect[(a x + b x)/(c + d), x]` is `((a + b) x)/(c + d)`, while the
@@ -2621,7 +2632,8 @@ Each threads its first argument over lists, equations, inequalities, rules and l
 `Expand` does (D50), through `Cassini.Builtins.Held.overFirst`, which is `overList` for a builtin
 with further arguments. Only a call with the right number of arguments before its options is
 threaded, so `Collect[{a, b}]` is one `Collect::argbu` and stays as it is, as in WL (regression
-0180). An option (`Modulus`, `Trig`) is not counted as an argument, and leaves all three
+0180). An option (`Modulus`, `Trig`) is not counted as an argument or taken for `Collect`'s form
+(regression 0184), and leaves all three
 unevaluated, as `Modulus` does elsewhere (D56). A number a `Collect` pattern matches is no form.
 
 **Exponential–trigonometric conversion is not here.** `TrigToExp` and `ExpToTrig` need `I` with
@@ -4183,7 +4195,8 @@ canonical order is positive.
   base's degree, as in WL 15.0.1: `1/Sqrt[1 + x]` has `-1/2` and `(1 + x^2)^n` has `2 n`. The base is
   read as it is written, so `Sqrt[(1 + x)^2 - x^2]` has 1, and a reciprocal in it is a coefficient.
   A symbolic power of the form in such a base (`Sqrt[x + x^n]`) leaves the call unevaluated, since
-  WL's answers there follow no one rule (regression 0182).
+  WL's answers there follow no one rule (regression 0182). A form that is itself a symbolic power
+  has degree 0 in such a base: `Exponent[Sqrt[1 + E^x], E^x]` is 0 (regression 0187).
 - **`Variables`** looks inside sums, products, lists and powers: a rational power contributes its
   base's variables, a symbolic one is a variable unless its base is numeric, and a sum in a
   symbolic exponent splits (`b^(2 c + 2 d)` gives `b^c` and `b^d`).

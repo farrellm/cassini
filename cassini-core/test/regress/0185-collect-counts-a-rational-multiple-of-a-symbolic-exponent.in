@@ -1,0 +1,5 @@
+(* E^(2 x) is the second power of the form E^x, and x^-n the power -1 of x^n. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-20. *)
+Collect[Plus[Times[a, Power[E, Times[2, x]]], Times[b, Power[E, Times[2, x]]], Power[E, x]], Power[E, x]]
+Collect[Plus[Times[a, Power[x, Times[-1, n]]], Times[b, Power[x, Times[-1, n]]]], Power[x, n]]
+Collect[Times[Plus[a, b], Plus[1, Power[E, x]], Plus[1, Power[E, Times[2, x]]]], Power[E, x], h]
+Collect[Plus[Times[c, Power[E, x]], Times[d, Power[E, x]], Power[Plus[1, Power[E, Times[2, x]]], -1]], Power[E, x], h]

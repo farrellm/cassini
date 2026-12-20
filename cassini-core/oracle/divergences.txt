@@ -356,3 +356,13 @@ polynomial 24 D8
 0182-exponent-counts-a-non-integer-power-as-its-exponent-times-the-degree-of-its-base 5 Mathics3
 0182-exponent-counts-a-non-integer-power-as-its-exponent-times-the-degree-of-its-base 6 Mathics3
 0182-exponent-counts-a-non-integer-power-as-its-exponent-times-the-degree-of-its-base 8 Mathics3
+# D56: an option leaves Collect unevaluated; Mathics3 takes it for a form.
+0184-collect-takes-no-option-for-a-form 1 D56
+# Mathics3: it takes x -> y for a form, E^(2 x) for a coefficient of E^x, and
+# 1/Sqrt[1 + Sin[x]] for a coefficient in Exponent; WL 15.0.1 gives this
+# evaluator's answers (through the Wolfram Cloud MCP, 2026-12-20, as the cases
+# say).
+0184-collect-takes-no-option-for-a-form 2 Mathics3
+0185-collect-counts-a-rational-multiple-of-a-symbolic-exponent 3 Mathics3
+0185-collect-counts-a-rational-multiple-of-a-symbolic-exponent 4 Mathics3
+0187-exponent-of-a-symbolic-power-under-a-root-is-zero 3 Mathics3

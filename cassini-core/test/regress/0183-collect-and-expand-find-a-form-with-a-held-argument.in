@@ -1,0 +1,6 @@
+(* Hold[x] is found in the expression though its argument is out of the procedure's reach, and x is found inside Hold[x], so neither call leaves its input as it was. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-20. *)
+Collect[Plus[Times[a, Hold[x]], Times[b, Hold[x]]], Hold[x]]
+Collect[Plus[Times[a, Hold[x]], Times[b, Hold[x]]], Blank[Hold]]
+Expand[Times[Plus[a, b], Power[Plus[1, Hold[x]], 2]], Hold[x]]
+Expand[Times[Plus[a, b], Power[Plus[1, Hold[x]], 2]], x]
+ExpandAll[Times[Plus[a, b], Power[Plus[1, Hold[x]], 2]], Hold[x]]

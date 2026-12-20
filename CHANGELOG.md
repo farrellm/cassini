@@ -20,6 +20,15 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   with a negative exponent or a reciprocal that held the variable, such as `E^-x` or `1/f[x]`; now
   only a form's base under a negative numeric exponent, outside every function, does that, as in
   WL (DESIGN.md §4.12, regressions 0180 and 0181).
+* `Collect`, `Expand` and `ExpandAll` find a form with a held argument, so
+  `Collect[a Hold[x] + b Hold[x], Hold[x]]` is `(a + b) Hold[x]`; `Collect` takes no option for a
+  form, and collects `E^(2 x)` by `E^x`; `ExpandAll[E^-x/(1 + z)]` is `1/(E^x + E^x z)`; and
+  `Exponent[Sqrt[1 + E^x], E^x]` is 0 again, as in WL (DESIGN.md §4.12, §6.5, regressions 0183 to
+  0187).
+* `Collect` takes a form with a number in it, so `Collect[a + 2 x, 2 x, h]` is `h[a] + 2 x h[1]`,
+  where it stayed unevaluated; and `Expand` and `ExpandAll` expand a fractional power above 1, so
+  `Expand[(1 + x)^(3/2)]` is `Sqrt[1 + x] + x Sqrt[1 + x]` (DESIGN.md §4.12, regressions 0188 and
+  0189).
 * `GroebnerBasis` and `PolynomialReduce` no longer let an exponent wrap past a machine word:
   `PolynomialReduce[x^(2^63) y, {y - x^(2^63)}, {y, x}]` had the remainder 1 for `x^(2^64)`. Such a
   call stays unevaluated (DESIGN.md §6.1, regression 0177).
