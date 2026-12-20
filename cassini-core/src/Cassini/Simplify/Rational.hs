@@ -156,13 +156,15 @@ type Form = [(Expr, Rational)]
 -- power of the first form, each group's coefficient collected by the
 -- rest, and @h@ applied to the coefficients the last form leaves; with no
 -- form, the expression as it is. The expression as it is too where a term
--- has a base of a form in a denominator, where WL returns the input whole, as its
--- @Exponent@ stays unevaluated there: a factor to a negative number whose
--- base has the form's base outside every function and symbolic exponent,
+-- has a base of a form in a denominator, where WL returns the input whole, by
+-- a rule of its own: a factor to a negative number whose base has the
+-- form's base outside every function and symbolic exponent,
 -- as @1/(1 + x)@, @1/Sqrt[1 + x]@ and @1/(y + Sqrt[x])@ have @x@. A
 -- reciprocal that has it only inside one, as @1/f[x]@, @1/(1 + E^x)@ and
 -- @1/(c + x^n)@ do, or a symbolic negative exponent, as in @E^-x@ and
--- @x^-n@, is a coefficient.
+-- @x^-n@, is a coefficient. It is not the rule of WL's @Exponent@, which
+-- stays unevaluated for @x + 1/f[x]@, @x + 1/(1 + E^x)@ and
+-- @x + 1/(c + x^n)@, and answers for @x + 1/Sqrt[1 + x]@.
 --
 -- What WL 15.0.1 does, read off its answers on 2026-12-18:
 --
@@ -258,7 +260,7 @@ splitTerm form t = do
       Power b (Num n) | n < NInt 0 && exposes b -> Left Stopped
       _ -> Right (exps, f : rest)
     -- whether a base of the form is in it outside every function and
-    -- symbolic exponent, where WL's Exponent would see it
+    -- symbolic exponent, where WL's Collect stops
     exposes u =
       u `elem` bases || case u of
         Plus ts -> any exposes ts

@@ -346,3 +346,13 @@ polynomial 24 D8
 # call as it is (through the Wolfram Cloud MCP, 2026-12-18, as the case says).
 0180-collect-and-expand-all-thread-only-a-well-formed-call 1 Mathics3
 0180-collect-and-expand-all-thread-only-a-well-formed-call 2 Mathics3
+# Mathics3: Exponent takes a fractional or symbolic power of a sum, and 1/f[x],
+# for a coefficient; WL 15.0.1 gives this evaluator's answers (through the
+# Wolfram Cloud MCP, 2026-12-19, as the case says).
+0182-exponent-counts-a-non-integer-power-as-its-exponent-times-the-degree-of-its-base 1 Mathics3
+0182-exponent-counts-a-non-integer-power-as-its-exponent-times-the-degree-of-its-base 2 Mathics3
+0182-exponent-counts-a-non-integer-power-as-its-exponent-times-the-degree-of-its-base 3 Mathics3
+0182-exponent-counts-a-non-integer-power-as-its-exponent-times-the-degree-of-its-base 4 Mathics3
+0182-exponent-counts-a-non-integer-power-as-its-exponent-times-the-degree-of-its-base 5 Mathics3
+0182-exponent-counts-a-non-integer-power-as-its-exponent-times-the-degree-of-its-base 6 Mathics3
+0182-exponent-counts-a-non-integer-power-as-its-exponent-times-the-degree-of-its-base 8 Mathics3

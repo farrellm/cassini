@@ -4,6 +4,10 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* `Exponent` counts a non-integer power as its exponent times its base's degree, as WL does:
+  `Exponent[Sqrt[1 + x], x]` is `1/2` and `Exponent[(1 + x)^n, x]` is `n`, where both were 0, and
+  `Exponent[1/Sqrt[1 + x], x]` is `-1/2`, where it stayed unevaluated (DESIGN.md §6.5,
+  regression 0182).
 * `Collect`, `ExpandAll` and `Expand`'s second argument, in WL 15.0.1's forms:
   `Collect[a x + b x + c, x]` is `c + (a + b) x`, `ExpandAll[Sin[(1 + x)^2]]` is
   `Sin[1 + 2 x + x^2]`, and `Expand[(a + b) (c + x), x]` is `(a + b) c + (a + b) x`

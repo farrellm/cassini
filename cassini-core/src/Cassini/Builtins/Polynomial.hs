@@ -52,8 +52,10 @@ import Cassini.Poly.Resultant (discriminantIn, resultantIn, resultantLarge)
 import Cassini.Simplify.Automatic (Undefined)
 import Cassini.Simplify.Rational (Form, algebraicExpand, algebraicExpandIn, collect, expandAll)
 import Cassini.Structure (freeOf)
+import Data.Foldable (foldrM)
 import Data.List (dropWhileEnd)
 import Data.Map.Strict qualified as Map
+import Data.Semigroup (Max (..))
 import Data.Semiring qualified as S
 import Data.Set qualified as Set
 import Data.Vector qualified as V
@@ -540,10 +542,12 @@ coefficientRule call = case args call of
 -- | @Exponent[expr, form, h]@: @h@ applied to the distinct exponents of the
 -- form in the terms of the expansion, @Max@ by default; of 0, @h[]@, which
 -- for @Max@ is @-Infinity@ (@Exponent[0, x, List]@ is @{}@, as in WL).
--- Any other factor counts as a coefficient, as in WL
--- (@Exponent[1 + x^x^x, x^x, List]@ is @{0}@), except a denominator that
--- contains the form, which leaves the call unevaluated, as WL's
--- @Exponent[(1 + x^2)/(1 + x), x]@ is. An option, WL's @Modulus@, leaves it
+-- A non-integer power, which expanding leaves, counts its exponent times
+-- its base's 'degreeIn': @Exponent[1/Sqrt[1 + x], x]@ is @-1/2@ and
+-- @Exponent[(1 + x^2)^n, x]@ is @2 n@. Any other factor counts as a
+-- coefficient, as in WL (@Exponent[1 + x^x^x, x^x, List]@ is @{0}@), except
+-- a denominator that contains the form, which leaves the call unevaluated,
+-- as WL's @Exponent[(1 + x^2)/(1 + x), x]@ is. An option, WL's @Modulus@, leaves it
 -- unevaluated, where it was taken for @h@.
 exponentRule :: [Expr] -> Maybe Expr
 exponentRule = \case
@@ -563,17 +567,44 @@ exponentRule = \case
       Call p _ | p == sPlus || p == sTimes -> Nothing
       _ -> Just (form, 1)
     termExponent base k t = do
-      let (symbolic, numeric, rest) = foldr (classify base) ([], 0, []) (factorsOf t)
-      guard (not (any (\f -> isDenominator f && not (freeOf f base)) rest))
+      (symbolic, numeric) <- foldrM (classify base) ([], 0) (factorsOf t)
       let n = mkRational (numeric / k)
       Just $ case symbolic of
         [] -> n
         ss -> Plus (n : [Times [mkRational (recip k), s] | s <- ss])
-    classify base f (ss, n, rest) = case f of
-      _ | f == base -> (ss, n + 1, rest)
-      Power b (Num e) | b == base -> (ss, n + toRational' e, rest)
-      Power b s | b == base -> (s : ss, n, rest)
-      _ -> (ss, n, f : rest)
+    classify base f (ss, n) = case f of
+      _ | f == base -> Just (ss, n + 1)
+      Power b (Num e) | b == base -> Just (ss, n + toRational' e)
+      Power b s | b == base -> Just (s : ss, n)
+      Power _ (Int_ _) -> coefficient
+      Power b (Num e) -> (\d -> (ss, n + d * toRational' e)) <$> degreeIn base b
+      Power b s ->
+        degreeIn base b >>= \d -> case freeOf s base of
+          True -> Just (if d == 0 then ss else Times [mkRational d, s] : ss, n)
+          False -> guard (d == 0) *> coefficient
+      _ -> coefficient
+      where
+        coefficient = (ss, n) <$ guard (not (isDenominator f && not (freeOf f base)))
+
+-- | The degree in a base of what is under a non-integer power, read as it is
+-- written, not expanded: WL 15.0.1's @Exponent[Sqrt[(1 + x)^2 - x^2], x]@ is
+-- 1. A reciprocal of anything but the base is a coefficient, so
+-- @Sqrt[x^3/(1 + x)^2]@ has @3/2@. 'Nothing' for a symbolic power of
+-- something with the base in it, where WL's answers follow no one rule:
+-- @Sqrt[x + x^n]@ has @1/2@ but @Sqrt[x y + x^(2 + n)]@ has @(2 + n)/2@.
+degreeIn :: Expr -> Expr -> Maybe Rational
+degreeIn base = go
+  where
+    go u
+      | u == base = Just 1
+      | otherwise = case u of
+          Plus ts -> traverse go ts <&> maybe 0 getMax . foldMap (Just . Max)
+          Times fs -> sum <$> traverse go fs
+          Power b (Num k) | b == base -> Just (toRational' k)
+          Power _ (Int_ k) | k < 0 -> Just 0
+          Power b (Num k) -> (toRational' k *) <$> go b
+          Power b _ -> go b >>= \d -> 0 <$ guard (d == 0)
+          _ -> Just 0
 
 -- * Variables
 

@@ -2609,10 +2609,12 @@ pinned in `test/Test/Cassini/PolynomialWL.hs`:
   and the rest; only the rest is expanded and grouped, and the free factors multiply each group's
   coefficient. That is why `Collect[(a x + b x)/(c + d), x]` is `((a + b) x)/(c + d)`, while the
   same product inside a sum gives `a/(c + d) + b/(c + d)`. A term with a base in a denominator, at
-  any level of the recursion, makes `Collect` return its input whole, as WL's `Exponent` stays
-  unevaluated there. In a denominator means under a negative numeric exponent and outside every
+  any level of the recursion, makes `Collect` return its input whole. In a denominator means under a negative numeric exponent and outside every
   function and symbolic exponent: `1/(1 + x)` and `1/Sqrt[1 + x]` stop it, while `1/f[x]`,
   `1/(1 + E^x)`, `E^-x` and `x^-n` are coefficients, as in WL (regression 0181).
+  This is not `Exponent`'s rule (§6.5), and the two are not to be merged: for `x` plus `1/f[x]`,
+  `1/(1 + E^x)` or `1/(c + x^n)` WL's `Exponent` stays unevaluated where its `Collect` collects,
+  and for `x + 1/Sqrt[1 + x]` it answers where `Collect` stops.
 
 Neither `Collect` nor `ExpandAll` is `Listable` in WL (both are `{Protected}`), and neither is here.
 Each threads its first argument over lists, equations, inequalities, rules and logic heads, as
@@ -4177,7 +4179,11 @@ canonical order is positive.
   discriminant of a non-zero constant `c` is `1/c^2`, WL's answer outside the polynomial ring.
 - **`Coefficient`** and **`Exponent`** read the expansion's terms; a denominator containing the form
   leaves `Exponent` unevaluated, and any other factor is a coefficient. `Exponent[0, x, h]` is `h[]`,
-  `-Infinity` for `Max`.
+  `-Infinity` for `Max`. A non-integer power, which expanding leaves, counts its exponent times its
+  base's degree, as in WL 15.0.1: `1/Sqrt[1 + x]` has `-1/2` and `(1 + x^2)^n` has `2 n`. The base is
+  read as it is written, so `Sqrt[(1 + x)^2 - x^2]` has 1, and a reciprocal in it is a coefficient.
+  A symbolic power of the form in such a base (`Sqrt[x + x^n]`) leaves the call unevaluated, since
+  WL's answers there follow no one rule (regression 0182).
 - **`Variables`** looks inside sums, products, lists and powers: a rational power contributes its
   base's variables, a symbolic one is a variable unless its base is numeric, and a sum in a
   symbolic exponent splits (`b^(2 c + 2 d)` gives `b^c` and `b^d`).
