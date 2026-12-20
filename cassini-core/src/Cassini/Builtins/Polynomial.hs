@@ -214,13 +214,18 @@ formsOf x v = case v of
   -- a pattern that matches nothing is a form that is absent:
   -- Collect[(1 + x)^2, f[_], h] is h[(1 + x)^2]; a number it matches is
   -- no form, so Collect[2 a + 2 b, _Integer] is the input, as in WL
-  _ | not (isPatternFree v) -> (\os -> [[(o, 1)] | o <- if null os then [v] else os]) . filter (not . numeric) <$> matchedIn x v
+  _ | not (isPatternFree v) -> (\os -> [[(o, 1)] | o <- if null os then [v] else os]) . ordNub . map matchedBase . filter (not . numeric) <$> matchedIn x v
   Num _ -> pure []
   _ -> pure [map base (factorsOf v)]
   where
     numeric = \case
       Num _ -> True
       _ -> False
+    -- a power a pattern matches stands for its base: Collect[e, _^2]
+    -- collects x^4 and x where x^2 is in e, as WL's does
+    matchedBase = \case
+      Power b (Num _) | not (numeric b) -> b
+      o -> o
     base = \case
       Power b (Num k) | toRational' k /= 0 -> (b, toRational' k)
       f -> (f, 1)

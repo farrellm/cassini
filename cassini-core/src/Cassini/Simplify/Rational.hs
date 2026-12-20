@@ -239,11 +239,13 @@ type Form = [(Expr, Rational)]
 --   each group's coefficient, so @Collect[(a x + b x)/(c + d), x]@ is
 --   @((a + b) x)/(c + d)@, where @Collect[(a x + b x)/(c + d) + e x, x]@ has
 --   the coefficient @a/(c + d) + b/(c + d) + e@.
--- * Only a number as the exponent of a base counts: a term's power of the
+-- * Only a number as the exponent of a base counts, an integer in a sum
+--   included, so @x^(1 + n)@ is @x@ times @x^n@: a term's power of the
 --   form is its exponent over the form's. @x^n@, @Sin[x]@ and
 --   @Sqrt[1 + x]@ are coefficients, of @x^0@ where nothing else is.
 -- * A form that is a symbolic power counts the rational multiples of its
---   exponent: @Collect[a E^(2 x) + b E^(2 x), E^x]@ is @(a + b) E^(2 x)@.
+--   exponent, in a sum too: @Collect[a E^(2 x) + b E^(2 x), E^x]@ is
+--   @(a + b) E^(2 x)@, and @E^(x + y)@ is @E^x@ times @E^y@.
 -- * A product form groups a term only where every base has exactly the
 --   form's exponent: @Collect[x + a x y + x^2 y^2, x y, h]@ is
 --   @x y h[a] + h[x + x^2 y^2]@. One with a number in it is found only
@@ -253,6 +255,7 @@ type Form = [(Expr, Rational)]
 --   @Collect[a (1 + x) + b (1 + x), 1 + x]@ is @(a + b) (1 + x)@.
 -- * @h@ reaches each group there is, @x^0@'s included, and 0 when there is
 --   none: @Collect[x, x, h]@ is @x h[1]@ and @Collect[0, x, h]@ is @h[0]@.
+--   A group whose terms cancel is left out.
 collect :: (Expr -> Expr) -> [Form] -> Expr -> Either Undefined Expr
 collect h forms e = case forms of
   [] -> Right e
@@ -280,9 +283,40 @@ freeOfBase u b
   | otherwise = go u
   where
     go v =
-      (fst <$> symbolicMultiple v) /= Just b && case v of
+      (fst <$> symbolicMultiple v) /= Just b && isNothing (splitExponent b v) && case v of
         App h as -> go h && all go as
         _ -> True
+
+-- | A power whose exponent is a sum, as a form's base to a number and what
+-- is left of the sum: for @x@, @x^(1 + n)@ is @x@ times @x^n@, and for @E^x@,
+-- @E^(2 x + y)@ is @(E^x)^2@ times @E^y@. The number a plain base takes is an
+-- integer: WL 15.0.1 keeps @x^(1/2 + n)@ whole.
+splitExponent :: Expr -> Expr -> Maybe (Rational, Either Undefined Expr)
+splitExponent b = \case
+  Power c (Plus ts) -> case b of
+    _ | b == c, (Int_ k : _, others) <- partition isInteger ts -> Just (toRational k, rest c others)
+    Power c' s
+      | c' == c,
+        isJust (symbolicMultiple b) -> do
+          let parts = map multiple (summands s)
+              shared = map multiple ts
+          (k, s') <- listToMaybe parts
+          q <- (/ k) . fst <$> find ((== s') . snd) shared
+          let wanted = map (first (* q)) parts
+          guard (all (`elem` shared) wanted)
+          Just (q, rest c [t | (t, m) <- zip ts shared, m `notElem` wanted])
+    _ -> Nothing
+  _ -> Nothing
+  where
+    rest c others = plus others >>= power c
+    isInteger = \case
+      Int_ _ -> True
+      _ -> False
+    multiple = \case
+      Num k -> (toRational' k, Int_ 1)
+      Times [Num k, t] -> (toRational' k, t)
+      Times (Num k : fs) -> (toRational' k, Times fs)
+      t -> (1, t)
 
 -- | A collection's outcome: a base in a denominator stops it.
 data Stop = Stopped | Met Undefined
@@ -295,14 +329,13 @@ collectBy h forms e = case forms of
   [] -> Right (h e)
   form : rest -> do
     groups <- grouped form e
-    if null groups
-      then collectBy h rest (Int_ 0)
-      else do
-        ts <- forM groups $ \(g, c) -> do
-          c' <- collectBy h rest c
-          p <- met (formPower form g)
-          met (times [p, c'])
-        met (plus ts)
+    -- a group whose terms cancel is no group, so h does not reach it; 0
+    -- itself is one, as Collect[0, x, h] is h[0]
+    ts <- forM (filter (\(_, c) -> c /= Int_ 0 || e == Int_ 0) groups) $ \(g, c) -> do
+      c' <- collectBy h rest c
+      p <- met (formPower form g)
+      met (times [p, c'])
+    met (plus ts)
 
 -- | The form to a power, as its bases' powers: @x^2@ to @3/2@ is @x^3@.
 formPower :: Form -> Rational -> Either Undefined Expr
@@ -373,12 +406,17 @@ splitTerm form t = do
       -- a root of a symbolic power is not that power's multiple: Sqrt[E^x]
       Power b (Num n) | b `elem` bases, isNothing (symbolicMultiple b) -> Right (Map.insertWith (+) b (toRational' n) exps, rest)
       _ | Just (b, q) <- symbolicMultiple f, b `elem` bases -> Right (Map.insertWith (+) b q exps, rest)
+      _ | Just (b, q, r) <- splitOff f -> (\r' -> (Map.insertWith (+) b q exps, r' : rest)) <$> met r
       Power b (Num n) | n < NInt 0 && exposes b -> Left Stopped
       _ -> Right (exps, f : rest)
+    -- only a form of one base takes part of an exponent: x^(1 + n) y has no x y
+    splitOff u = case bases of
+      [b] -> (\(q, r) -> (b, q, r)) <$> splitExponent b u
+      _ -> Nothing
     -- whether a base of the form is in it outside every function and
     -- symbolic exponent, where WL's Collect stops
     exposes u =
-      found u || maybe False ((`elem` bases) . fst) (symbolicMultiple u) || case u of
+      found u || maybe False ((`elem` bases) . fst) (symbolicMultiple u) || isJust (splitOff u) || case u of
         Plus ts -> any exposes ts
         Times fs -> any exposes fs
         Power b (Num _) -> exposes b

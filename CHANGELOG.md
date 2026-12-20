@@ -29,6 +29,14 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   where it stayed unevaluated; and `Expand` and `ExpandAll` expand a fractional power above 1, so
   `Expand[(1 + x)^(3/2)]` is `Sqrt[1 + x] + x Sqrt[1 + x]` (DESIGN.md §4.12, regressions 0188 and
   0189).
+* `Collect` leaves out a group whose terms cancel, where its third argument gave `h[0] x`; takes a
+  power that a pattern matches for its base, so `Collect[a x^2 + b x^2 + x^4, _^2, h]` is
+  `h[a + b] x^2 + h[1] x^4`; and takes the form out of an exponent that is a sum, so
+  `Collect[a x^(1 + n) + b x^(1 + n), x]` is `x (a x^n + b x^n)` (DESIGN.md §4.12, regressions 0190
+  to 0192).
+* `Integrate` gives one term for a fractional power of a linear argument again:
+  `Integrate[(a + b x)^(7/3), x]` was a sum of nested terms once `Expand` expanded such a power
+  (DESIGN.md §6.2, regression 0193).
 * `GroebnerBasis` and `PolynomialReduce` no longer let an exponent wrap past a machine word:
   `PolynomialReduce[x^(2^63) y, {y - x^(2^63)}, {y, x}]` had the remainder 1 for `x^(2^64)`. Such a
   call stays unevaluated (DESIGN.md §6.1, regression 0177).

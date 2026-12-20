@@ -366,3 +366,20 @@ polynomial 24 D8
 0185-collect-counts-a-rational-multiple-of-a-symbolic-exponent 3 Mathics3
 0185-collect-counts-a-rational-multiple-of-a-symbolic-exponent 4 Mathics3
 0187-exponent-of-a-symbolic-power-under-a-root-is-zero 3 Mathics3
+# Mathics3: Collect applies h to a coefficient that cancelled to 0, takes a
+# power a pattern matches for the form itself, and leaves x^(1 + n) and
+# E^(x + y) whole; WL 15.0.1 gives this evaluator's answers (through the
+# Wolfram Cloud MCP, 2026-12-20, as the cases say).
+0190-collect-leaves-out-a-group-whose-terms-cancel 1 Mathics3
+0190-collect-leaves-out-a-group-whose-terms-cancel 2 Mathics3
+0190-collect-leaves-out-a-group-whose-terms-cancel 3 Mathics3
+0191-collect-by-a-pattern-takes-a-matched-power-for-its-base 1 Mathics3
+0191-collect-by-a-pattern-takes-a-matched-power-for-its-base 2 Mathics3
+0192-collect-takes-the-form-out-of-an-exponent-that-is-a-sum 2 Mathics3
+0192-collect-takes-the-form-out-of-an-exponent-that-is-a-sum 3 Mathics3
+0192-collect-takes-the-form-out-of-an-exponent-that-is-a-sum 4 Mathics3
+0192-collect-takes-the-form-out-of-an-exponent-that-is-a-sum 5 Mathics3
+# Mathics3: it gives a Piecewise over b != 0; this is the generic answer (D22),
+# WL 15.0.1's (2 (a + b x)^(5/2) (-2 a + 5 b x))/(35 b^2) in another form
+# (through the Wolfram Cloud MCP, 2026-12-20).
+0193-integrate-takes-a-root-of-a-linear-power-whole 2 Mathics3

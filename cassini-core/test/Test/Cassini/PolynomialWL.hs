@@ -119,6 +119,28 @@ answers =
     ("Collect[2 x + 1/(1 + x), 2 x, h]", "2*x*h[1] + h[(1 + x)^(-1)]"),
     ("Collect[2/x + 1, 2 x, h]", "h[1 + 2/x]"),
     ("Collect[x/2 + a, x/2, h]", "(x*h[1])/2 + h[a]"),
+    -- a group whose terms cancel is left out
+    ("Collect[(a + b) x - a x - b x + c, x, h]", "h[c]"),
+    ("Collect[(a + b) x - a x - b x, x, h]", "0"),
+    ("Collect[(a + b) x y - a x y - b x y + c y, {x, y}, h]", "y*h[c]"),
+    ("Collect[(a + b) (1 + x) - a - b, x, h]", "x*h[a + b]"),
+    ("Collect[(1 + x)^2 - 1 - 2 x - x^2, x, h]", "0"),
+    -- a power a pattern matches stands for its base
+    ("Collect[a x^2 + b x^2 + x^4, _^2, h]", "x^4*h[1] + x^2*h[a + b]"),
+    ("Collect[a x^2 + b x^2 + c x + d x, _^2, h]", "x^2*h[a + b] + x*h[c + d]"),
+    ("Collect[a/x^2 + b/x^2 + c/x + d/x, _^-2, h]", "h[a + b]/x^2 + h[c + d]/x"),
+    ("Collect[a x^n + b x^n + c x + d x, _^n, h]", "x^n*h[a + b] + h[c*x + d*x]"),
+    ("Collect[a x^2 y^2 + b x^2 y^2, _^2, h]", "x^2*y^2*h[a + b]"),
+    -- part of an exponent that is a sum
+    ("Collect[a x^(n + 1) + b x^(n + 1), x]", "x*(a*x^n + b*x^n)"),
+    ("Collect[a x^(n - 1) + b x^(n - 1), x, h]", "h[a*x^n + b*x^n]/x"),
+    ("Collect[x^(n + 1/2) + x^(n + 1/2) a, x, h]", "h[x^(1/2 + n) + a*x^(1/2 + n)]"),
+    ("Collect[a x^(2 n + 1) + b x^n, x^n, h]", "x^n*h[b] + x^(2*n)*h[a*x]"),
+    ("Collect[a E^(x + y) + b E^(x + y) + c E^(2 x + y), E^x, h]", "E^(2*x)*h[c*E^y] + E^x*h[a*E^y + b*E^y]"),
+    ("Collect[(a + b) E^(x + y), E^x, h]", "E^x*h[(a + b)*E^y]"),
+    ("Collect[a E^(x + y + z) + b E^(x + y + z), E^(x + y), h]", "E^(x + y)*h[a*E^z + b*E^z]"),
+    ("Collect[a x + x^(n + 1) y, x y, h]", "h[a*x + x^(1 + n)*y]"),
+    ("Collect[1/(x^(n + 1) + c) + a x + b x, x, h]", "a*x + b*x + (c + x^(1 + n))^(-1)"),
     -- Expand's second argument (A1): a part free of what the pattern matches
     -- is left alone, and not distributed over
     ("Expand[(a + b) (c + x), x]", "(a + b)*c + (a + b)*x"),

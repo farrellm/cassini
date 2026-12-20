@@ -1,0 +1,5 @@
+(* A power of the form whose coefficient cancels to 0 is no group, so the third argument is not applied to it, where h[0] x was left; Collect[0, x, h] is still h[0]. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-20. *)
+Collect[Plus[c, Times[Plus[a, b], x], Times[-1, a, x], Times[-1, b, x]], x, h]
+Collect[Plus[Times[Plus[a, b], x, y], Times[-1, a, x, y], Times[-1, b, x, y], Times[c, y]], List[x, y], h]
+Collect[Plus[Times[Plus[a, b], x], Times[-1, a, x], Times[-1, b, x]], x, h]
+Collect[0, x, h]

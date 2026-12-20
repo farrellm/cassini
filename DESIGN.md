@@ -2613,9 +2613,11 @@ pinned in `test/Test/Cassini/PolynomialWL.hs`:
   the exponents by `k`, so `x^3` is a group of its own under `x^2`. A product form groups a term
   only when every base has exactly the form's exponent; a number in it is one more base, so `2 x` groups `2 x y` and not
   `x` (regression 0188). A sum form is one opaque base. Only a
-  numeric exponent counts: `x^n`, `Sin[x]` and `Sqrt[1 + x]` are coefficients. A form that is
+  numeric exponent counts, an integer in a sum included, so `x^(1 + n)` is `x` times `x^n`: `x^n`, `Sin[x]` and `Sqrt[1 + x]` are coefficients. A form that is
   itself a symbolic power counts the rational multiples of its exponent, so `E^(2 x)` is `E^x`'s
-  second power (regression 0185). A sum is expanded
+  second power (regression 0185), and `E^(x + y)` is `E^x` times `E^y` (regression 0192). A group
+  whose terms cancel is left out, `h` and all (regression 0190). A power a pattern matches stands
+  for its base, so `_^2` groups by `x` where it matches `x^2` (regression 0191). A sum is expanded
   with respect to the form's bases and its terms grouped. A product is split into its free factors
   and the rest; only the rest is expanded and grouped, and the free factors multiply each group's
   coefficient. That is why `Collect[(a x + b x)/(c + d), x]` is `((a + b) x)/(c + d)`, while the
@@ -3901,12 +3903,16 @@ rule index and the ladder (§4.2, §4.5) are the rewriting engine and there is n
 - **Order** is the ladder's: within the built-in rung, specificity, then definition order. Rubi
   orders its rules by hand; here the conditions are written to be exclusive where order would
   matter, and the catch-alls (`Int[u_, x_Symbol]` that rewrites `Tan`, `Cot`, `Sec` and `Csc`
-  into sines and cosines, that linearizes by `TrigReduce`, or that expands) are the least specific.
+  into sines and cosines, that linearizes by `TrigReduce`, or that expands) have one blank, so they
+  are tried before any rule with more, such as `Int[v_^m_., x_Symbol]`. Each must therefore leave
+  alone what those rules take: the one that expands does so by `ExpandIntegerPowers`, since
+  `Expand` would split `(a + b x)^(7/3)` into roots (regression 0193).
 - **The side-condition vocabulary** is natives in the same context: `IntegerQ`, `OddQ`, `EvenQ`,
   `IGtQ`, `ILtQ` on integers; `EqQ` and `NeQ` by `isZero` of the difference (§5.6), so `NeQ[m, -1]`
   holds for a symbol `m`; `LinQ` and `PolyQ`, a polynomial of degree 1 and any polynomial in `x`;
   `TrigPowersQ` and `TrigQuotientQ`, which say whether `TrigReduce` or a substitution takes a
-  product of sines and cosines; and `FreeFactors` and `NonfreeFactors`. They are WL's names where
+  product of sines and cosines; `ExpandIntegerPowers`, which is `Expand` without its expansion of
+  roots (§4.12); and `FreeFactors` and `NonfreeFactors`. They are WL's names where
   WL has the predicate, but never WL's symbols: `System`IntegerQ` is not defined, and a
   vocabulary name resolves to its own context whatever the registry later defines.
 - **`Integrate[f, x]` tries tier 2 first**, then evaluates `Int[f, x]`; the answer is the
@@ -6185,7 +6191,7 @@ and `ExpandAll[e, patt]`, and `Expand`'s second argument, which D48 had listed a
 three are in `Cassini.Builtins.Polynomial` over `Cassini.Simplify.Rational`, in WL 15.0.1's forms
 (§4.12).
 
-- **Tests.** `test/Test/Cassini/PolynomialWL.hs` gains 139 answers of WL 15.0.1: 93 for `Collect`,
+- **Tests.** `test/Test/Cassini/PolynomialWL.hs` gains 158 answers of WL 15.0.1: 112 for `Collect`,
   19 for `Expand`'s second argument and 27 for `ExpandAll`. Four laws join `Simplify.Trig`'s rows
   in `test/Test/Cassini/Simplify/Trig.hs`. With nothing opaque, `algebraicExpandIn` is
   `algebraicExpand`. Expansion with respect to `x`, `expandAll` and `Collect` by `x` and by
