@@ -39,13 +39,12 @@ where
 
 import Cassini.Core.Expr (Expr, mkRational, pattern App, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Times)
 import Cassini.Number (Number (NInt, NRat), toRational')
-import Cassini.Simplify.Automatic (Undefined)
-import Cassini.Simplify.Elementary (everyNode, plus, power, rebuildArgs, times)
+import Cassini.Simplify.Automatic (Undefined, factors, summands)
+import Cassini.Simplify.Elementary (everyNode, plus, power, rebuildArgs, subterms, times)
 import Cassini.Structure (freeOf)
 import Data.HashSet qualified as HashSet
 import Data.List (partition)
 import Data.Map.Strict qualified as Map
-import Data.Vector qualified as V
 
 -- $setup
 -- >>> import Cassini.Core.Expr (apply, mkNumber, mkSymbol)
@@ -67,18 +66,7 @@ algebraicExpand = algebraicExpandFrom HashSet.empty
 -- the expanded operands of the node it has just rebuilt, so that each node
 -- costs what the rebuilding made new, not the whole subtree again.
 algebraicExpandFrom :: HashSet Expr -> Expr -> Either Undefined Expr
-algebraicExpandFrom known = go
-  where
-    go u
-      | HashSet.member u known = Right u
-      | otherwise = case u of
-          Plus ts -> traverse go ts >>= plus
-          Times (f : fs) -> do
-            f' <- go f
-            fs' <- traverse go fs
-            foldlM expandProduct f' fs'
-          Power b (Int_ n) | n >= 2 -> go b >>= (`expandPower` n)
-          _ -> Right u
+algebraicExpandFrom = algebraicExpandInFrom (const False)
 
 -- | WL's @Expand[expr, patt]@: 'algebraicExpand', except that a subterm
 -- the predicate holds of, one free of what the pattern matched, is left as
@@ -109,12 +97,17 @@ algebraicExpandInFrom opaque known = go
           _ -> Right u
 
 -- | 'expandProduct', distributing only over a sum the predicate does not
--- hold of.
+-- hold of. Each operand is tested once: the terms of a sum are no sums.
 expandProductIn :: (Expr -> Bool) -> Expr -> Expr -> Either Undefined Expr
-expandProductIn opaque r s = case (r, s) of
-  (Plus ts, _) | not (opaque r) -> traverse (\t -> expandProductIn opaque t s) ts >>= plus
-  (_, Plus _) | not (opaque s) -> expandProductIn opaque s r
-  _ -> times [r, s]
+expandProductIn opaque r s = case (open r, open s) of
+  (Just rs, Just ss) -> traverse (\t -> traverse (\u -> times [t, u]) ss >>= plus) rs >>= plus
+  (Just rs, Nothing) -> traverse (\t -> times [t, s]) rs >>= plus
+  (Nothing, Just ss) -> traverse (\u -> times [r, u]) ss >>= plus
+  (Nothing, Nothing) -> times [r, s]
+  where
+    open = \case
+      u@(Plus ts) | not (opaque u) -> Just ts
+      _ -> Nothing
 
 -- | WL's @ExpandAll@: 'algebraicExpandIn' at every node, bottom up, through
 -- heads, function arguments and exponents, leaving alone a subterm the
@@ -140,7 +133,9 @@ expandAll opaque = go
             power d (Int_ (-1))
           App h as -> do
             (as', r) <- rebuildArgs go h as
-            let expand = algebraicExpandInFrom opaque (HashSet.fromList (V.toList as'))
+            -- the rebuilt operands, and their terms and factors, are expanded
+            let known = subterms 1 as'
+                expand = algebraicExpandInFrom opaque known
             case r of
               Times _ -> do
                 d <- denominator' r
@@ -148,7 +143,7 @@ expandAll opaque = go
                   then expand r
                   else do
                     n <- numerator' r >>= expand
-                    d' <- algebraicExpandIn opaque d >>= (`power` Int_ (-1))
+                    d' <- algebraicExpandInFrom opaque known d >>= (`power` Int_ (-1))
                     expandProductIn opaque n d'
               _ -> expand r
           _ -> Right u
@@ -160,8 +155,8 @@ type Form = [(Expr, Rational)]
 -- | WL's @Collect[expr, {form₁, form₂, …}, h]@: the terms grouped by their
 -- power of the first form, each group's coefficient collected by the
 -- rest, and @h@ applied to the coefficients the last form leaves; with no
--- form, the expression as it is. 'Nothing' where a term has a base of a
--- form in a denominator, where WL returns the input whole, as its
+-- form, the expression as it is. The expression as it is too where a term
+-- has a base of a form in a denominator, where WL returns the input whole, as its
 -- @Exponent@ stays unevaluated there: a factor to a negative number whose
 -- base has the form's base outside every function and symbolic exponent,
 -- as @1/(1 + x)@, @1/Sqrt[1 + x]@ and @1/(y + Sqrt[x])@ have @x@. A
@@ -190,19 +185,16 @@ type Form = [(Expr, Rational)]
 --   @Collect[a (1 + x) + b (1 + x), 1 + x]@ is @(a + b) (1 + x)@.
 -- * @h@ reaches each group there is, @x^0@'s included, and 0 when there is
 --   none: @Collect[x, x, h]@ is @x h[1]@ and @Collect[0, x, h]@ is @h[0]@.
-collect :: (Expr -> Expr) -> [Form] -> Expr -> Either Undefined (Maybe Expr)
+collect :: (Expr -> Expr) -> [Form] -> Expr -> Either Undefined Expr
 collect h forms e = case forms of
-  [] -> Right (Just e)
-  _ -> runCollect (collectBy h forms e)
+  [] -> Right e
+  _ -> case collectBy h forms e of
+    Right r -> Right r
+    Left Stopped -> Right e
+    Left (Met u) -> Left u
 
 -- | A collection's outcome: a base in a denominator stops it.
 data Stop = Stopped | Met Undefined
-
-runCollect :: Either Stop Expr -> Either Undefined (Maybe Expr)
-runCollect = \case
-  Right r -> Right (Just r)
-  Left Stopped -> Right Nothing
-  Left (Met u) -> Left u
 
 met :: Either Undefined a -> Either Stop a
 met = first Met
@@ -230,48 +222,36 @@ formPower form g
 -- | The expression's terms grouped by their power of the form, in
 -- increasing order, each with its coefficient.
 grouped :: Form -> Expr -> Either Stop [(Rational, Expr)]
-grouped form e = do
-  parts <- case e of
-    Times _ | e `notElem` bases -> term e
-    _ -> do
-      r <- met (algebraicExpandIn atomic e)
-      map (second pure) <$> traverse (splitTerm form) (termsOf r)
-  traverse (\(g, cs) -> (g,) <$> met (plus cs)) (Map.toAscList (Map.fromListWith (flip (<>)) parts))
+grouped form e = case e of
+  Times _ | e `notElem` bases -> case partition free (factors e) of
+    (_, []) -> Right [(0, e)]
+    (fs, gs) -> do
+      groups <- met (times gs >>= algebraicExpandIn atomic) >>= split
+      traverse (\(g, c) -> (g,) <$> met (times (fs <> [c]))) groups
+  _ -> met (algebraicExpandIn atomic e) >>= split
   where
     bases = map fst form
     free u = all (freeOf u) bases
     atomic u = u `elem` bases || free u
-    termsOf = \case
-      u@(Plus ts) | u `notElem` bases -> ts
-      u -> [u]
-    factorsOf' = \case
-      Times fs -> fs
-      u -> [u]
-    term t = case partition free (factorsOf' t) of
-      (_, []) -> Right [(0, [t])]
-      (fs, gs) -> do
-        r <- met (times gs >>= algebraicExpandIn atomic)
-        split <- traverse (splitTerm form) (termsOf r)
-        forM (Map.toList (Map.fromListWith (flip (<>)) [(g, [c]) | (g, c) <- split])) $ \(g, cs) -> do
-          c <- met (plus cs >>= \s -> times (fs <> [s]))
-          pure (g, [c])
+    terms u = if u `elem` bases then [u] else summands u
+    -- each group's terms are summed by 'plus', so their order is no matter
+    split r = do
+      parts <- traverse (splitTerm form) (terms r)
+      traverse (\(g, cs) -> (g,) <$> met (plus cs)) (Map.toAscList (Map.fromListWith (<>) [(g, [c]) | (g, c) <- parts]))
 
 -- | A term's power of the form and its coefficient.
 splitTerm :: Form -> Expr -> Either Stop (Rational, Expr)
 splitTerm form t = do
   (exps, rest) <- foldlM step (Map.empty, []) (factors t)
   let ratios = [Map.findWithDefault 0 b exps / k | (b, k) <- form]
-  case (ratios, form) of
-    _ | Map.null (Map.filter (/= 0) exps) -> Right (0, t)
-    ([g], _) -> (g,) <$> met (times (reverse rest))
+  case ratios of
+    _ | all (== 0) exps -> Right (0, t)
+    [g] -> (g,) <$> met (times (reverse rest))
     -- a product form: only its own exponents count
     _ | all (== 1) ratios -> (1,) <$> met (times (reverse rest))
     _ -> Right (0, t)
   where
     bases = map fst form
-    factors = \case
-      Times fs -> fs
-      u -> [u]
     step (exps, rest) f = case f of
       _ | f `elem` bases -> Right (Map.insertWith (+) f 1 exps, rest)
       Power b (Num n) | b `elem` bases -> Right (Map.insertWith (+) b (toRational' n) exps, rest)
@@ -300,10 +280,7 @@ expandMainOp u = case u of
 -- | Cohen's @Expand_product@: the expanded product of two expanded
 -- expressions.
 expandProduct :: Expr -> Expr -> Either Undefined Expr
-expandProduct r s = case (r, s) of
-  (Plus ts, _) -> traverse (`expandProduct` s) ts >>= plus
-  (_, Plus _) -> expandProduct s r
-  _ -> times [r, s]
+expandProduct = expandProductIn (const False)
 
 -- | Cohen's @Expand_power@: an expanded expression to a non-negative integer
 -- power, by the binomial theorem on its first term and the rest.

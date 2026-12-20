@@ -35,7 +35,7 @@ module Cassini.Builtins.Polynomial (definitions) where
 import Cassini.Algebra.Class (divideExactly)
 import Cassini.Algebra.Rational (Q (..))
 import Cassini.Attributes (Attribute (..))
-import Cassini.Builtins.Define (Definition, args, define, down, infinity, message)
+import Cassini.Builtins.Define (Definition, args, define, down, infinity, message, sym)
 import Cassini.Builtins.Held (overFirst, overList, procedure)
 import Cassini.Builtins.Polynomial.RationalTerm (Factor (..), Outcome, P, Rat (..), Refusal (..), answer, cancel, combinable, contentPowerBits, coprimeBasis, express, factorsOf, gcdQ, integerParts, isDenominator, isRule, isSum, lrgexp, numericQuantity, orNot, polyFactor, polyFactors, qBits, readCancelled, readTerm, untouched, writeRat)
 import Cassini.Core.Expr (Expr, apply, mkApp, mkRational, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Str, pattern Sym, pattern Times)
@@ -49,6 +49,7 @@ import Cassini.Poly.GCD (denseDegreeLimit, rationalContent, rationalGcd, withinD
 import Cassini.Poly.Multi (Vars, varList)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Resultant (discriminantIn, resultantIn, resultantLarge)
+import Cassini.Simplify.Automatic (Undefined)
 import Cassini.Simplify.Rational (Form, algebraicExpand, algebraicExpandIn, collect, expandAll)
 import Cassini.Structure (freeOf)
 import Data.List (dropWhileEnd)
@@ -129,10 +130,7 @@ positional = \case
 -- @wolfram/Expand/Scope/AdvancedUses/5@ to @7@). An option, WL's
 -- @Modulus@ or @Trig@, leaves it unevaluated.
 expandRule :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
-expandRule e = case args e of
-  [x] -> procedure algebraicExpand e x
-  [x, p] | not (isRule p) -> opaqueTo x p >>= \opaque -> procedure (algebraicExpandIn opaque) e x
-  _ -> pure Nothing
+expandRule = expanding algebraicExpandIn (const (pure Nothing))
 
 -- | @ExpandAll[expr]@ and @ExpandAll[expr, patt]@: every subexpression
 -- expanded, as 'expandAll' describes. Not @Listable@, as in WL, but
@@ -140,12 +138,22 @@ expandRule e = case args e of
 -- it unevaluated; no argument, or more than two before the options, is
 -- @ExpandAll::argt@, as in WL 15.0.1.
 expandAllRule :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
-expandAllRule e = case args e of
-  [x] -> procedure (expandAll (const False)) e x
-  [x, p] | not (isRule p) -> opaqueTo x p >>= \opaque -> procedure (expandAll opaque) e x
-  as
-    | positional as `notElem` [1, 2] -> Nothing <$ message "ExpandAll" "argt" [Sym (systemSymbol "ExpandAll"), Int_ (toInteger (positional as)), Int_ 1, Int_ 2]
-    | otherwise -> pure Nothing
+expandAllRule = expanding expandAll $ \as -> case positional as of
+  n | n `notElem` [1, 2] -> Nothing <$ message "ExpandAll" "argt" [sym "ExpandAll", Int_ (toInteger n), Int_ 1, Int_ 2]
+  _ -> pure Nothing
+
+-- | An expansion of @f[expr]@ or @f[expr, patt]@, given what it leaves
+-- alone; any other arguments go to the last argument.
+expanding ::
+  (Kernel :> es) =>
+  ((Expr -> Bool) -> Expr -> Either Undefined Expr) ->
+  ([Expr] -> Eff es (Maybe Expr)) ->
+  Expr ->
+  Eff es (Maybe Expr)
+expanding f other e = case args e of
+  [x] -> procedure (f (const False)) e x
+  [x, p] | not (isRule p) -> opaqueTo x p >>= \opaque -> procedure (f opaque) e x
+  as -> other as
 
 -- | Whether a part of the expression is free of every part the pattern
 -- matches; a pattern with no blank matches itself only.
@@ -163,11 +171,15 @@ matchedIn x p
   where
     view = viewPattern p
     go acc u = do
-      hit <- isJust <$> observeFirst (match view u mempty)
-      let acc' = if hit then Set.insert u acc else acc
-      case u of
-        App h as -> foldlM go acc' (h : V.toList as)
-        _ -> pure acc'
+      -- a part found already had its own parts searched
+      if Set.member u acc
+        then pure acc
+        else do
+          hit <- isJust <$> observeFirst (match view u mempty)
+          let acc' = if hit then Set.insert u acc else acc
+          case u of
+            App h as -> foldlM go acc' (h : V.toList as)
+            _ -> pure acc'
 
 -- | @Collect[expr, x]@, @Collect[expr, {x₁, x₂, …}]@ and
 -- @Collect[expr, x, h]@, by 'collect'. A pattern collects by the parts it
@@ -180,16 +192,15 @@ collectRule :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
 collectRule e = case args e of
   [x, v] -> collectIn x v id
   [x, v, h] | not (isRule h) -> collectIn x v (mkApp h . V.singleton)
-  [] -> Nothing <$ message "Collect" "argb" [Sym (systemSymbol "Collect"), Int_ 0, Int_ 2, Int_ 4]
-  [_] -> Nothing <$ message "Collect" "argbu" [Sym (systemSymbol "Collect"), Int_ 2, Int_ 4]
+  [] -> Nothing <$ message "Collect" "argb" [sym "Collect", Int_ 0, Int_ 2, Int_ 4]
+  [_] -> Nothing <$ message "Collect" "argbu" [sym "Collect", Int_ 2, Int_ 4]
   _ -> pure Nothing
   where
     -- an Undefined answer is WL's, with its message, as for Expand
     collectIn x v h =
       formsOf x v >>= \case
         Nothing -> pure Nothing
-        -- a base in a denominator: the input, whole
-        Just fs -> procedure (\u -> fromMaybe u <$> collect h fs u) e x
+        Just fs -> procedure (collect h fs) e x
 
 -- | The forms a @Collect@ variable stands for; 'Nothing' for one it does
 -- not handle.
@@ -201,9 +212,7 @@ formsOf x v = case v of
   -- no form, so Collect[2 a + 2 b, _Integer] is the input, as in WL
   _ | not (isPatternFree v) -> Just . (\os -> [[(o, 1)] | o <- if null os then [v] else os]) . filter (not . numeric) <$> matchedIn x v
   Num _ -> pure (Just [])
-  Power b (Num k) | toRational' k /= 0 -> pure (Just [[(b, toRational' k)]])
-  Times fs -> pure ((: []) <$> traverse base fs)
-  _ -> pure (Just [[(v, 1)]])
+  _ -> pure ((: []) <$> traverse base (factorsOf v))
   where
     numeric = \case
       Num _ -> True

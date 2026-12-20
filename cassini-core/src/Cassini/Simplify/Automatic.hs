@@ -51,6 +51,8 @@ module Cassini.Simplify.Automatic
     powerExponent,
     term,
     constPart,
+    factors,
+    summands,
   )
 where
 
@@ -449,11 +451,13 @@ isOne = \case
   Int_ 1 -> True
   _ -> False
 
+-- | A product's factors; any other expression is its one factor.
 factors :: Expr -> [Expr]
 factors u
   | isProduct u = V.toList (exprArgs u)
   | otherwise = [u]
 
+-- | A sum's terms; any other expression is its one term.
 summands :: Expr -> [Expr]
 summands u
   | isSum u = V.toList (exprArgs u)

@@ -107,8 +107,8 @@ tests =
               \u pt -> valueLaw pt u (expandAll (const False) u),
           testProperty "Collect by x, and by {x, y}, preserves value" $
             normalLaw $ \u pt ->
-              valueLaw pt u (fromMaybe u <$> collect id [[(x, 1)]] u)
-                .&&. valueLaw pt u (fromMaybe u <$> collect id [[(x, 1)], [(y, 1)]] u)
+              valueLaw pt u (collect id [[(x, 1)]] u)
+                .&&. valueLaw pt u (collect id [[(x, 1)], [(y, 1)]] u)
         ]
     ]
   where

@@ -53,8 +53,8 @@ procedure f e x = outsideHeld f x >>= \r -> fromSimplified (either met (const e)
 -- @TrigExpand@, @TrigReduce@ and @Simplify@ do without being @Listable@
 -- (D50), and is the given rule otherwise.
 overList :: (Expr -> Eff es (Maybe Expr)) -> Expr -> Eff es (Maybe Expr)
-overList f e = case e of
-  Call self [Call l xs] | l `elem` threaded -> pure (Just (apply l [apply self [x] | x <- xs]))
+overList f e = case args e of
+  [_] -> overFirst f e
   _ -> f e
 
 -- | 'overList' for a builtin with more arguments: the first is threaded
