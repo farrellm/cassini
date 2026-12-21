@@ -54,7 +54,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: haskell-actions/setup@32491538473d282b03c60123adbd44def9677079 # v2
+      - uses: haskell-actions/setup@9f3ac506801e8cf9661c4418b85eac599d33e426 # v2
         id: setup
         with:
           ghc-version: ${{ env.GHC_VERSION }}
@@ -109,7 +109,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: haskell-actions/setup@32491538473d282b03c60123adbd44def9677079 # v2
+      - uses: haskell-actions/setup@9f3ac506801e8cf9661c4418b85eac599d33e426 # v2
         id: setup
         with:
           ghc-version: ${{ env.GHC_VERSION }}
@@ -142,7 +142,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: haskell-actions/setup@32491538473d282b03c60123adbd44def9677079 # v2
+      - uses: haskell-actions/setup@9f3ac506801e8cf9661c4418b85eac599d33e426 # v2
         id: setup
         with:
           ghc-version: ${{ env.GHC_VERSION }}
@@ -204,7 +204,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: haskell-actions/setup@32491538473d282b03c60123adbd44def9677079 # v2
+      - uses: haskell-actions/setup@9f3ac506801e8cf9661c4418b85eac599d33e426 # v2
         id: setup
         with:
           ghc-version: ${{ env.GHC_VERSION }}
