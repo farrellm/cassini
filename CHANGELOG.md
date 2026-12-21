@@ -4,6 +4,8 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* `Expand` and `ExpandAll` by an empty list, such as `Expand[(a + b) (c + x), {}]`, expand fully,
+  as in WL, where they left every part alone (DESIGN.md §4.12, regression 0201).
 * `Exponent` counts a non-integer power as its exponent times its base's degree, as WL does:
   `Exponent[Sqrt[1 + x], x]` is `1/2` and `Exponent[(1 + x)^n, x]` is `n`, where both were 0, and
   `Exponent[1/Sqrt[1 + x], x]` is `-1/2`, where it stayed unevaluated (DESIGN.md §6.5,

@@ -2588,10 +2588,10 @@ pinned in `test/Test/Cassini/PolynomialWL.hs`:
   So `Expand[(a + b) (c + x), x]` is `(a + b) c + (a + b) x`, but `Expand[(x + a + b)^2, x]` is
   fully expanded, and `Expand[(x + (a + b)^2)^2, x]` keeps `(a + b)^4`. "Free" is structural
   (`freeOf`), so `Expand[(1 + x)^2, x^2]` leaves the square alone, as WL does; but a sum or product
-  is found in a longer one, so `Expand[(a + b) (c + x y z), x y]` distributes (regression 0196). A
-  pattern with
-  blanks stands for the subexpressions it matches in the input, found by the matcher before the
-  pure procedure runs. The test reads a part with its held arguments put back, so `Hold[x]` is
+  is found in a longer one, so `Expand[(a + b) (c + x y z), x y]` distributes (regression 0196).
+  An empty list, nested or not, leaves nothing alone, so `Expand[e, {}]` is `Expand[e]`
+  (regression 0201). A pattern with blanks stands for the subexpressions it matches in the input,
+  found by the matcher before the pure procedure runs. The test reads a part with its held arguments put back, so `Hold[x]` is
   found, and is not free of `x` (regression 0183).
 - **Fractional powers** (`expandRootsIn`). `Expand` and `ExpandAll` go past Cohen's procedure, whose
   result can fail to be expanded where an exponent is a fraction (his (6.43)). A sum to a fraction

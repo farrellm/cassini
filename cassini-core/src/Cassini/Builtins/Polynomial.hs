@@ -154,8 +154,15 @@ expanding ::
   Eff es (Maybe Expr)
 expanding f other e = case args e of
   [x] -> procedure (f (const False)) e x
+  -- an empty list, nested or not, leaves nothing alone: WL 15.0.1's
+  -- Expand[(a + b) (c + x), {}] is fully expanded
+  [x, p] | emptyList p -> procedure (f (const False)) e x
   [x, p] | not (isOptions p) -> opaqueTo x p >>= \opaque -> procedureWith (\reveal -> f (opaque . reveal)) e x
   as -> other as
+  where
+    emptyList = \case
+      Call l es | l == sList -> all emptyList es
+      _ -> False
 
 -- | Whether a part of the expression is free of every part the pattern
 -- matches; a pattern with no blank matches itself only. A sum or product is
