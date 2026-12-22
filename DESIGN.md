@@ -2618,7 +2618,15 @@ pinned in `test/Test/Cassini/PolynomialWL.hs`:
   `x^0`'s; with no form at all, the input is returned as it is, without `h`. A form `x^k` divides
   the exponents by `k`, so `x^3` is a group of its own under `x^2`. A product form groups a term
   only when every base has exactly the form's exponent; a number in it is one more base, so `2 x` groups `2 x y` and not
-  `x` (regression 0188), but the 2 of `2 a` is no power of the form `Sqrt[2]` (regression 0204). A sum form is one opaque base. Only a
+  `x` (regression 0188), but the 2 of `2 a` is no power of the form `Sqrt[2]` (regression 0204). A form that is
+  a sum to an integer power is one base, found in a longer sum too, as WL finds it: `standIn` puts a
+  symbol for it in the expression and in the other forms before any grouping, and the answer's
+  coefficients get the sum back before `h` (regression 0207). It was one opaque base found only
+  whole until 2026-12-21, which left `a (x + y + z) + b (x + y)` uncollected by `x + y` though
+  `Expand`'s second argument found the sum there. The replacement goes as `ReplaceAll` does, so a sum
+  with all the form's terms is searched no deeper, and `2 x + 2 y + z` has no `x + y`; it enters
+  powers and exponents but no function's arguments. The sum under a root form, `Sqrt[x + y]`, is
+  still found only whole, as in WL. Only a
   numeric exponent counts, an integer in a sum included, so `x^(1 + n)` is `x` times `x^n`: `x^n`, `Sin[x]` and `Sqrt[1 + x]` are coefficients. A form that is
   itself a symbolic power counts the rational multiples of its exponent, so `E^(2 x)` is `E^x`'s
   second power (regression 0185), and `E^(x + y)` is `E^x` times `E^y` (regression 0192); one whose
@@ -2640,6 +2648,10 @@ pinned in `test/Test/Cassini/PolynomialWL.hs`:
   This is not `Exponent`'s rule (§6.5), and the two are not to be merged: for `x` plus `1/f[x]`,
   `1/(1 + E^x)` or `1/(c + x^n)` WL's `Exponent` stays unevaluated where its `Collect` collects,
   and for `x + 1/Sqrt[1 + x]` it answers where `Collect` stops.
+  Two departures are pinned in `PolynomialWL.hs`. WL distributes a free sum over a power with the
+  form in its base or exponent, so by `x` the coefficient of `(p + q) E^x + w x` is `E^x p + E^x q`,
+  where this gives `E^x (p + q)`. And by `x y` WL keeps `a (x + y + z)`, but by `Sqrt[x + y]` expands
+  it, where this does the reverse.
 
 Neither `Collect` nor `ExpandAll` is `Listable` in WL (both are `{Protected}`), and neither is here.
 Each threads its first argument over lists, equations, inequalities, rules and logic heads, as
@@ -6210,7 +6222,8 @@ three are in `Cassini.Builtins.Polynomial` over `Cassini.Simplify.Rational`, in 
   19 for `Expand`'s second argument and 27 for `ExpandAll`. Four laws join `Simplify.Trig`'s rows
   in `test/Test/Cassini/Simplify/Trig.hs`. With nothing opaque, `algebraicExpandIn` is
   `algebraicExpand`. Expansion with respect to `x`, `expandAll` and `Collect` by `x` and by
-  `{x, y}` each preserve numeric value.
+  `{x, y}` each preserve numeric value. 71 more answers for `Collect` by a sum joined on
+  2026-12-21, five of them pinned as departures.
 - **Not `Listable`.** The plan called both builtins `Listable`, but WL gives them `{Protected}`
   only and threads the first argument itself (§4.12). So `Collect[{…}, {x, y}]` reads `{x, y}` as
   two forms, not as a second list to thread over.

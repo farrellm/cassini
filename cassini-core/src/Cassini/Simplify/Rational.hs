@@ -38,13 +38,15 @@ module Cassini.Simplify.Rational
   )
 where
 
-import Cassini.Core.Expr (Expr, mkRational, pattern App, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Times)
+import Cassini.Core.Expr (Expr, mkRational, pattern App, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Sym, pattern Times)
+import Cassini.Core.Symbol (symbol)
 import Cassini.Number (Number (NInt, NRat), toRational')
 import Cassini.Simplify.Automatic (Undefined, factors, summands)
 import Cassini.Simplify.Elementary (everyNode, plus, power, rebuildArgs, subterms, times)
 import Cassini.Structure (freeOf)
 import Data.HashSet qualified as HashSet
 import Data.List (partition)
+import Data.List qualified as List
 import Data.Map.Strict qualified as Map
 
 -- $setup
@@ -266,20 +268,74 @@ type Form = [(Expr, Rational)]
 --   @x y h[a] + h[x + x^2 y^2]@. One with a number in it is found only
 --   where the number is: @Collect[x + 2 x y, 2 x, h]@ is
 --   @h[x] + 2 x h[y]@, and @(1 + x)^2@ is free of @2 x@.
--- * A form that is a sum is one base, not distributed:
---   @Collect[a (1 + x) + b (1 + x), 1 + x]@ is @(a + b) (1 + x)@.
+-- * A form that is a sum is one base, not distributed, and is found in a
+--   longer sum too: @Collect[a (x + y + z) + b (x + y), x + y]@ is
+--   @(a + b) (x + y) + a z@ ('standIn').
 -- * @h@ reaches each group there is, @x^0@'s included, and 0 when there is
 --   none: @Collect[x, x, h]@ is @x h[1]@ and @Collect[0, x, h]@ is @h[0]@.
 --   A group whose terms cancel is left out.
 collect :: (Expr -> Expr) -> [Form] -> Expr -> Either Undefined Expr
 collect h forms e = case forms of
   [] -> Right e
-  _ -> case collectBy h (map (map symbolicForm) forms) e of
-    Right r -> Right r
-    Left Stopped -> Right e
-    Left (Met u) -> Left u
+  _ -> do
+    (sums, forms', e') <- standIn forms e
+    case collectBy (fmap h . putBack sums) (zip (map (map symbolicForm) forms) (map (map symbolicForm) forms')) e' of
+      Right r -> Right r
+      Left Stopped -> Right e
+      Left (Met u) -> Left u
   where
     symbolicForm (b, k) = maybe (b, k) (second (* k)) (symbolicMultiple b)
+
+-- | A symbol for each form that is a sum to an integer power, put in the
+-- sum's place in the expression and in the other forms, with the sums they
+-- stand for. Every one goes in before any grouping, in the forms' order, so
+-- @{x, x + y}@ collects @x + y + z@ by @x + y@. What WL 15.0.1 does, read
+-- off its answers on 2026-12-21:
+--
+-- * A sum with all the form's terms, each with its own coefficient, gives
+--   them up for the symbol and is searched no deeper, as by @ReplaceAll@:
+--   @Collect[(x + y)^2 + x + y + z, x + y, h]@ is
+--   @(x + y) h[1] + h[(x + y)^2 + z]@, and @2 x + 2 y + z@ has no @x + y@.
+-- * Powers are searched, exponents too, but no function's arguments:
+--   @(p + q) f[x + y]@ is free of @x + y@, and @(p + q) E^(x + y)@ is not.
+-- * A form that is a sum itself is not searched for an earlier one: by
+--   @{x + y, x + y + z}@, @x + y + z@ is @x + y@ and @z@.
+-- * The sum under a root is no such form: @Collect[x + y + z, Sqrt[x + y], h]@
+--   is @h[x + y + z]@.
+standIn :: [Form] -> Expr -> Either Undefined ([(Expr, Expr)], [Form], Expr)
+standIn forms e = do
+  forms' <- traverse (traverse inForm) forms
+  (sums,forms',) <$> replaceAll e
+  where
+    sums = [(b, Sym (symbol "Cassini`Private`" ("collected" <> show k))) | (k, b) <- zip [1 :: Int ..] (ordNub [b | [(b@(Plus _), q)] <- forms, isWhole q])]
+    isWhole q = q == toRational (floor q :: Integer)
+    replaceAll u = foldlM (\v (b, t) -> replaceSum (summands b) t v) u sums
+    inForm (b, q) = (,q) <$> maybe (if isPlus b then Right b else replaceAll b) Right (List.lookup b sums)
+    isPlus = \case
+      Plus _ -> True
+      _ -> False
+    replaceSum bs t = go
+      where
+        go u = case u of
+          Plus ts
+            | all (`elem` ts) bs -> plus (t : filter (`notElem` bs) ts)
+            | otherwise -> traverse go ts >>= plus
+          Times fs -> traverse go fs >>= times
+          Power b q -> join (power <$> go b <*> go q)
+          _ -> Right u
+
+-- | The sums 'standIn' replaced, in their symbols' places again.
+putBack :: [(Expr, Expr)] -> Expr -> Either Undefined Expr
+putBack [] = Right
+putBack sums = go
+  where
+    symbols = [(t, b) | (b, t) <- sums]
+    go u = case u of
+      Sym _ -> Right (fromMaybe u (List.lookup u symbols))
+      Plus ts -> traverse go ts >>= plus
+      Times fs -> traverse go fs >>= times
+      Power b q -> join (power <$> go b <*> go q)
+      _ -> Right u
 
 -- | A power to a symbolic exponent, as the power without the exponent's
 -- rational factor, and that factor: @E^(2 x)@ is @(E^x, 2)@. A sum has no
@@ -344,16 +400,18 @@ data Stop = Stopped | Met Undefined
 met :: Either Undefined a -> Either Stop a
 met = first Met
 
-collectBy :: (Expr -> Expr) -> [Form] -> Expr -> Either Stop Expr
+-- | 'collect' by forms that each come as written in the answer and as found
+-- in the expression, where 'standIn' put symbols for sums.
+collectBy :: (Expr -> Either Undefined Expr) -> [(Form, Form)] -> Expr -> Either Stop Expr
 collectBy h forms e = case forms of
-  [] -> Right (h e)
-  form : rest -> do
+  [] -> met (h e)
+  (written, form) : rest -> do
     groups <- grouped form e
     -- a group whose terms cancel is no group, so h does not reach it; 0
     -- itself is one, as Collect[0, x, h] is h[0]
     ts <- forM (filter (\(_, c) -> c /= Int_ 0 || e == Int_ 0) groups) $ \(g, c) -> do
       c' <- collectBy h rest c
-      p <- met (formPower form g)
+      p <- met (formPower written g)
       met (times [p, c'])
     met (plus ts)
 

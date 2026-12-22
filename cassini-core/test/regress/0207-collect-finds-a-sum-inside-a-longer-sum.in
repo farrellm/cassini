@@ -1,0 +1,7 @@
+(* A form that is a sum is found in a longer sum, as by ReplaceAll: a sum that has it is searched no deeper, a multiple of it is not it, and every sum form goes before any grouping, so the third is by x + y first. In a denominator it returns the input whole. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-21. *)
+Collect[Plus[Times[a, Plus[x, y, z]], Times[b, Plus[x, y]]], Plus[x, y]]
+Collect[Plus[Power[Plus[x, y], 2], x, y, z], Plus[x, y], h]
+Collect[Plus[x, y, z], List[x, Plus[x, y]], h]
+Collect[Plus[Times[2, x], Times[2, y], z], Plus[x, y], h]
+Collect[Plus[Times[a, Plus[x, y, z]], Times[b, Power[E, Plus[x, y]]]], List[Power[E, Plus[x, y]], Plus[x, y]], h]
+Collect[Plus[x, Power[Plus[x, y, z], -1]], Plus[x, y], h]

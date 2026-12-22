@@ -431,3 +431,10 @@ polynomial 24 D8
 0206-exponent-counts-the-degree-of-a-sum-two-roots-multiply-into 3 Mathics3
 0206-exponent-counts-the-degree-of-a-sum-two-roots-multiply-into 4 Mathics3
 0206-exponent-counts-the-degree-of-a-sum-two-roots-multiply-into 5 Mathics3
+# Mathics3: Collect finds no sum inside a longer sum, or collects by its first
+# term; WL 15.0.1 gives this evaluator's answers (through the Wolfram Cloud
+# MCP, 2026-12-21, as the case says).
+0207-collect-finds-a-sum-inside-a-longer-sum 2 Mathics3
+0207-collect-finds-a-sum-inside-a-longer-sum 3 Mathics3
+0207-collect-finds-a-sum-inside-a-longer-sum 5 Mathics3
+0207-collect-finds-a-sum-inside-a-longer-sum 6 Mathics3

@@ -4,6 +4,9 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* `Collect` finds a form that is a sum inside a longer sum, as in WL, so
+  `Collect[a (x + y + z) + b (x + y), x + y]` is `(a + b) (x + y) + a z`, where it returned its
+  input (DESIGN.md §4.12, regression 0207).
 * `Collect` takes the form out of a sum that two roots multiply into, so
   `Collect[(1 + Sqrt[1 + x])^3, x]` leaves no `x` in a coefficient; takes no number for a power of a
   root of it, so `Collect[2 a + Sqrt[2] b, Sqrt[2], h]` is `h[2 a] + Sqrt[2] h[b]`; and stays
