@@ -118,9 +118,11 @@ expandRootsInFrom opaque known = algebraicExpandInFrom opaque known >=> settleRo
     splitRoot f = case f of
       Power b (Num (NRat q))
         | q > 1,
-          isOpenSum b -> do
+          hasOpenSum b -> do
             let n = floor q
-            whole <- expandPower b n
+            whole <- case b of
+              Plus _ -> expandPower b n
+              _ -> power b (Int_ n) >>= algebraicExpandIn opaque
             root <- power b (mkRational (q - toRational n))
             expandProductIn opaque whole root
       _ -> Right f
@@ -128,9 +130,15 @@ expandRootsInFrom opaque known = algebraicExpandInFrom opaque known >=> settleRo
       [f] -> improper f
       fs -> any (\f -> isOpenSum f || improper f) fs
     improper = \case
-      Power b (Num (NRat q)) -> q > 1 && isOpenSum b
+      Power b (Num (NRat q)) -> q > 1 && hasOpenSum b
       Power b (Int_ n) -> n >= 2 && isOpenSum b
       _ -> False
+    -- a sum, or a power of one or a product with either, as WL 15.0.1's
+    -- Expand[((1 + x)^2)^(3/2)] and Expand[(x (1 + y))^(3/2)] split too
+    hasOpenSum b = any isSumPower (factors b)
+    isSumPower = \case
+      Power b (Int_ n) -> n >= 2 && isOpenSum b
+      f -> isOpenSum f
     isOpenSum = \case
       u@(Plus _) -> not (opaque u)
       _ -> False
@@ -368,10 +376,15 @@ grouped form e = case e of
       not (hasNumber form) -> case partition free (factors e) of
         (_, []) -> Right [(0, e)]
         (fs, gs) -> do
-          groups <- met (times gs >>= algebraicExpandIn atomic) >>= split
+          groups <- met (times gs >>= expand) >>= split
           traverse (\(g, c) -> (g,) <$> met (times (fs <> [c]))) groups
-  _ -> met (algebraicExpandIn atomic e) >>= split
+  _ -> met (expand e) >>= split
   where
+    -- a sum that two roots multiplied into is expanded again, but what had
+    -- nothing to expand keeps its roots: (1 + x)^(3/2) is a coefficient
+    expand u = do
+      r <- algebraicExpandIn atomic u
+      if r == u then Right r else expandRootsIn atomic r
     bases = map fst form
     free
       | hasNumber form = freeOfProduct
@@ -414,13 +427,17 @@ splitTerm form t = do
       | hasNumber form = isProductForm form
       | otherwise = (`elem` bases)
     step (exps, rest) f = case f of
-      _ | f `elem` bases -> Right (Map.insertWith (+) f 1 exps, rest)
+      _ | f `elem` bases, not (underRoot f) -> Right (Map.insertWith (+) f 1 exps, rest)
       -- a root of a symbolic power is not that power's multiple: Sqrt[E^x]
       Power b (Num n) | b `elem` bases, isNothing (symbolicMultiple b) -> Right (Map.insertWith (+) b (toRational' n) exps, rest)
       _ | Just (b, q) <- symbolicMultiple f, b `elem` bases -> Right (Map.insertWith (+) b q exps, rest)
       _ | Just (b, q, r) <- splitOff f -> (\r' -> (Map.insertWith (+) b q exps, r' : rest)) <$> met r
       Power b (Num n) | n < NInt 0 && exposes b -> Left Stopped
       _ -> Right (exps, f : rest)
+    -- the 2 of 2 a is no power of the form Sqrt[2]
+    underRoot = \case
+      f@(Num _) -> any (\(b, k) -> b == f && k /= toRational (floor k :: Integer)) form
+      _ -> False
     -- only a form of one base takes part of an exponent: x^(1 + n) y has no x y
     splitOff u = case bases of
       [b] -> (\(q, r) -> (b, q, r)) <$> splitExponent b u

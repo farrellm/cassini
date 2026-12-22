@@ -213,8 +213,10 @@ matchedIn x p
 -- @Collect::argbu@ or @Collect::argb@.
 collectRule :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
 collectRule e = case args e of
-  [x, v] | not (isRule v) -> collectIn x v id
-  [x, v, h] | not (isRule v || isOptions h) -> collectIn x v (mkApp h . V.singleton)
+  [x, v] | not (isOptions v) -> collectIn x v id
+  -- an empty list of options is none, as in WL
+  [x, v, Call l []] | l == sList, not (isOptions v) -> collectIn x v id
+  [x, v, h] | not (isOptions v || isOptions h) -> collectIn x v (mkApp h . V.singleton)
   [] -> Nothing <$ message "Collect" "argb" [sym "Collect", Int_ 0, Int_ 2, Int_ 4]
   [_] -> Nothing <$ message "Collect" "argbu" [sym "Collect", Int_ 2, Int_ 4]
   _ -> pure Nothing
@@ -633,6 +635,9 @@ exponentRule = \case
       _ | f == base -> Just (ss, n + 1)
       Power b (Num e) | b == base -> Just (ss, n + toRational' e)
       Power b s | b == base -> Just (s : ss, n)
+      -- a sum that two roots multiplied into, which expanding leaves
+      Plus _ -> (\d -> (ss, n + d)) <$> degreeWith 1 base f
+      Power b@(Plus _) (Int_ k) | k > 0 -> (\d -> (ss, n + d * toRational k)) <$> degreeWith 1 base b
       Power _ (Int_ _) -> coefficient
       Power b (Num e) -> (\d -> (ss, n + d * toRational' e)) <$> degreeIn base b
       Power b s ->
@@ -650,10 +655,20 @@ exponentRule = \case
 -- something with the base in it, where WL's answers follow no one rule:
 -- @Sqrt[x + x^n]@ has @1/2@ but @Sqrt[x y + x^(2 + n)]@ has @(2 + n)/2@.
 degreeIn :: Expr -> Expr -> Maybe Rational
-degreeIn base = go
+degreeIn base = degreeWith (if symbolicBase then 0 else 1) base
+  where
+    -- WL 15.0.1's Exponent[Sqrt[1 + y^n], y^n] is 0, though
+    -- Exponent[Sqrt[1 + Sin[x]], Sin[x]] is 1/2
+    symbolicBase = case base of
+      Power _ _ -> True
+      _ -> False
+
+-- | 'degreeIn', given the base's own degree.
+degreeWith :: Rational -> Expr -> Expr -> Maybe Rational
+degreeWith own base = go
   where
     go u
-      | u == base = Just (if symbolicBase then 0 else 1)
+      | u == base = Just own
       | otherwise = case u of
           Plus ts -> traverse go ts <&> maybe 0 getMax . foldMap (Just . Max)
           Times fs -> sum <$> traverse go fs
@@ -662,11 +677,6 @@ degreeIn base = go
           Power b (Num k) -> (toRational' k *) <$> go b
           Power b _ -> go b >>= \d -> 0 <$ guard (d == 0)
           _ -> Just 0
-    -- WL 15.0.1's Exponent[Sqrt[1 + y^n], y^n] is 0, though
-    -- Exponent[Sqrt[1 + Sin[x]], Sin[x]] is 1/2
-    symbolicBase = case base of
-      Power _ _ -> True
-      _ -> False
 
 -- * Variables
 

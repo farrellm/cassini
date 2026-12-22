@@ -2596,8 +2596,11 @@ pinned in `test/Test/Cassini/PolynomialWL.hs`:
 - **Fractional powers** (`expandRootsIn`). `Expand` and `ExpandAll` go past Cohen's procedure, whose
   result can fail to be expanded where an exponent is a fraction (his (6.43)). A sum to a fraction
   above 1 gives up its integer part, so `Expand[(1 + x)^(3/2)]` is
-  `Sqrt[1 + x] + x Sqrt[1 + x]`, and a sum that two roots multiply into is expanded again. The
-  trigonometric procedures and the zero test keep `algebraicExpand` (regression 0189).
+  `Sqrt[1 + x] + x Sqrt[1 + x]`, and a sum that two roots multiply into is expanded again. A power
+  of a sum, and a product with either, are split as a sum is (regression 0203). `Collect` goes past
+  it too, but only where Cohen's procedure changed something, so `(1 + x)^(3/2)` stays a coefficient
+  (regression 0202). The trigonometric procedures and the zero test keep `algebraicExpand`
+  (regression 0189).
 - **`ExpandAll`** (`expandAll`) rebuilds bottom up through `nodeE`, heads, function arguments and
   exponents included, and expands each node it rebuilds with its operands known to be expanded,
   as `Expand_trig` does. Unlike `Expand`, it expands denominators. A power to a negative integer
@@ -2615,7 +2618,7 @@ pinned in `test/Test/Cassini/PolynomialWL.hs`:
   `x^0`'s; with no form at all, the input is returned as it is, without `h`. A form `x^k` divides
   the exponents by `k`, so `x^3` is a group of its own under `x^2`. A product form groups a term
   only when every base has exactly the form's exponent; a number in it is one more base, so `2 x` groups `2 x y` and not
-  `x` (regression 0188). A sum form is one opaque base. Only a
+  `x` (regression 0188), but the 2 of `2 a` is no power of the form `Sqrt[2]` (regression 0204). A sum form is one opaque base. Only a
   numeric exponent counts, an integer in a sum included, so `x^(1 + n)` is `x` times `x^n`: `x^n`, `Sin[x]` and `Sqrt[1 + x]` are coefficients. A form that is
   itself a symbolic power counts the rational multiples of its exponent, so `E^(2 x)` is `E^x`'s
   second power (regression 0185), and `E^(x + y)` is `E^x` times `E^y` (regression 0192); one whose
@@ -2646,7 +2649,8 @@ threaded, so `Collect[{a, b}]` is one `Collect::argbu` and stays as it is, as in
 0180). An option (`Modulus`, `Trig`) is not counted as an argument or taken for `Collect`'s form
 (regression 0184), and leaves all three
 unevaluated, as `Modulus` does elsewhere (D56); so does a list of options in the last place
-(regression 0197). A number a `Collect` pattern matches is no form.
+(regression 0197) or in the form's (regression 0205), though an empty one there after `Collect`'s
+form is no option and no head. A number a `Collect` pattern matches is no form.
 
 **Exponential–trigonometric conversion is not here.** `TrigToExp` and `ExpToTrig` need `I` with
 `I^2 → -1` and exact complex arithmetic, which `Number` does not have (§3.1); D19.
@@ -4212,7 +4216,8 @@ canonical order is positive.
   read as it is written, so `Sqrt[(1 + x)^2 - x^2]` has 1, and a reciprocal in it is a coefficient.
   A symbolic power of the form in such a base (`Sqrt[x + x^n]`) leaves the call unevaluated, since
   WL's answers there follow no one rule (regression 0182). A form that is itself a symbolic power
-  has degree 0 in such a base: `Exponent[Sqrt[1 + E^x], E^x]` is 0 (regression 0187).
+  has degree 0 in such a base: `Exponent[Sqrt[1 + E^x], E^x]` is 0 (regression 0187). A sum that two
+  roots multiply into, the `1 + x` of `(y + Sqrt[1 + x])^3`, counts its degree too (regression 0206).
 - **`Variables`** looks inside sums, products, lists and powers: a rational power contributes its
   base's variables, a symbolic one is a variable unless its base is numeric, and a sum in a
   symbolic exponent splits (`b^(2 c + 2 d)` gives `b^c` and `b^d`).

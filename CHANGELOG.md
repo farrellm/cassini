@@ -4,6 +4,14 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* `Collect` takes the form out of a sum that two roots multiply into, so
+  `Collect[(1 + Sqrt[1 + x])^3, x]` leaves no `x` in a coefficient; takes no number for a power of a
+  root of it, so `Collect[2 a + Sqrt[2] b, Sqrt[2], h]` is `h[2 a] + Sqrt[2] h[b]`; and stays
+  unevaluated for a list of options in the form's place. `Expand` splits a fractional power above 1
+  of a power of a sum or a product with one, such as `((1 + x)^2)^(3/2)` (DESIGN.md §4.12,
+  regressions 0202 to 0205).
+* `Exponent` counts the degree of a sum that two roots multiply into, so
+  `Exponent[Sqrt[1 + x] (y Sqrt[1 + x] + z), x]` is 1, not `1/2` (DESIGN.md §6.5, regression 0206).
 * `Expand` and `ExpandAll` by an empty list, such as `Expand[(a + b) (c + x), {}]`, expand fully,
   as in WL, where they left every part alone (DESIGN.md §4.12, regression 0201).
 * `Exponent` counts a non-integer power as its exponent times its base's degree, as WL does:

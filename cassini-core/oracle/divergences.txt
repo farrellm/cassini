@@ -409,3 +409,25 @@ polynomial 24 D8
 0199-collect-finds-no-form-with-an-earlier-product-form-in-a-function 5 Mathics3
 0199-collect-finds-no-form-with-an-earlier-product-form-in-a-function 6 Mathics3
 0199-collect-finds-no-form-with-an-earlier-product-form-in-a-function 7 Mathics3
+# Mathics3: Collect takes a root of 1 + x for a form and leaves x in a
+# coefficient, and Expand expands the base under a root instead of splitting
+# it; WL 15.0.1 gives this evaluator's answers (through the Wolfram Cloud MCP,
+# 2026-12-21, as the cases say).
+0202-collect-takes-the-form-out-of-a-sum-two-roots-multiply-into 1 Mathics3
+0202-collect-takes-the-form-out-of-a-sum-two-roots-multiply-into 2 Mathics3
+0202-collect-takes-the-form-out-of-a-sum-two-roots-multiply-into 3 Mathics3
+0203-expand-splits-a-root-of-a-power-or-product-with-a-sum 1 Mathics3
+0203-expand-splits-a-root-of-a-power-or-product-with-a-sum 2 Mathics3
+# D56: a list of options in the form's place leaves Collect unevaluated;
+# Mathics3 takes it for a list of forms, and an empty list for the
+# coefficients' head, where WL 15.0.1 gives this evaluator's (a + b) x.
+0205-collect-takes-no-list-of-options-for-a-form 1 D56
+0205-collect-takes-no-list-of-options-for-a-form 2 D56
+0205-collect-takes-no-list-of-options-for-a-form 3 Mathics3
+# Mathics3: Exponent takes a power of a sum with the form in it for a
+# coefficient; WL 15.0.1 gives this evaluator's answers (through the Wolfram
+# Cloud MCP, 2026-12-21, as the case says).
+0206-exponent-counts-the-degree-of-a-sum-two-roots-multiply-into 2 Mathics3
+0206-exponent-counts-the-degree-of-a-sum-two-roots-multiply-into 3 Mathics3
+0206-exponent-counts-the-degree-of-a-sum-two-roots-multiply-into 4 Mathics3
+0206-exponent-counts-the-degree-of-a-sum-two-roots-multiply-into 5 Mathics3
