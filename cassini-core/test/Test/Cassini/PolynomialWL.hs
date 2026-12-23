@@ -597,6 +597,13 @@ answers =
     ("Apart[1/(x^2 - 1) + 1/(y^2-1)]", "1/((-1 + x)*(1 + x)) + 1/(2*(-1 + y)) - 1/(2*(1 + y))"),
     ("Apart[(x^2+1)/(x^2-1) == 0]", "1 + (-1 + x)^(-1) - (1 + x)^(-1) == 0"),
     ("Apart[1/(4 x^2 - 1)]", "1/(2*(-1 + 2*x)) - 1/(2*(1 + 2*x))"),
+    -- a product form goes before anything is expanded; a number is no form
+    ("Collect[(x y+z)^2 (a+b),x y,h]", "x^2*y^2*h[a + b] + x*y*h[2*(a + b)*z] + h[(a + b)*z^2]"),
+    ("Collect[a Sqrt[x y w]+x y,x y,h]", "x*y*h[1] + h[a*Sqrt[w*x*y]]"),
+    ("Collect[x y+1/Sqrt[x y+1],x y,h]", "x*y*h[1] + h[1/Sqrt[1 + x*y]]"),
+    ("Collect[(x+z)(y+z)+a x y,x y,h]", "x*y*h[a] + h[(x + z)*(y + z)]"),
+    ("Collect[a x+b x,{2,x},h]", "x*h[a + b]"),
+    ("Collect[a (x+y+z)+b x y,x y,h]", "x*y*h[b] + h[a*(x + y + z)]"),
     ("Apart[(3 x^2)/(2 x^2-2)]", "3/2 + 3/(4*(-1 + x)) - 3/(4*(1 + x))")
   ]
 
@@ -619,9 +626,8 @@ departures =
     ("Apart[Sin[x]/(x^2-1)]", "Sin[x]/((-1 + x)*(1 + x))"),
     ("Factor[x^2-1, Modulus->a]", "(-1 + x)*(1 + x)"),
     -- a free sum times a power with the form inside, which WL distributes,
-    -- and a sum by a product or root form inside it, which it treats the
-    -- other way round (DESIGN.md §4.12)
-    ("Collect[a (x+y+z)+b x y,x y,h]", "x*y*h[b] + h[a*(x + y + z)]"),
+    -- and a sum by a root of a sum inside it, which it expands
+    -- (DESIGN.md §4.12)
     ("Collect[a(x+y+z)+b Sqrt[x+y],Sqrt[x+y],h]", "Sqrt[x + y]*h[b] + h[a*x + a*y + a*z]"),
     ("Collect[(p+q) E^(x+y)+w(x+y),x+y,h]", "h[E^(x + y)*p + E^(x + y)*q] + (x + y)*h[w]"),
     ("Collect[(p+q) (x+y+z)^n+w(x+y),x+y,h]", "(x + y)*h[w] + h[p*(x + y + z)^n + q*(x + y + z)^n]"),

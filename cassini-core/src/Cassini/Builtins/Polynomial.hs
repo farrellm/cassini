@@ -130,9 +130,12 @@ positional = \case
 -- | @Expand[expr]@, and @Expand[expr, patt]@, which leaves alone every part
 -- free of what the pattern matches (WL 15.0.1's
 -- @wolfram/Expand/Scope/AdvancedUses/5@ to @7@). An option, WL's
--- @Modulus@ or @Trig@, leaves it unevaluated.
+-- @Modulus@ or @Trig@, leaves it unevaluated; an empty list of options is
+-- none, though it is an argument too many to @ExpandAll@, as in WL.
 expandRule :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
-expandRule = expanding expandRootsIn (const (pure Nothing))
+expandRule = expanding expandRootsIn $ \case
+  [x, p, Call l []] | l == sList, not (isOptions p) -> pure (Just (apply (systemSymbol "Expand") [x, p]))
+  _ -> pure Nothing
 
 -- | @ExpandAll[expr]@ and @ExpandAll[expr, patt]@: every subexpression
 -- expanded, as 'expandAll' describes. Not @Listable@, as in WL, but
@@ -208,7 +211,8 @@ matchedIn x p
 -- @Collect[expr, x, h]@, by 'collect'. A pattern collects by the parts it
 -- matches, in canonical order, as WL 15.0.1's @Collect[e, f[_]]@ and
 -- @Collect[e, x | y]@ do. A number is no form: @Collect[a x + b x, 2]@ is
--- the input, as in WL. An option, WL's @Modulus@, leaves it unevaluated, in
+-- the input, as in WL, and @Collect[a x + b x, 2, h]@ is @h[a x + b x]@,
+-- where an empty list of forms leaves @h@ out. An option, WL's @Modulus@, leaves it unevaluated, in
 -- the form's place too (@Collect[e, Modulus -> 2]@); one argument, or none, is
 -- @Collect::argbu@ or @Collect::argb@.
 collectRule :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
@@ -216,14 +220,20 @@ collectRule e = case args e of
   [x, v] | not (isOptions v) -> collectIn x v id
   -- an empty list of options is none, as in WL
   [x, v, Call l []] | l == sList, not (isOptions v) -> collectIn x v id
+  [x, v, h, Call l []] | l == sList, not (isOptions v || isOptions h) -> pure (Just (apply (systemSymbol "Collect") [x, v, h]))
   [x, v, h] | not (isOptions v || isOptions h) -> collectIn x v (mkApp h . V.singleton)
   [] -> Nothing <$ message "Collect" "argb" [sym "Collect", Int_ 0, Int_ 2, Int_ 4]
   [_] -> Nothing <$ message "Collect" "argbu" [sym "Collect", Int_ 2, Int_ 4]
   _ -> pure Nothing
   where
     -- an Undefined answer is WL's, with its message, as for Expand
-    collectIn x v h =
-      formsOf x v >>= \groups -> let fs = reachable groups in procedure (collectShielded h fs) e (apply sList (x : map (apply sList . map fst) fs))
+    collectIn x v h
+      | numbersOnly v, x /= Int_ 0 = pure (Just (h x))
+      | otherwise = formsOf x v >>= \groups -> let fs = reachable groups in procedure (collectShielded h fs) e (apply sList (x : map (apply sList . map fst) fs))
+    numbersOnly = \case
+      Num _ -> True
+      Call l vs@(_ : _) | l == sList -> all numbersOnly vs
+      _ -> False
     -- the forms' bases go through 'outsideHeld' with the expression, so that
     -- a form with a held argument, as Hold[x] has, is still found in it
     collectShielded h fs = \case

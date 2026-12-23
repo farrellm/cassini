@@ -4,6 +4,13 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* `Collect` finds a product form before it expands anything, as in WL, so `Collect[(x y + z)^2, x y, h]`
+  is `x^2 y^2 h[1] + x y h[2 z] + h[z^2]`, where `x^2 y^2` stayed in a coefficient, and
+  `Collect[a x y + b x, {x, x y}]` finds `x y` too; and its third argument is applied where the form
+  is a number, so `Collect[a x + b x, 2, h]` is `h[a x + b x]`, where it was dropped (DESIGN.md
+  §4.12, regressions 0208 and 0209).
+* `Expand[e, patt, {}]` and `Collect[e, x, h, {}]` are evaluated, an empty list of options being none,
+  where they stayed as they were (DESIGN.md §4.12, regression 0210).
 * `Collect` finds a form that is a sum inside a longer sum, as in WL, so
   `Collect[a (x + y + z) + b (x + y), x + y]` is `(a + b) (x + y) + a z`, where it returned its
   input (DESIGN.md §4.12, regression 0207).

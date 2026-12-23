@@ -2615,10 +2615,13 @@ pinned in `test/Test/Cassini/PolynomialWL.hs`:
   `outsideHeld`, as for `Expand`.
 - **`Collect[e, {f₁, f₂, …}, h]`** (`collect`) groups by the first form and collects each
   coefficient by the rest. `h` is applied to the coefficients the last form leaves, including
-  `x^0`'s; with no form at all, the input is returned as it is, without `h`. A form `x^k` divides
+  `x^0`'s; with an empty list of forms, the input is returned as it is, without `h`, but a number,
+  which is no form, gives `h` of it (regression 0209). A form `x^k` divides
   the exponents by `k`, so `x^3` is a group of its own under `x^2`. A product form groups a term
   only when every base has exactly the form's exponent; a number in it is one more base, so `2 x` groups `2 x y` and not
-  `x` (regression 0188), but the 2 of `2 a` is no power of the form `Sqrt[2]` (regression 0204). A form that is
+  `x` (regression 0188), but the 2 of `2 a` is no power of the form `Sqrt[2]` (regression 0204). A product form gets a symbol in
+  the same way as a sum, below, before anything is expanded, so `(x y + z)^2` has `x^2 y^2` as a
+  group of its own by `x y` (regression 0208); it is not looked for under a root. A form that is
   a sum to an integer power is one base, found in a longer sum too, as WL finds it: `standIn` puts a
   symbol for it in the expression and in the other forms before any grouping, and the answer's
   coefficients get the sum back before `h` (regression 0207). It was one opaque base found only
@@ -2650,8 +2653,8 @@ pinned in `test/Test/Cassini/PolynomialWL.hs`:
   and for `x + 1/Sqrt[1 + x]` it answers where `Collect` stops.
   Two departures are pinned in `PolynomialWL.hs`. WL distributes a free sum over a power with the
   form in its base or exponent, so by `x` the coefficient of `(p + q) E^x + w x` is `E^x p + E^x q`,
-  where this gives `E^x (p + q)`. And by `x y` WL keeps `a (x + y + z)`, but by `Sqrt[x + y]` expands
-  it, where this does the reverse.
+  where this gives `E^x (p + q)`. And by `Sqrt[x + y]` WL expands `a (x + y + z)`, where this keeps
+  it.
 
 Neither `Collect` nor `ExpandAll` is `Listable` in WL (both are `{Protected}`), and neither is here.
 Each threads its first argument over lists, equations, inequalities, rules and logic heads, as
@@ -2662,7 +2665,8 @@ threaded, so `Collect[{a, b}]` is one `Collect::argbu` and stays as it is, as in
 (regression 0184), and leaves all three
 unevaluated, as `Modulus` does elsewhere (D56); so does a list of options in the last place
 (regression 0197) or in the form's (regression 0205), though an empty one there after `Collect`'s
-form is no option and no head. A number a `Collect` pattern matches is no form.
+form is no option and no head, and one after `Collect`'s head or `Expand`'s pattern is dropped
+(regression 0210). A number a `Collect` pattern matches is no form.
 
 **Exponential–trigonometric conversion is not here.** `TrigToExp` and `ExpToTrig` need `I` with
 `I^2 → -1` and exact complex arithmetic, which `Number` does not have (§3.1); D19.

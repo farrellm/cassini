@@ -263,10 +263,12 @@ type Form = [(Expr, Rational)]
 --   @(a + b) E^(2 x)@, and @E^(x + y)@ is @E^x@ times @E^y@. One whose
 --   exponent is a sum counts only itself: @E^(2 x + 2 y)@ is a coefficient
 --   of @E^(x + y)@.
--- * A product form groups a term only where every base has exactly the
---   form's exponent: @Collect[x + a x y + x^2 y^2, x y, h]@ is
---   @x y h[a] + h[x + x^2 y^2]@. One with a number in it is found only
---   where the number is: @Collect[x + 2 x y, 2 x, h]@ is
+-- * A product form is found only where every base has exactly the form's
+--   exponent, before anything is expanded ('standIn'):
+--   @Collect[x + a x y + x^2 y^2, x y, h]@ is @x y h[a] + h[x + x^2 y^2]@,
+--   but @Collect[(x y + z)^2, x y, h]@ is
+--   @x^2 y^2 h[1] + x y h[2 z] + h[z^2]@. One with a number in it is found
+--   only where the number is: @Collect[x + 2 x y, 2 x, h]@ is
 --   @h[x] + 2 x h[y]@, and @(1 + x)^2@ is free of @2 x@.
 -- * A form that is a sum is one base, not distributed, and is found in a
 --   longer sum too: @Collect[a (x + y + z) + b (x + y), x + y]@ is
@@ -286,45 +288,71 @@ collect h forms e = case forms of
   where
     symbolicForm (b, k) = maybe (b, k) (second (* k)) (symbolicMultiple b)
 
--- | A symbol for each form that is a sum to an integer power, put in the
--- sum's place in the expression and in the other forms, with the sums they
+-- | A symbol for each form that is a product, or a sum to an integer power,
+-- put in its place in the expression and in the other forms, with what they
 -- stand for. Every one goes in before any grouping, in the forms' order, so
--- @{x, x + y}@ collects @x + y + z@ by @x + y@. What WL 15.0.1 does, read
--- off its answers on 2026-12-21:
+-- @{x, x + y}@ collects @x + y + z@ by @x + y@, and @{x, x y}@ collects
+-- @a x y + b x@ by @x y@. What WL 15.0.1 does, read off its answers on
+-- 2026-12-21 and 2026-12-22:
 --
 -- * A sum with all the form's terms, each with its own coefficient, gives
 --   them up for the symbol and is searched no deeper, as by @ReplaceAll@:
 --   @Collect[(x + y)^2 + x + y + z, x + y, h]@ is
 --   @(x + y) h[1] + h[(x + y)^2 + z]@, and @2 x + 2 y + z@ has no @x + y@.
+--   So does a product with all the form's factors:
+--   @Collect[x y/(x y + z), x y, h]@ is @x y h[1/(x y + z)]@.
 -- * Powers are searched, exponents too, but no function's arguments:
 --   @(p + q) f[x + y]@ is free of @x + y@, and @(p + q) E^(x + y)@ is not.
 -- * A form that is a sum itself is not searched for an earlier one: by
---   @{x + y, x + y + z}@, @x + y + z@ is @x + y@ and @z@.
+--   @{x + y, x + y + z}@, @x + y + z@ is @x + y@ and @z@. Nor is a product.
+-- * A product is not found under a root: @Collect[a Sqrt[x y] + x y, x y, h]@
+--   is @x y h[1] + h[a Sqrt[x y]]@.
 -- * The sum under a root is no such form: @Collect[x + y + z, Sqrt[x + y], h]@
 --   is @h[x + y + z]@.
 standIn :: [Form] -> Expr -> Either Undefined ([(Expr, Expr)], [Form], Expr)
 standIn forms e = do
-  forms' <- traverse (traverse inForm) forms
-  (sums,forms',) <$> replaceAll e
+  forms' <- traverse inForm forms
+  whole <- traverse (\(form, t) -> (,t) <$> written form) stands
+  (whole,forms',) <$> replaceAll e
   where
-    sums = [(b, Sym (symbol "Cassini`Private`" ("collected" <> show k))) | (k, b) <- zip [1 :: Int ..] (ordNub [b | [(b@(Plus _), q)] <- forms, isWhole q])]
+    stands = [(form, Sym (symbol "Cassini`Private`" ("collected" <> show k))) | (k, form) <- zip [1 :: Int ..] (ordNub (mapMaybe compound forms))]
+    -- a sum stands without the form's exponent in it, a product whole
+    compound = \case
+      [(b@(Plus _), q)] | isWhole q -> Just [(b, 1)]
+      form@(_ : _ : _) -> Just form
+      _ -> Nothing
     isWhole q = q == toRational (floor q :: Integer)
-    replaceAll u = foldlM (\v (b, t) -> replaceSum (summands b) t v) u sums
-    inForm (b, q) = (,q) <$> maybe (if isPlus b then Right b else replaceAll b) Right (List.lookup b sums)
+    written = \case
+      [(b, _)] -> Right b
+      form -> times (formFactors form)
+    replaceAll u = foldlM (\v (form, t) -> replaceForm form t v) u stands
+    inForm form = case compound form >>= (`List.lookup` stands) of
+      Just t -> Right [(t, case form of [(_, q)] -> q; _ -> 1)]
+      Nothing -> traverse (\(b, q) -> (,q) <$> (if isPlus b then Right b else replaceAll b)) form
     isPlus = \case
       Plus _ -> True
       _ -> False
-    replaceSum bs t = go
+    replaceForm form t = go
       where
+        (termsOf, factorsIn) = case form of
+          [(b, _)] -> (Just (summands b), Nothing)
+          _ -> (Nothing, Just (formFactors form))
         go u = case u of
           Plus ts
-            | all (`elem` ts) bs -> plus (t : filter (`notElem` bs) ts)
+            | Just bs <- termsOf, all (`elem` ts) bs -> plus (t : filter (`notElem` bs) ts)
             | otherwise -> traverse go ts >>= plus
-          Times fs -> traverse go fs >>= times
+          Times fs
+            | Just bs <- factorsIn, all (`elem` fs) bs -> times (t : filter (`notElem` bs) fs)
+            | otherwise -> traverse go fs >>= times
+          Power _ (Num (NRat _)) | isJust factorsIn -> Right u
           Power b q -> join (power <$> go b <*> go q)
           _ -> Right u
 
--- | The sums 'standIn' replaced, in their symbols' places again.
+-- | A form's powers, as its factors in an expression.
+formFactors :: Form -> [Expr]
+formFactors form = [if k == 1 then b else Power b (mkRational k) | (b, k) <- form]
+
+-- | The forms 'standIn' replaced, in their symbols' places again.
 putBack :: [(Expr, Expr)] -> Expr -> Either Undefined Expr
 putBack [] = Right
 putBack sums = go
@@ -401,7 +429,7 @@ met :: Either Undefined a -> Either Stop a
 met = first Met
 
 -- | 'collect' by forms that each come as written in the answer and as found
--- in the expression, where 'standIn' put symbols for sums.
+-- in the expression, where 'standIn' put symbols for sums and products.
 collectBy :: (Expr -> Either Undefined Expr) -> [(Form, Form)] -> Expr -> Either Stop Expr
 collectBy h forms e = case forms of
   [] -> met (h e)
@@ -458,7 +486,8 @@ grouped form e = case e of
       parts <- traverse (splitTerm form) (terms r)
       traverse (\(g, cs) -> (g,) <$> met (plus cs)) (Map.toAscList (Map.fromListWith (<>) [(g, [c]) | (g, c) <- parts]))
 
--- | Whether a form is a product with a number in it.
+-- | Whether a form is a root of a number, @Sqrt[2]@: 'standIn' leaves no
+-- product.
 hasNumber :: Form -> Bool
 hasNumber = any $ \case
   (Num _, _) -> True
@@ -466,7 +495,7 @@ hasNumber = any $ \case
 
 -- | Whether each of the form's powers is a factor of the expression.
 isProductForm :: Form -> Expr -> Bool
-isProductForm form u = all (`elem` factors u) [if k == 1 then b else Power b (mkRational k) | (b, k) <- form]
+isProductForm form u = all (`elem` factors u) (formFactors form)
 
 -- | A term's power of the form and its coefficient.
 splitTerm :: Form -> Expr -> Either Stop (Rational, Expr)
@@ -475,9 +504,8 @@ splitTerm form t = do
   let ratios = [Map.findWithDefault 0 b exps / k | (b, k) <- form]
   case ratios of
     _ | all (== 0) exps -> Right (0, t)
+    -- 'standIn' leaves a form one base
     [g] -> (g,) <$> met (times (reverse rest))
-    -- a product form: only its own exponents count
-    _ | all (== 1) ratios -> (1,) <$> met (times (reverse rest))
     _ -> Right (0, t)
   where
     bases = map fst form
@@ -496,7 +524,6 @@ splitTerm form t = do
     underRoot = \case
       f@(Num _) -> any (\(b, k) -> b == f && k /= toRational (floor k :: Integer)) form
       _ -> False
-    -- only a form of one base takes part of an exponent: x^(1 + n) y has no x y
     splitOff u = case bases of
       [b] -> (\(q, r) -> (b, q, r)) <$> splitExponent b u
       _ -> Nothing

@@ -1,0 +1,3 @@
+Out[1]: h[Plus[Times[a, x], Times[b, x]]]
+Out[2]: h[Plus[Times[a, x], Times[b, x]]]
+Out[3]: Plus[Times[a, x], Times[b, x]]

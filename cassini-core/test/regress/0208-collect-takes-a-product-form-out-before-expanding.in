@@ -1,0 +1,7 @@
+(* A product form is found as by ReplaceAll, before anything is expanded and before an earlier form groups: a product that has it is searched no deeper. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-22. *)
+Collect[Power[Plus[Times[x, y], z], 2], Times[x, y], h]
+Collect[Plus[Times[a, x, y], Times[b, x]], List[x, Times[x, y]], h]
+Collect[Times[Plus[Times[x, y], z], Plus[x, y]], Times[x, y], h]
+Collect[Times[x, y, Power[Plus[Times[x, y], z], -1]], Times[x, y], h]
+Collect[Power[Plus[Times[2, x], z], 2], Times[2, x], h]
+Collect[Plus[Times[x, y], z], List[Times[x, y], Plus[Times[x, y], z]], h]

@@ -438,3 +438,18 @@ polynomial 24 D8
 0207-collect-finds-a-sum-inside-a-longer-sum 3 Mathics3
 0207-collect-finds-a-sum-inside-a-longer-sum 5 Mathics3
 0207-collect-finds-a-sum-inside-a-longer-sum 6 Mathics3
+# Mathics3: Collect expands before it looks for a product form, or finds none
+# after an earlier form; WL 15.0.1 gives this evaluator's answers (through the
+# Wolfram Cloud MCP, 2026-12-22, as the case says).
+0208-collect-takes-a-product-form-out-before-expanding 1 Mathics3
+0208-collect-takes-a-product-form-out-before-expanding 2 Mathics3
+0208-collect-takes-a-product-form-out-before-expanding 3 Mathics3
+0208-collect-takes-a-product-form-out-before-expanding 4 Mathics3
+0208-collect-takes-a-product-form-out-before-expanding 5 Mathics3
+0208-collect-takes-a-product-form-out-before-expanding 6 Mathics3
+# Mathics3: Collect takes no empty list of options, and ExpandAll takes one
+# without ExpandAll::argt; WL 15.0.1 gives this evaluator's answers (through
+# the Wolfram Cloud MCP, 2026-12-22, as the case says).
+0210-an-empty-list-of-options-is-none 2 Mathics3
+0210-an-empty-list-of-options-is-none 3 Mathics3
+0210-an-empty-list-of-options-is-none 4 Mathics3
