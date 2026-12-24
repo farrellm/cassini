@@ -358,7 +358,8 @@ standIn forms e = do
     replaceAll u = foldlM (\v (form, t) -> replaceForm form t v) u stands
     inForm form = case compound form >>= (`List.lookup` stands) of
       Just t -> Right [(t, case form of [(_, q)] -> q; _ -> 1)]
-      Nothing -> traverse (\(b, q) -> (,q) <$> (if isPlus b then Right b else replaceAll b)) form
+      -- a base under a root stays as written, as it does in the expression
+      Nothing -> traverse (\(b, q) -> (,q) <$> (if isPlus b || not (isWhole q) then Right b else replaceAll b)) form
     isPlus = \case
       Plus _ -> True
       _ -> False
@@ -416,6 +417,23 @@ freeOfBase u b
     go v =
       (fst <$> symbolicMultiple v) /= Just b && isNothing (splitExponent b v) && case v of
         App h as -> go h && all go as
+        _ -> True
+
+-- | 'freeOfBase', but for what is in a function's arguments: @(1 + f[x])^2@
+-- is a coefficient of @x@ as it is. A symbolic exponent is searched whole,
+-- so @(1 + E^f[x])^2@ is not one, and a base that is a symbolic power is
+-- looked for in functions too, both as in WL 15.0.1.
+freeOutside :: Expr -> Expr -> Bool
+freeOutside u b
+  | isNothing (symbolicMultiple b) = go u
+  | otherwise = freeOfBase u b
+  where
+    go v =
+      v /= b && case v of
+        Plus ts -> all go ts
+        Times fs -> all go fs
+        Power c (Num _) -> go c
+        Power c q -> go c && freeOf q b
         _ -> True
 
 -- | A power whose exponent is a sum, as a form's base to a number and what
@@ -486,6 +504,7 @@ formPower form g
 -- | The expression's terms grouped by their power of the form, in
 -- increasing order, each with its coefficient.
 grouped :: Form -> Expr -> Either Stop [(Rational, Expr)]
+grouped [(b@(Plus _), k)] e | denominator k /= 1 = groupedByRoot b k e
 grouped form e = case e of
   Times _
     | e `notElem` bases,
@@ -500,34 +519,113 @@ grouped form e = case e of
     -- root of it split, unless the powers of it there are all powers of an
     -- improper one: (1 + x)^(3/2) is a coefficient whole, and splits beside
     -- (1 + x)^(1/2). WL 15.0.1's rule, read off its answers on 2026-12-23
-    expand u = do
+    --
+    -- A term that is a power of the form times what is free of it outside
+    -- functions is left as it is, so (1 + f[x])^2 is a coefficient whole;
+    -- any other term is expanded, over its 1 + f[x] too
+    expand u
+      | u `elem` bases = Right u
+      | otherwise = case partition isSettled (summands u) of
+          ([], _) -> expandOpen u
+          (settled, open) -> plus open >>= expandOpen >>= \r -> plus (r : settled)
+    isSettled t = not (hasNumber form) && all (\f -> free f || isBasePower f) (factors t)
+    isBasePower = \case
+      Power b (Num _) | b `elem` bases -> True
+      f -> f `elem` bases
+    expandOpen u = do
       r <- algebraicExpandIn atomic u
-      let kept = HashMap.keysSet (HashMap.filter (/= 1) (HashMap.fromListWith gcd (concatMap sumPowers (summands r))))
+      let kept = keptSums (concatMap sumPowers (summands r))
           isKept = (`HashSet.member` kept)
       expandRootsOf (not . isKept) (\v -> atomic v || isKept v) HashSet.empty r
-    -- the numerators of the exponents a term has, by their bases: a common
-    -- factor of them all is an improper power the rest are powers of
-    sumPowers t = case factors t of
-      [Plus _] -> []
-      fs -> mapMaybe sumPower fs
-    sumPower = \case
-      u@(Plus _) -> Just (u, 1)
-      Power b (Num k) | k > NInt 0 -> Just (b, numerator (toRational' k))
-      _ -> Nothing
     bases = map fst form
     free
       | hasNumber form = freeOfProduct
-      | otherwise = \u -> all (freeOfBase u) bases
+      | otherwise = \u -> all (freeOutside u) bases
     freeOfProduct u =
       not (isProductForm form u) && case u of
         App f as -> freeOfProduct f && all freeOfProduct as
         _ -> True
-    atomic u = u `elem` bases || free u
+    atomic u = u `elem` bases || (if hasNumber form then free u else all (freeOfBase u) bases)
     terms u = if u `elem` bases then [u] else summands u
     -- each group's terms are summed by 'plus', so their order is no matter
     split r = do
       parts <- traverse (splitTerm form) (terms r)
       traverse (\(g, cs) -> (g,) <$> met (plus cs)) (Map.toAscList (Map.fromListWith (<>) [(g, [c]) | (g, c) <- parts]))
+
+-- | 'grouped' by a root of a sum, @b^k@. Only a fractional power of @b@ is a
+-- power of the form, and a whole one is as any other sum. WL 15.0.1's rules,
+-- read off its answers on 2026-12-24:
+--
+-- * An expression with no root of @b@ outside functions is one coefficient
+--   as it is: @Collect[a (1 + x) + b (1 + x), Sqrt[1 + x], h]@ is
+--   @h[a (1 + x) + b (1 + x)]@. So is a factor of a product.
+-- * Any other is expanded whole, over sums free of the root too.
+-- * A fractional power gives its whole part to the coefficient, so by
+--   @Sqrt[1 + x]@, @a (1 + x)^(-1/2)@ is in @(1 + x)^(1/2)@'s as
+--   @a (1 + x)^(-1)@, unless the numerators of all those there and of @k@
+--   have a common factor: by @(1 + x)^(2/3)@, @(1 + x)^(4/3)@ is a group,
+--   and so is the @(1 + x)^2@ that @(c + (1 + x)^(2/3))^3@ gives.
+groupedByRoot :: Expr -> Rational -> Expr -> Either Stop [(Rational, Expr)]
+groupedByRoot b k e
+  | free e = Right [(0, e)]
+  | Times fs <- e = do
+      let (frees, roots) = partition free fs
+      groups <- met (times roots) >>= expandAndSplit
+      traverse (\(g, c) -> (g,) <$> met (times (frees <> [c]))) groups
+  | otherwise = expandAndSplit e
+  where
+    free = rootFree free
+    -- a symbolic exponent hides a root in a denominator, as a function does
+    exposes = not . rootFree (const True)
+    rootFree inExponent = go
+      where
+        go = \case
+          Power c (Num q) -> not (c == b && isRoot q) && go c
+          Power c q -> go c && inExponent q
+          Plus ts -> all go ts
+          Times fs -> all go fs
+          _ -> True
+    isRoot q = denominator (toRational' q) /= 1
+    expandAndSplit u = do
+      r <- met (algebraicExpandIn (const False) u)
+      let powers = concatMap sumPowers (summands r)
+          rootPowers = [numerator (toRational' q) | t <- summands r, Power c (Num q) <- factors t, c == b, isRoot q]
+          isWhole = foldl' gcd (numerator k) rootPowers /= 1
+          kept = (if isWhole then HashSet.insert else HashSet.delete) b (keptSums powers)
+          isKept = (`HashSet.member` kept)
+      r' <- met (expandRootsOf (not . isKept) isKept HashSet.empty r)
+      parts <- traverse (splitRoot isWhole) (summands r')
+      traverse (\(g, cs) -> (g,) <$> met (plus cs)) (Map.toAscList (Map.fromListWith (<>) [(g, [c]) | (g, c) <- parts]))
+    splitRoot isWhole t = do
+      (g, rest) <- foldlM (step isWhole) (0, []) (factors t)
+      (g / k,) <$> met (times (reverse rest))
+    step isWhole (g, rest) f = case f of
+      Power c (Num q)
+        | c == b,
+          isWhole || isRoot q -> do
+            let q' = toRational' q
+                n = if isWhole then 0 else floor q'
+            c' <- met (power b (Int_ n))
+            Right (g + q' - toRational n, c' : rest)
+        | q < NInt 0, exposes c -> Left Stopped
+      _ -> Right (g, f : rest)
+
+-- | The sums whose improper roots are not split: the numerators of the
+-- exponents each has have a common factor.
+keptSums :: [(Expr, Integer)] -> HashSet Expr
+keptSums = HashMap.keysSet . HashMap.filter (/= 1) . HashMap.fromListWith gcd
+
+-- | The numerators of the exponents a term has, by their bases: a common
+-- factor of them all is an improper power the rest are powers of.
+sumPowers :: Expr -> [(Expr, Integer)]
+sumPowers t = case factors t of
+  [Plus _] -> []
+  fs -> mapMaybe sumPower fs
+  where
+    sumPower = \case
+      u@(Plus _) -> Just (u, 1)
+      Power b (Num k) | k > NInt 0 -> Just (b, numerator (toRational' k))
+      _ -> Nothing
 
 -- | Whether a form is a root of a number, @Sqrt[2]@: 'standIn' leaves no
 -- product.

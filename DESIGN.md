@@ -2635,8 +2635,17 @@ pinned in `test/Test/Cassini/PolynomialWL.hs`:
   `Expand`'s second argument found the sum there. The replacement goes as `ReplaceAll` does, so a sum
   with all the form's terms is searched no deeper, and `2 x + 2 y + z` has no `x + y`; it enters
   powers and exponents but no function's arguments and nothing under a root, so by `x + y`,
-  `Sqrt[x + y]` is a coefficient and `1/Sqrt[x + y + z]` stops nothing (regression 0214). The sum under a root form, `Sqrt[x + y]`, is
-  still found only whole, as in WL. Only a
+  `Sqrt[x + y]` is a coefficient and `1/Sqrt[x + y + z]` stops nothing (regression 0214). The base of any root form is kept as
+  written, so `{x y, Sqrt[x y]}` finds both (regression 0218). A root of a sum, `Sqrt[x + y]`, is
+  found only as a fractional power of just that sum, and has rules of its own (`groupedByRoot`,
+  regression 0219). An expression with no such power outside functions, or a factor of a product
+  without one, is a coefficient as it is, so by `Sqrt[1 + x]`, `a (1 + x) + b (1 + x)` is whole; any
+  other is expanded, over every sum in it. A fractional power gives its whole part to the
+  coefficient, so `a (1 + x)^(3/2)` is `Sqrt[1 + x]` times `a + a x`, and `a/Sqrt[1 + x]` is
+  `Sqrt[1 + x]` times `a/(1 + x)`, unless the numerators of all the sum's fractional exponents and
+  the form's have a common factor: by `(1 + x)^(2/3)`, `(1 + x)^(4/3)` is a group. Until 2026-12-24
+  whole powers of the sum counted as powers of the root, which this section wrongly gave as WL's
+  rule. Only a
   numeric exponent counts, an integer in a sum included, so `x^(1 + n)` is `x` times `x^n`: `x^n`, `Sin[x]` and `Sqrt[1 + x]` are coefficients. A form that is
   itself a symbolic power counts the rational multiples of its exponent, so `E^(2 x)` is `E^x`'s
   second power (regression 0185), and `E^(x + y)` is `E^x` times `E^y` (regression 0192); one whose
@@ -2648,7 +2657,9 @@ pinned in `test/Test/Cassini/PolynomialWL.hs`:
   arguments too, so a form with one there is dropped: by `_Times`, `a f[x y] + b f[x y]` has the
   form `x y` only. A lone base is dropped for any such form, a product or sum for an earlier one or
   one the same pattern matches (regression 0199). A sum is expanded
-  with respect to the form's bases and its terms grouped. A product is split into its free factors
+  with respect to the form's bases and its terms grouped, but for a term that is a power of the form
+  times factors with the form in no more than a function's arguments: `(1 + f[x])^2` is a coefficient
+  of `x` whole, while `(1 + E^f[x])^2` is expanded (regression 0217). A product is split into its free factors
   and the rest; only the rest is expanded and grouped, and the free factors multiply each group's
   coefficient. That is why `Collect[(a x + b x)/(c + d), x]` is `((a + b) x)/(c + d)`, while the
   same product inside a sum gives `a/(c + d) + b/(c + d)`. A term with a base in a denominator, at
@@ -2658,10 +2669,16 @@ pinned in `test/Test/Cassini/PolynomialWL.hs`:
   This is not `Exponent`'s rule (§6.5), and the two are not to be merged: for `x` plus `1/f[x]`,
   `1/(1 + E^x)` or `1/(c + x^n)` WL's `Exponent` stays unevaluated where its `Collect` collects,
   and for `x + 1/Sqrt[1 + x]` it answers where `Collect` stops.
-  Two departures are pinned in `PolynomialWL.hs`. WL distributes a free sum over a power with the
+  Seven departures are pinned in `PolynomialWL.hs`, one of them `ExpandAll`'s. WL distributes a free sum over a power with the
   form in its base or exponent, so by `x` the coefficient of `(p + q) E^x + w x` is `E^x p + E^x q`,
-  where this gives `E^x (p + q)`. And by `Sqrt[x + y]` WL expands `a (x + y + z)`, where this keeps
-  it.
+  where this gives `E^x (p + q)`. By `x` it keeps the `(1 + f[x])^2` of `(1 + f[x])^2 (1 + x)^2 + x`
+  whole, where this expands it. By `x^n` it expands `(a + b) (1 + x)^2`, and by `x y` it expands
+  `(1 + Sqrt[x y])^2`, where this keeps both; WL keeps some such sums, by a rule not yet found. By
+  `{x + y, E^x}` it finds `E^x` in `E^(x + y)`, where `standIn` has put `x + y`'s symbol. By
+  `{x + y, Sqrt[x + y]}` it expands the whole part of `a (x + y)^(3/2)` in `a (x + y)^(3/2) + b (x + y)`,
+  where this gives `h[a (x + y)]`. And
+  `ExpandAll` by `_Plus` leaves an `x` in both parts of `(a x + b x)^(3/2)/(x^2 (a + x y)^2)`, where
+  the repeated pass of regression 0212 cancels it.
 
 Neither `Collect` nor `ExpandAll` is `Listable` in WL (both are `{Protected}`), and neither is here.
 Each threads its first argument over lists, equations, inequalities, rules and logic heads, as

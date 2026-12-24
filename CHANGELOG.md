@@ -4,6 +4,15 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* `Collect` leaves a sum whole that has the form only in a function's arguments, as in WL, so
+  `Collect[(1 + f[x])^2 + x, x, h]` is `x h[1] + h[(1 + f[x])^2]`, where the square was expanded; and
+  it finds a root of a product beside the product itself, so
+  `Collect[a Sqrt[x y] + b Sqrt[x y] + x y, {x y, Sqrt[x y]}, h]` is `x y h[1] + Sqrt[x y] h[a + b]`,
+  where the roots stayed in one coefficient (DESIGN.md §4.12, regressions 0217 and 0218).
+* `Collect` by a root of a sum counts only that sum's fractional powers, as in WL, so
+  `Collect[a (1 + x) + b (1 + x), Sqrt[1 + x], h]` is `h[a (1 + x) + b (1 + x)]`, where it gave
+  `(1 + x) h[a + b]`, and `Collect[a (1 + x) + b Sqrt[1 + x], Sqrt[1 + x], h]` is
+  `Sqrt[1 + x] h[b] + h[a + a x]` (DESIGN.md §4.12, regression 0219).
 * `Expand` by a pattern keeps a sum free of it whole in a product of three factors or more, so
   `Expand[(a + b) (1 + x) z, x]` is `(a + b) z + (a + b) x z`, where it gave `a z + b z + (a + b) x z`;
   and a pattern with blanks is matched again in what it gave, so `Expand[(1 + x)^2 (1 + y)^2, _Plus]`

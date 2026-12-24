@@ -1,0 +1,6 @@
+(* A sum with the form only in a function's arguments is a coefficient whole, where it was expanded; one with it in an exponent is expanded, and so is a product with another factor to expand. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-24. *)
+Collect[Plus[Power[Plus[1, f[x]], 2], x], x, h]
+Collect[Times[Power[Plus[1, f[x]], 2], Plus[1, x]], x, h]
+Collect[Plus[Times[x, Power[Plus[a, Times[b, f[x]]], 2]], x], x, h]
+Collect[Plus[Power[Plus[1, Power[E, f[x]]], 2], x], x, h]
+Collect[Plus[Times[Plus[Times[a, x], Times[b, x]], Plus[1, f[x]]], x], x, h]

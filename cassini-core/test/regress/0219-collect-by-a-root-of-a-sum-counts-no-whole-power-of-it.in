@@ -1,0 +1,6 @@
+(* A whole power of 1 + x is no power of the form Sqrt[1 + x], where it was its square, and a fractional one gives its whole part to the coefficient, unless the form's numerator divides them all. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-24. *)
+Collect[Plus[Times[a, Plus[1, x]], Times[b, Plus[1, x]]], Power[Plus[1, x], Rational[1, 2]], h]
+Collect[Plus[Times[a, Plus[1, x]], Times[b, Power[Plus[1, x], Rational[1, 2]]]], Power[Plus[1, x], Rational[1, 2]], h]
+Collect[Plus[Times[a, Power[Plus[1, x], Rational[-1, 2]]], Times[b, Power[Plus[1, x], Rational[-1, 2]]]], Power[Plus[1, x], Rational[1, 2]], h]
+Collect[Times[Plus[p, q], Power[Plus[1, x], Rational[3, 2]]], Power[Plus[1, x], Rational[1, 2]], h]
+Collect[Plus[Times[a, Power[Plus[1, x], Rational[4, 3]]], Times[b, Power[Plus[1, x], Rational[2, 3]]]], Power[Plus[1, x], Rational[2, 3]], h]

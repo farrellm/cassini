@@ -459,3 +459,12 @@ polynomial 24 D8
 0216-exponent-expands-a-sum-two-roots-multiply-into 1 Mathics3
 0216-exponent-expands-a-sum-two-roots-multiply-into 2 Mathics3
 0216-exponent-expands-a-sum-two-roots-multiply-into 3 Mathics3
+# Mathics3: Collect expands a sum with the form only in a function's
+# arguments, or takes 1 + f[x] to have an x^0 group of its own, and finds no
+# root of a product with a sum in it; WL 15.0.1 gives this evaluator's answers
+# (through the Wolfram Cloud MCP, 2026-12-24, as the cases say).
+0217-collect-leaves-a-sum-whole-that-has-the-form-only-in-a-function 1 Mathics3
+0217-collect-leaves-a-sum-whole-that-has-the-form-only-in-a-function 2 Mathics3
+0217-collect-leaves-a-sum-whole-that-has-the-form-only-in-a-function 3 Mathics3
+0217-collect-leaves-a-sum-whole-that-has-the-form-only-in-a-function 4 Mathics3
+0218-collect-finds-a-root-of-a-product-after-the-product 3 Mathics3

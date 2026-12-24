@@ -1,7 +1,7 @@
 -- | WL 15.0.1's answers for milestone 2a's builtins, 2b's @Factor@ and
 -- @Apart@, and @Collect@, @ExpandAll@ and @Expand@'s second argument
 -- (ROADMAP A1), through the Wolfram Cloud MCP (@$Version@ "15.0.1 for Linux
--- x86 (64-bit) (July 2, 2026)"), 2026-11-29, 2026-12-03, 2026-12-18 and 2026-12-21, each input sent as
+-- x86 (64-bit) (July 2, 2026)"), 2026-11-29, 2026-12-03, 2026-12-18, 2026-12-21 and 2026-12-24, each input sent as
 -- an element of one unheld @List@ inside @InputForm@. Each pair is an infix input and WL's answer as @InputForm@
 -- printed it. Data for "Test.Cassini.Polynomial" (DESIGN.md §6.5, §10).
 module Test.Cassini.PolynomialWL (answers, departures) where
@@ -10,7 +10,51 @@ module Test.Cassini.PolynomialWL (answers, departures) where
 -- evaluating WL's answer give one expression.
 answers :: [(Text, Text)]
 answers =
-  [ -- Collect (A1): only the parts with the form expanded, its free factors
+  [ -- Collect by a root of a sum: only its fractional powers count (2026-12-24)
+    ("Collect[a (1+x)+b (1+x),Sqrt[1+x],h]", "h[a*(1 + x) + b*(1 + x)]"),
+    ("Collect[(1+x)^2+y,Sqrt[1+x],h]", "h[(1 + x)^2 + y]"),
+    ("Collect[a (1+x)+b Sqrt[1+x],Sqrt[1+x],h]", "Sqrt[1 + x]*h[b] + h[a + a*x]"),
+    ("Collect[a (1+x)^(3/2)+b Sqrt[1+x]+c(1+x),Sqrt[1+x],h]", "Sqrt[1 + x]*h[a + b + a*x] + h[c + c*x]"),
+    ("Collect[a (1+x)^(5/2)+b (1+x)^(3/2),(1+x)^(3/2),h]", "Sqrt[1 + x]*h[a + b + 2*a*x + b*x + a*x^2]"),
+    ("Collect[a (1+x),Sqrt[1+x],h]", "h[a*(1 + x)]"),
+    ("Collect[a/(1+x)+b,Sqrt[1+x],h]", "h[b + a/(1 + x)]"),
+    ("Collect[a/Sqrt[1+x]+b/Sqrt[1+x],Sqrt[1+x],h]", "Sqrt[1 + x]*h[a/(1 + x) + b/(1 + x)]"),
+    ("Collect[a/(1+x)^(3/2)+b Sqrt[1+x],Sqrt[1+x],h]", "Sqrt[1 + x]*h[b + a/(1 + x)^2]"),
+    ("Collect[a (1+x)^(1/3)+b (1+x)^(1/3)+c(1+x)^(2/3)+d(1+x),(1+x)^(1/3),h]", "(1 + x)^(1/3)*h[a + b] + (1 + x)^(2/3)*h[c] + h[d + d*x]"),
+    ("Collect[a (1+x)^(1/3)+b Sqrt[1+x],Sqrt[1+x],h]", "(1 + x)^(1/3)*h[a] + Sqrt[1 + x]*h[b]"),
+    ("Collect[a x+b x+c Sqrt[x],Sqrt[x],h]", "x*h[a + b] + Sqrt[x]*h[c]"),
+    ("Collect[(a+b Sqrt[1+x])^3,Sqrt[1+x],h]", "h[a^3 + 3*a*b^2 + 3*a*b^2*x] + Sqrt[1 + x]*h[3*a^2*b + b^3 + b^3*x]"),
+    ("Collect[a (x+y)+b Sqrt[x+y]+c(x+y),{Sqrt[x+y],x+y},h]", "Sqrt[x + y]*h[b] + (x + y)*h[a + c]"),
+    ("Collect[a (x+y)^(3/2)+b(x+y),{Sqrt[x+y],x+y},h]", "(x + y)*h[b] + Sqrt[x + y]*h[a*x + a*y]"),
+    ("Collect[a (1+x)^(3/2)+b (x+1)+c Sqrt[1+x],{Sqrt[1+x],x},h]", "h[b] + x*h[b] + Sqrt[1 + x]*(x*h[a] + h[a + c])"),
+    ("Collect[a (1+x) Sqrt[1+y]+b (1+x) Sqrt[1+y],Sqrt[1+y],h]", "Sqrt[1 + y]*h[a + b + a*x + b*x]"),
+    ("Collect[(p+q) (1+x)^(3/2),Sqrt[1+x],h]", "Sqrt[1 + x]*h[(p + q)*(1 + x)]"),
+    ("Collect[(p+q)^2+Sqrt[1+x],Sqrt[1+x],h]", "Sqrt[1 + x]*h[1] + h[p^2 + 2*p*q + q^2]"),
+    ("Collect[(1+x)(c+Sqrt[1+x]),Sqrt[1+x],h]", "Sqrt[1 + x]*h[1 + x] + h[c*(1 + x)]"),
+    ("Collect[(1+x)(c+Sqrt[1+x])+d,Sqrt[1+x],h]", "Sqrt[1 + x]*h[1 + x] + h[c + d + c*x]"),
+    ("Collect[f[Sqrt[1+x]]+(1+x)^2,Sqrt[1+x],h]", "h[(1 + x)^2 + f[Sqrt[1 + x]]]"),
+    ("Collect[E^Sqrt[1+x]+(1+x)^2,Sqrt[1+x],h]", "h[1 + E^Sqrt[1 + x] + 2*x + x^2]"),
+    ("Collect[Sqrt[2+Sqrt[1+x]]+(1+x)^2,Sqrt[1+x],h]", "h[1 + 2*x + x^2 + Sqrt[2 + Sqrt[1 + x]]]"),
+    ("Collect[(p+q)(1+x)^(5/2),Sqrt[1+x],h]", "Sqrt[1 + x]*h[(p + q)*(1 + 2*x + x^2)]"),
+    ("Collect[(p+q)^2(1+x)^(5/2)(c+Sqrt[1+x]),Sqrt[1+x],h]", "Sqrt[1 + x]*h[(p + q)^2*(c + 2*c*x + c*x^2)] + h[(p + q)^2*(1 + 3*x + 3*x^2 + x^3)]"),
+    ("Collect[(1+x)^(3/2)(c+x),Sqrt[1+x],h]", "Sqrt[1 + x]*h[(1 + x)*(c + x)]"),
+    ("Collect[(1+y)^(3/2)+Sqrt[1+x],Sqrt[1+x],h]", "Sqrt[1 + x]*h[1] + h[(1 + y)^(3/2)]"),
+    ("Collect[a (1+y)^(3/2)+b Sqrt[1+y]+Sqrt[1+x],Sqrt[1+x],h]", "Sqrt[1 + x]*h[1] + h[a*Sqrt[1 + y] + b*Sqrt[1 + y] + a*y*Sqrt[1 + y]]"),
+    ("Collect[(1+x)/(1+Sqrt[1+x]),Sqrt[1+x],h]", "(1 + x)/(1 + Sqrt[1 + x])"),
+    ("Collect[1/(2+x+Sqrt[1+x])+a(1+x),Sqrt[1+x],h]", "a*(1 + x) + (2 + x + Sqrt[1 + x])^(-1)"),
+    ("Collect[1/(y(1+x)+2)+Sqrt[1+x],Sqrt[1+x],h]", "Sqrt[1 + x]*h[1] + h[(2 + (1 + x)*y)^(-1)]"),
+    ("Collect[1/(2+E^Sqrt[1+x])+Sqrt[1+x],Sqrt[1+x],h]", "Sqrt[1 + x]*h[1] + h[(2 + E^Sqrt[1 + x])^(-1)]"),
+    ("Collect[(1+x)^n (p+q)+Sqrt[1+x],Sqrt[1+x],h]", "Sqrt[1 + x]*h[1] + h[p*(1 + x)^n + q*(1 + x)^n]"),
+    ("Collect[(1+x)^(3/2)-Sqrt[1+x]-x Sqrt[1+x],Sqrt[1+x],h]", "0"),
+    ("Collect[a (1+x)^(4/3)+b (1+x)^(2/3),(1+x)^(2/3),h]", "(1 + x)^(4/3)*h[a] + (1 + x)^(2/3)*h[b]"),
+    ("Collect[a (1+x)^(4/3)+b (1+x)^(2/3),(1+x)^(1/3),h]", "(1 + x)^(2/3)*h[b] + (1 + x)^(1/3)*h[a + a*x]"),
+    ("Collect[a (1+x)^(4/3)+b (1+x)^2,(1+x)^(2/3),h]", "(1 + x)^(4/3)*h[a] + h[b + 2*b*x + b*x^2]"),
+    ("Collect[a (1+x)^(-2/3)+b (1+x)^(4/3),(1+x)^(2/3),h]", "h[a]/(1 + x)^(2/3) + (1 + x)^(4/3)*h[b]"),
+    ("Collect[a (1+x)^(-2/3)+b (1+x)^(4/3),(1+x)^(1/3),h]", "(1 + x)^(1/3)*h[b + b*x + a/(1 + x)]"),
+    ("Collect[a (1+x)^(-4/3)+b (1+x)^(5/3),(1+x)^(4/3),h]", "(1 + x)^(2/3)*h[b + b*x + a/(1 + x)^2]"),
+    ("Collect[(c+(1+x)^(2/3))^3,(1+x)^(2/3),h]", "(1 + x)^2*h[1] + (1 + x)^(4/3)*h[3*c] + (1 + x)^(2/3)*h[3*c^2] + h[c^3]"),
+    ("Collect[a(x+y+z)+b Sqrt[x+y],Sqrt[x+y],h]", "Sqrt[x + y]*h[b] + h[a*x + a*y + a*z]"),
+    -- Collect (A1): only the parts with the form expanded, its free factors
     -- multiplying each group's coefficient; a base in a denominator returns
     -- the input whole
     ("Collect[a x + b x + c, x]", "c + (a + b)*x"),
@@ -625,10 +669,21 @@ departures =
     ("Apart[a/((x-1)(x+a))]", "a/((1 + a)*(-1 + x)) - a/((1 + a)*(a + x))"),
     ("Apart[Sin[x]/(x^2-1)]", "Sin[x]/((-1 + x)*(1 + x))"),
     ("Factor[x^2-1, Modulus->a]", "(-1 + x)*(1 + x)"),
-    -- a free sum times a power with the form inside, which WL distributes,
-    -- and a sum by a root of a sum inside it, which it expands
+    -- a sum with the form in a function's arguments only, beside another
+    -- factor to expand; a sum by a symbolic power, or by a product it has a
+    -- root of, which WL expands; E^x in E^(x + y) after the form x + y; and
+    -- ExpandAll by a pattern with blanks, whose repeated pass cancels an x
+    -- WL leaves (DESIGN.md §4.12)
+    ("Collect[(1+f[x])^2 (1+x)^2+x,x,h]", "h[(1 + f[x])^2] + x^2*h[(1 + f[x])^2] + x*h[1 + 2*(1 + f[x])^2]"),
+    ("Collect[(1+x)^2 (a+b)+x^n,x^n,h]", "x^n*h[1] + h[a + b + 2*a*x + 2*b*x + a*x^2 + b*x^2]"),
+    ("Collect[(1+Sqrt[x y])^2+x y,x y,h]", "x*y*h[1] + h[1 + x*y + 2*Sqrt[x*y]]"),
+    ("Collect[a (x+y)+b E^(x+y)+c E^(x+y),{x+y,E^x},h]", "(x + y)*h[a] + E^x*h[b*E^y + c*E^y]"),
+    ("ExpandAll[(a x+b x)^(3/2)/(x^2 (a+x y)^2),_Plus]", "(a*x*Sqrt[a*x + b*x])/(a^2*x^2 + 2*a*x^3*y + x^4*y^2) + (b*x*Sqrt[a*x + b*x])/(a^2*x^2 + 2*a*x^3*y + x^4*y^2)"),
+    -- a power of a sum by a root of it after the sum itself, whose whole
+    -- part WL expands
+    ("Collect[a (x+y)^(3/2)+b(x+y),{x+y,Sqrt[x+y]},h]", "(x + y)*h[b] + Sqrt[x + y]*h[a*x + a*y]"),
+    -- a free sum times a power with the form inside, which WL distributes
     -- (DESIGN.md §4.12)
-    ("Collect[a(x+y+z)+b Sqrt[x+y],Sqrt[x+y],h]", "Sqrt[x + y]*h[b] + h[a*x + a*y + a*z]"),
     ("Collect[(p+q) E^(x+y)+w(x+y),x+y,h]", "h[E^(x + y)*p + E^(x + y)*q] + (x + y)*h[w]"),
     ("Collect[(p+q) (x+y+z)^n+w(x+y),x+y,h]", "(x + y)*h[w] + h[p*(x + y + z)^n + q*(x + y + z)^n]"),
     ("Collect[(p+q) Sqrt[x+y+z]+w(x+y),x+y,h]", "(x + y)*h[w] + h[p*Sqrt[x + y + z] + q*Sqrt[x + y + z]]")
