@@ -2586,20 +2586,26 @@ pinned in `test/Test/Cassini/PolynomialWL.hs`:
   opacity predicate: a part free of everything the pattern matches is returned as it is and is
   never distributed over. A sum that is not free is distributed whole, its free terms included.
   So `Expand[(a + b) (c + x), x]` is `(a + b) c + (a + b) x`, but `Expand[(x + a + b)^2, x]` is
-  fully expanded, and `Expand[(x + (a + b)^2)^2, x]` keeps `(a + b)^4`. "Free" is structural
+  fully expanded, and `Expand[(x + (a + b)^2)^2, x]` keeps `(a + b)^4`. A free sum is one factor
+  until the whole product is expanded, so `Expand[(a + b) (1 + x) z, x]` is
+  `(a + b) z + (a + b) x z` (regression 0211). "Free" is structural
   (`freeOf`), so `Expand[(1 + x)^2, x^2]` leaves the square alone, as WL does; but a sum or product
   is found in a longer one, so `Expand[(a + b) (c + x y z), x y]` distributes (regression 0196).
   An empty list, nested or not, leaves nothing alone, so `Expand[e, {}]` is `Expand[e]`
   (regression 0201). A pattern with blanks stands for the subexpressions it matches in the input,
-  found by the matcher before the pure procedure runs. The test reads a part with its held arguments put back, so `Hold[x]` is
+  found by the matcher before the pure procedure runs, and the call is repeated on its result until
+  that is settled: `_Plus` matches the `1 + 2 x + x^2` that `(1 + x)^2` became, so
+  `Expand[(1 + x)^2 (1 + y)^2, _Plus]` is fully expanded, as in WL (regression 0212). The test reads a part with its held arguments put back, so `Hold[x]` is
   found, and is not free of `x` (regression 0183).
 - **Fractional powers** (`expandRootsIn`). `Expand` and `ExpandAll` go past Cohen's procedure, whose
   result can fail to be expanded where an exponent is a fraction (his (6.43)). A sum to a fraction
   above 1 gives up its integer part, so `Expand[(1 + x)^(3/2)]` is
   `Sqrt[1 + x] + x Sqrt[1 + x]`, and a sum that two roots multiply into is expanded again. A power
   of a sum, and a product with either, are split as a sum is (regression 0203). `Collect` goes past
-  it too, but only where Cohen's procedure changed something, so `(1 + x)^(3/2)` stays a coefficient
-  (regression 0202). The trigonometric procedures and the zero test keep `algebraicExpand`
+  it too, but only for a sum whose powers in the expansion are not all powers of an improper one,
+  which is WL 15.0.1's rule, read off its answers on 2026-12-23: `(1 + x)^(3/2)` stays a coefficient,
+  in `(1 + x)^(3/2) (a + x)` too, and splits beside `Sqrt[1 + x]` (regressions 0202 and 0213). It was
+  wherever Cohen's procedure changed something, which split the root in that product. The trigonometric procedures and the zero test keep `algebraicExpand`
   (regression 0189).
 - **`ExpandAll`** (`expandAll`) rebuilds bottom up through `nodeE`, heads, function arguments and
   exponents included, and expands each node it rebuilds with its operands known to be expanded,
@@ -2628,7 +2634,8 @@ pinned in `test/Test/Cassini/PolynomialWL.hs`:
   whole until 2026-12-21, which left `a (x + y + z) + b (x + y)` uncollected by `x + y` though
   `Expand`'s second argument found the sum there. The replacement goes as `ReplaceAll` does, so a sum
   with all the form's terms is searched no deeper, and `2 x + 2 y + z` has no `x + y`; it enters
-  powers and exponents but no function's arguments. The sum under a root form, `Sqrt[x + y]`, is
+  powers and exponents but no function's arguments and nothing under a root, so by `x + y`,
+  `Sqrt[x + y]` is a coefficient and `1/Sqrt[x + y + z]` stops nothing (regression 0214). The sum under a root form, `Sqrt[x + y]`, is
   still found only whole, as in WL. Only a
   numeric exponent counts, an integer in a sum included, so `x^(1 + n)` is `x` times `x^n`: `x^n`, `Sin[x]` and `Sqrt[1 + x]` are coefficients. A form that is
   itself a symbolic power counts the rational multiples of its exponent, so `E^(2 x)` is `E^x`'s
@@ -4232,8 +4239,11 @@ canonical order is positive.
   read as it is written, so `Sqrt[(1 + x)^2 - x^2]` has 1, and a reciprocal in it is a coefficient.
   A symbolic power of the form in such a base (`Sqrt[x + x^n]`) leaves the call unevaluated, since
   WL's answers there follow no one rule (regression 0182). A form that is itself a symbolic power
-  has degree 0 in such a base: `Exponent[Sqrt[1 + E^x], E^x]` is 0 (regression 0187). A sum that two
+  has degree 0 in such a base: `Exponent[Sqrt[1 + E^x], E^x]` is 0 (regression 0187), and so has a
+  root of it, as in `Sqrt[1 + Sqrt[E^x]]` (regression 0215). A sum that two
   roots multiply into, the `1 + x` of `(y + Sqrt[1 + x])^3`, counts its degree too (regression 0206).
+  It is expanded first, though no root is split, so that its terms cancel with the others:
+  `Exponent[Sqrt[1 + x] (y Sqrt[1 + x] + z) - x y, x]` is `1/2`, not 1 (regression 0216).
 - **`Variables`** looks inside sums, products, lists and powers: a rational power contributes its
   base's variables, a symbolic one is a variable unless its base is numeric, and a sum in a
   symbolic exponent splits (`b^(2 c + 2 d)` gives `b^c` and `b^d`).

@@ -453,3 +453,9 @@ polynomial 24 D8
 0210-an-empty-list-of-options-is-none 2 Mathics3
 0210-an-empty-list-of-options-is-none 3 Mathics3
 0210-an-empty-list-of-options-is-none 4 Mathics3
+# Mathics3: Exponent takes a root of a sum with the form in it for a
+# coefficient; WL 15.0.1 gives this evaluator's answers (through the Wolfram
+# Cloud MCP, 2026-12-23, as the case says).
+0216-exponent-expands-a-sum-two-roots-multiply-into 1 Mathics3
+0216-exponent-expands-a-sum-two-roots-multiply-into 2 Mathics3
+0216-exponent-expands-a-sum-two-roots-multiply-into 3 Mathics3

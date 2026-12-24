@@ -50,7 +50,7 @@ import Cassini.Poly.Multi (Vars, varList)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Resultant (discriminantIn, resultantIn, resultantLarge)
 import Cassini.Simplify.Automatic (Undefined)
-import Cassini.Simplify.Rational (Form, algebraicExpand, collect, expandAll, expandRootsIn)
+import Cassini.Simplify.Rational (Form, algebraicExpand, collect, expandAll, expandMerged, expandRootsIn)
 import Cassini.Structure (freeOf)
 import Data.Foldable (foldrM)
 import Data.List (dropWhileEnd)
@@ -160,9 +160,17 @@ expanding f other e = case args e of
   -- an empty list, nested or not, leaves nothing alone: WL 15.0.1's
   -- Expand[(a + b) (c + x), {}] is fully expanded
   [x, p] | emptyList p -> procedure (f (const False)) e x
-  [x, p] | not (isOptions p) -> opaqueTo x p >>= \opaque -> procedureWith (\reveal -> f (opaque . reveal)) e x
+  [x, p] | not (isOptions p) -> by p x
   as -> other as
   where
+    -- a pattern with blanks is matched again in what it gave, until that is
+    -- settled: _Plus matches the 1 + 2 x + x^2 that (1 + x)^2 became
+    by p x = do
+      opaque <- opaqueTo x p
+      r <- procedureWith (\reveal -> f (opaque . reveal)) e x
+      case r of
+        Just y | y /= x, not (isPatternFree p) -> by p y
+        _ -> pure r
     emptyList = \case
       Call l es | l == sList -> all emptyList es
       _ -> False
@@ -560,7 +568,11 @@ discriminantRule = \case
 
 -- | The terms of the expansion; 'Nothing' if expanding is undefined.
 expandedTerms :: Expr -> Maybe [Expr]
-expandedTerms e = case algebraicExpand e of
+expandedTerms = termsBy algebraicExpand
+
+-- | The terms an expansion gives; 'Nothing' if it is undefined.
+termsBy :: (Expr -> Either Undefined Expr) -> Expr -> Maybe [Expr]
+termsBy expand e = case expand e of
   Left _ -> Nothing
   Right (Plus ts) -> Just ts
   Right (Int_ 0) -> Just []
@@ -628,8 +640,11 @@ exponentRule = \case
       | e == Int_ 0 = Just (if h == Sym (systemSymbol "Max") then infinity (-1) else App h mempty)
       | otherwise = do
           (base, k) <- formBase form
-          ts <- expandedTerms e
-          exps <- traverse (termExponent base k) ts
+          -- a sum that two roots multiplied into is expanded, so that its terms
+          -- cancel with the others; where that leaves a denominator with the
+          -- form in it, the sum is read whole, as in WL
+          let exponentsBy expand = termsBy expand e >>= traverse (termExponent base k)
+          exps <- exponentsBy expandMerged <|> exponentsBy algebraicExpand
           Just (App h (fromList (ordNub (sort exps))))
     formBase form = case form of
       Power b (Num k) | toRational' k /= 0 -> Just (b, toRational' k)
@@ -645,7 +660,7 @@ exponentRule = \case
       _ | f == base -> Just (ss, n + 1)
       Power b (Num e) | b == base -> Just (ss, n + toRational' e)
       Power b s | b == base -> Just (s : ss, n)
-      -- a sum that two roots multiplied into, which expanding leaves
+      -- a sum that two roots multiplied into, where it is read whole
       Plus _ -> (\d -> (ss, n + d)) <$> degreeWith 1 base f
       Power b@(Plus _) (Int_ k) | k > 0 -> (\d -> (ss, n + d * toRational k)) <$> degreeWith 1 base b
       Power _ (Int_ _) -> coefficient
@@ -682,7 +697,7 @@ degreeWith own base = go
       | otherwise = case u of
           Plus ts -> traverse go ts <&> maybe 0 getMax . foldMap (Just . Max)
           Times fs -> sum <$> traverse go fs
-          Power b (Num k) | b == base -> Just (toRational' k)
+          Power b (Num k) | b == base -> Just (own * toRational' k)
           Power _ (Int_ k) | k < 0 -> Just 0
           Power b (Num k) -> (toRational' k *) <$> go b
           Power b _ -> go b >>= \d -> 0 <$ guard (d == 0)

@@ -1,0 +1,4 @@
+Out[1]: Plus[1, Times[2, x], Power[x, 2], Times[2, y], Times[4, x, y], Times[2, Power[x, 2], y], Power[y, 2], Times[2, x, Power[y, 2]], Times[Power[x, 2], Power[y, 2]]]
+Out[2]: Plus[a, b, Times[2, Plus[a, b], x], Times[Plus[a, b], Power[x, 2]]]
+Out[3]: f[Plus[a, b, Times[2, a, x], Times[2, b, x], Times[a, Power[x, 2]], Times[b, Power[x, 2]]]]
+Out[4]: Times[Plus[a, b], Power[Plus[x, y], 2]]

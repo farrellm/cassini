@@ -4,6 +4,21 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* `Expand` by a pattern keeps a sum free of it whole in a product of three factors or more, so
+  `Expand[(a + b) (1 + x) z, x]` is `(a + b) z + (a + b) x z`, where it gave `a z + b z + (a + b) x z`;
+  and a pattern with blanks is matched again in what it gave, so `Expand[(1 + x)^2 (1 + y)^2, _Plus]`
+  is fully expanded, where a product of two sums was left (DESIGN.md §4.12, regressions 0211 and
+  0212).
+* `Collect` leaves an improper root whole unless a lower root of the same sum is beside it, so
+  `Collect[(1 + x)^(3/2) (a + x), x]` is `a (1 + x)^(3/2) + x (1 + x)^(3/2)`; and by a sum it no
+  longer counts a root of the sum as its power or stops at one in a denominator, so
+  `Collect[a Sqrt[1 + x] + b (1 + x), 1 + x, h]` is `h[a Sqrt[1 + x]] + (1 + x) h[b]` (DESIGN.md
+  §4.12, regressions 0213 and 0214).
+* `Exponent` expands a sum that two roots multiply into before it reads the exponents, so
+  `Exponent[Sqrt[1 + x] (y Sqrt[1 + x] + z) - x y, x]` is `1/2`, where it counted the `x y` that
+  cancels and was 1 (DESIGN.md §6.5, regression 0216).
+* `Exponent[Sqrt[1 + Sqrt[E^x]], E^x]` is 0, as in WL, where it was `1/4` (DESIGN.md §6.5,
+  regression 0215).
 * `Collect` finds a product form before it expands anything, as in WL, so `Collect[(x y + z)^2, x y, h]`
   is `x^2 y^2 h[1] + x y h[2 z] + h[z^2]`, where `x^2 y^2` stayed in a coefficient, and
   `Collect[a x y + b x, {x, x y}]` finds `x y` too; and its third argument is applied where the form

@@ -23,6 +23,7 @@ module Cassini.Simplify.Rational
     algebraicExpandFrom,
     algebraicExpandIn,
     expandRootsIn,
+    expandMerged,
     expandAll,
     Form,
     collect,
@@ -44,6 +45,7 @@ import Cassini.Number (Number (NInt, NRat), toRational')
 import Cassini.Simplify.Automatic (Undefined, factors, summands)
 import Cassini.Simplify.Elementary (everyNode, plus, power, rebuildArgs, subterms, times)
 import Cassini.Structure (freeOf)
+import Data.HashMap.Strict qualified as HashMap
 import Data.HashSet qualified as HashSet
 import Data.List (partition)
 import Data.List qualified as List
@@ -89,10 +91,7 @@ algebraicExpandInFrom opaque known = go
       | HashSet.member u known || opaque u = Right u
       | otherwise = case u of
           Plus ts -> traverse go ts >>= plus
-          Times (f : fs) -> do
-            f' <- go f
-            fs' <- traverse go fs
-            foldlM (expandProductIn opaque) f' fs'
+          Times fs -> traverse go fs >>= expandProductsIn opaque
           Power b (Int_ n) | n >= 2 -> do
             b' <- go b
             -- a sum's binomial expansion distributes only what came from it
@@ -110,31 +109,44 @@ expandRootsIn opaque = expandRootsInFrom opaque HashSet.empty
 
 -- | 'expandRootsIn', taking the subterms in the set as expanded already.
 expandRootsInFrom :: (Expr -> Bool) -> HashSet Expr -> Expr -> Either Undefined Expr
-expandRootsInFrom opaque known = algebraicExpandInFrom opaque known >=> settleRoots
+expandRootsInFrom = expandRootsOf (const True)
+
+-- | 'algebraicExpand', expanding again a sum that two roots multiplied into
+-- but splitting no root: @(1 + x)^(1/2) (y (1 + x)^(1/2) + z)@ is
+-- @y + x y + z (1 + x)^(1/2)@, and @(1 + x)^(3/2)@ is itself.
+expandMerged :: Expr -> Either Undefined Expr
+expandMerged = expandRootsOf (const False) (const False) HashSet.empty
+
+-- | 'expandRootsInFrom', splitting only the improper powers whose base the
+-- first predicate holds of.
+expandRootsOf :: (Expr -> Bool) -> (Expr -> Bool) -> HashSet Expr -> Expr -> Either Undefined Expr
+expandRootsOf splits opaque known = algebraicExpandInFrom opaque known >=> settleRoots
   where
     settleRoots u
       | opaque u || not (any unexpanded (summands u)) = Right u
-      | otherwise = traverse splitRoots (summands u) >>= plus >>= expandRootsIn opaque
-    splitRoots t = traverse splitRoot (factors t) >>= foldlM (expandProductIn opaque) (Int_ 1)
+      | otherwise = traverse splitRoots (summands u) >>= plus >>= expandRootsOf splits opaque HashSet.empty
+    splitRoots t = traverse splitRoot (factors t) >>= expandProductsIn opaque
     -- an improper power as its integer part, expanded, times the root
     splitRoot f = case f of
       Power b (Num (NRat q))
-        | q > 1,
-          hasOpenSum b -> do
+        | isImproper b q -> do
             let n = floor q
             whole <- case b of
-              Plus _ -> expandPower b n
-              _ -> power b (Int_ n) >>= algebraicExpandIn opaque
+              Plus _ -> (: []) <$> expandPower b n
+              _ -> power b (Int_ n) >>= traverse (algebraicExpandIn opaque) . factors
             root <- power b (mkRational (q - toRational n))
-            expandProductIn opaque whole root
+            -- with the root among the factors, a free sum among them keeps it:
+            -- ((a + b) (1 + x))^(3/2) has a term (a + b) ((a + b) (1 + x))^(1/2)
+            expandProductsIn opaque (root : whole)
       _ -> Right f
     unexpanded t = case factors t of
       [f] -> improper f
       fs -> any (\f -> isOpenSum f || improper f) fs
     improper = \case
-      Power b (Num (NRat q)) -> q > 1 && hasOpenSum b
+      Power b (Num (NRat q)) -> isImproper b q
       Power b (Int_ n) -> n >= 2 && isOpenSum b
       _ -> False
+    isImproper b q = q > 1 && splits b && hasOpenSum b
     -- a sum, or a power of one or a product with either, as WL 15.0.1's
     -- Expand[((1 + x)^2)^(3/2)] and Expand[(x (1 + y))^(3/2)] split too
     hasOpenSum b = any isSumPower (factors b)
@@ -143,6 +155,23 @@ expandRootsInFrom opaque known = algebraicExpandInFrom opaque known >=> settleRo
       f -> isOpenSum f
     isOpenSum = \case
       u@(Plus _) -> not (opaque u)
+      _ -> False
+
+-- | The expanded product of expanded factors, distributing only over the sums
+-- the predicate does not hold of. A sum it holds of is one factor until the
+-- end: multiplied in turn, the @a + b@ of @(a + b) (1 + x) z@ would join the
+-- terms of @a + b + (a + b) x@, and @z@ be distributed over it.
+expandProductsIn :: (Expr -> Bool) -> [Expr] -> Either Undefined Expr
+expandProductsIn opaque fs = case partition isFree fs of
+  (free@(_ : _), rest) | any isSum rest -> do
+    whole <- times free
+    foldlM (expandProductIn opaque) stand rest >>= putBack [(whole, stand)]
+  _ -> foldlM (expandProductIn opaque) (Int_ 1) fs
+  where
+    stand = Sym (symbol "Cassini`Private`" "free")
+    isFree u = isSum u && opaque u
+    isSum = \case
+      Plus _ -> True
       _ -> False
 
 -- | 'expandProduct', distributing only over a sum the predicate does not
@@ -305,8 +334,9 @@ collect h forms e = case forms of
 --   @(p + q) f[x + y]@ is free of @x + y@, and @(p + q) E^(x + y)@ is not.
 -- * A form that is a sum itself is not searched for an earlier one: by
 --   @{x + y, x + y + z}@, @x + y + z@ is @x + y@ and @z@. Nor is a product.
--- * A product is not found under a root: @Collect[a Sqrt[x y] + x y, x y, h]@
---   is @x y h[1] + h[a Sqrt[x y]]@.
+-- * Neither is found under a root: @Collect[a Sqrt[x y] + x y, x y, h]@
+--   is @x y h[1] + h[a Sqrt[x y]]@, and @Collect[a Sqrt[x + y] + x + y, x + y, h]@
+--   is @(x + y) h[1] + h[a Sqrt[x + y]]@.
 -- * The sum under a root is no such form: @Collect[x + y + z, Sqrt[x + y], h]@
 --   is @h[x + y + z]@.
 standIn :: [Form] -> Expr -> Either Undefined ([(Expr, Expr)], [Form], Expr)
@@ -344,7 +374,7 @@ standIn forms e = do
           Times fs
             | Just bs <- factorsIn, all (`elem` fs) bs -> times (t : filter (`notElem` bs) fs)
             | otherwise -> traverse go fs >>= times
-          Power _ (Num (NRat _)) | isJust factorsIn -> Right u
+          Power _ (Num (NRat _)) -> Right u
           Power b q -> join (power <$> go b <*> go q)
           _ -> Right u
 
@@ -466,11 +496,24 @@ grouped form e = case e of
           traverse (\(g, c) -> (g,) <$> met (times (fs <> [c]))) groups
   _ -> met (expand e) >>= split
   where
-    -- a sum that two roots multiplied into is expanded again, but what had
-    -- nothing to expand keeps its roots: (1 + x)^(3/2) is a coefficient
+    -- a sum that two roots multiplied into is expanded again and an improper
+    -- root of it split, unless the powers of it there are all powers of an
+    -- improper one: (1 + x)^(3/2) is a coefficient whole, and splits beside
+    -- (1 + x)^(1/2). WL 15.0.1's rule, read off its answers on 2026-12-23
     expand u = do
       r <- algebraicExpandIn atomic u
-      if r == u then Right r else expandRootsIn atomic r
+      let kept = HashMap.keysSet (HashMap.filter (/= 1) (HashMap.fromListWith gcd (concatMap sumPowers (summands r))))
+          isKept = (`HashSet.member` kept)
+      expandRootsOf (not . isKept) (\v -> atomic v || isKept v) HashSet.empty r
+    -- the numerators of the exponents a term has, by their bases: a common
+    -- factor of them all is an improper power the rest are powers of
+    sumPowers t = case factors t of
+      [Plus _] -> []
+      fs -> mapMaybe sumPower fs
+    sumPower = \case
+      u@(Plus _) -> Just (u, 1)
+      Power b (Num k) | k > NInt 0 -> Just (b, numerator (toRational' k))
+      _ -> Nothing
     bases = map fst form
     free
       | hasNumber form = freeOfProduct

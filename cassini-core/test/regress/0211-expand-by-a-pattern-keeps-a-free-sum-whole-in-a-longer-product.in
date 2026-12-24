@@ -1,0 +1,7 @@
+(* A sum free of the pattern is one factor until the product is expanded, where its terms joined those of the first two factors' product and the third was distributed over them. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-23. *)
+Expand[Times[Plus[a, b], Plus[1, x], z], x]
+Expand[Times[Plus[a, b], Plus[1, x], Plus[2, x]], x]
+Expand[Power[Times[Plus[a, b], Plus[1, x]], Rational[3, 2]], x]
+ExpandAll[Times[Plus[a, b], Plus[1, x], z], x]
+Collect[Plus[Times[Plus[a, b], Plus[1, x], z], Times[c, x]], x]
+Expand[Times[Plus[1, x, y], Plus[1, x, z], Plus[a, b]], Plus[1, x]]
