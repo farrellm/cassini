@@ -496,3 +496,6 @@ polynomial 24 D8
 # the case says).
 0227-collect-by-a-root-of-a-sum-finds-it-in-a-symbolic-exponent 1 Mathics3
 0227-collect-by-a-root-of-a-sum-finds-it-in-a-symbolic-exponent 2 Mathics3
+# Mathics3: Or is not Flat to its FreeQ; WL 15.0.1 gives this evaluator's
+# answer (through the Wolfram Cloud MCP, 2026-12-25, as the case says).
+0228-freeq-finds-a-form-in-a-run-of-a-flat-heads-arguments 4 Mathics3

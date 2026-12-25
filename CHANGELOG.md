@@ -4,6 +4,8 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* `FreeQ` finds a form in a run of a `Flat` head's arguments, as in WL, so `FreeQ[a + b + c, a + c]`
+  and `FreeQ[a b c, a _]` are `False`, where they were `True` (DESIGN.md §4.5.3, regression 0228).
 * `Collect` finds a power of the form that expanding merged into another, as in WL, so
   `Collect[(Sqrt[x] + x^n)^2, x, h]` is `x h[1] + Sqrt[x] h[2 x^n] + h[x^(2 n)]`, where `x^(1/2 + n)`
   stayed in a coefficient, and `Collect[(y + E^(a + b))^2, E^(a + b), h]` has a group for

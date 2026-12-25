@@ -1050,7 +1050,8 @@ substituteAll :: Expr -> [(Expr, Expr)] -> Expr         -- concurrent
 These are the Haskell API and the backing for WL's structural builtins: `Head`, `Part`, `Length` and
 `Apply` in `Cassini.Builtins.Structural` are thin bindings over them. `FreeQ` and `ReplaceAll` are
 **not** thin bindings: in WL their second argument is a *pattern*, and L1 cannot reach the matcher.
-`freeOf` and `substitute` are their fast path when the argument contains no pattern objects; the
+`freeOf` and `substitute` are their fast path when the argument contains no pattern objects, and for
+`FreeQ` no `Flat` head either (§4.5.3); the
 general case goes through the matcher in L4 (`ReplaceAll` lives in `Cassini.Builtins.Pattern`).
 
 `part` returns `Either` because `Part` out of range must produce a message, not a crash (§4.7).
@@ -1761,10 +1762,13 @@ quoted with WL's output in `mathematica.stackexchange.com/q/187537`.
 (`wolfram/Flat/PossibleIssues/4`). `matchRuleOrRun` matches `f[ps] -> r` as
 `f[ps, post__] -> f[r, post]` and then `f[pre__, ps, post___] -> f[pre, r, post]` after the whole
 has failed (`f[ps, rest__]` under `Orderless`), with variables in a private context. A left-hand
-side `f[ps] /; t`, or one in `HoldPattern`, has run forms too, each keeping the condition. The run is
+side `f[ps] /; t`, or one in `HoldPattern`, has run forms too, each keeping the condition; one under a
+name, a `PatternTest` or an `Except` has none yet, though WL applies `s:(a + b) -> g[s]` to
+`a + b + c`. The run is
 never the whole: with nothing around it, it would only repeat the failed match of the whole, on
 every rule the evaluator tries on a `Flat` head. `ReplaceAll`, `ReplaceRepeated` and the
-evaluator's rule tables use it. For definitions the corpus is silent, and Mathics3 applies them to
+evaluator's rule tables use it, and so does `FreeQ`, as in WL 15.0.1: `FreeQ[a + b + c, a + c]` is
+`False`, where `Cases`, `Count` and `MemberQ` do not find `a + c` (regression 0228). For definitions the corpus is silent, and Mathics3 applies them to
 a leading run only. Runs at any position were chosen to agree with `ReplaceAll`.
 
 #### 4.5.4 Commutative matching: the five phases
