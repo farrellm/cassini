@@ -10,7 +10,22 @@ module Test.Cassini.PolynomialWL (answers, departures) where
 -- evaluating WL's answer give one expression.
 answers :: [(Text, Text)]
 answers =
-  [ -- Collect by a root of a sum: only its fractional powers count (2026-12-24)
+  [ -- Collect with the form in a symbolic exponent: a factor of a product is a
+    -- coefficient whole, and an integer in the exponent is taken out, of a sum
+    -- too (2026-12-24)
+    ("Collect[a (1+E^x)^2,x,h]", "h[a*(1 + E^x)^2]"),
+    ("Collect[(1+E^x)^2 (x+y)^2,x,h]", "x^2*h[(1 + E^x)^2] + x*h[2*(1 + E^x)^2*y] + h[(1 + E^x)^2*y^2]"),
+    ("Collect[(1+(1+x)^n)^2 x,x,h]", "x*h[(1 + (1 + x)^n)^2]"),
+    ("Collect[(1+2^(E^x))^2 E^x,E^x,h]", "E^x*h[(1 + 2^E^x)^2]"),
+    ("Collect[(1+x^(1+n))^2 x,x,h]", "x*h[1] + x^2*h[2*x^n] + x^3*h[x^(2*n)]"),
+    ("Collect[a x^(-(1+n))+b x,x,h]", "x*h[b] + h[a/x^n]/x"),
+    ("Collect[a x^(2(1+n)) + b x^2,x^2,h]", "x^2*h[b + a*x^(2*n)]"),
+    ("Collect[(1+x)^(2+n)+x,x,h]", "h[(1 + x)^n] + x^2*h[(1 + x)^n] + x*h[1 + 2*(1 + x)^n]"),
+    ("Collect[(1+x)^(n-1) (a+x),x,h]", "(1 + x)^(-1 + n)*(a + x)"),
+    ("Collect[(1+x)^(1+n)+a Sqrt[1+x],Sqrt[1+x],h]", "Sqrt[1 + x]*h[a] + h[(1 + x)^n + x*(1 + x)^n]"),
+    ("Collect[(x+y+z)^(1+n)+w (x+y),x+y,h]", "h[z*(x + y + z)^n] + (x + y)*h[w + (x + y + z)^n]"),
+    ("Collect[(1+x)^(1+n)+(1+x),1+x,h]", "(1 + x)*h[1] + h[(1 + x)^(1 + n)]"),
+    -- Collect by a root of a sum: only its fractional powers count (2026-12-24)
     ("Collect[a (1+x)+b (1+x),Sqrt[1+x],h]", "h[a*(1 + x) + b*(1 + x)]"),
     ("Collect[(1+x)^2+y,Sqrt[1+x],h]", "h[(1 + x)^2 + y]"),
     ("Collect[a (1+x)+b Sqrt[1+x],Sqrt[1+x],h]", "Sqrt[1 + x]*h[b] + h[a + a*x]"),
@@ -682,6 +697,9 @@ departures =
     -- a power of a sum by a root of it after the sum itself, whose whole
     -- part WL expands
     ("Collect[a (x+y)^(3/2)+b(x+y),{x+y,Sqrt[x+y]},h]", "(x + y)*h[b] + Sqrt[x + y]*h[a*x + a*y]"),
+    -- a sum's symbolic power beside an improper root of it, whose integer WL
+    -- takes out
+    ("Collect[a (1+x)^(1+n)+b (1+x)^(3/2)+x,x,h]", "x*h[1 + a*(1 + x)^n] + h[b*(1 + x)^(3/2) + a*(1 + x)^n]"),
     -- a free sum times a power with the form inside, which WL distributes
     -- (DESIGN.md §4.12)
     ("Collect[(p+q) E^(x+y)+w(x+y),x+y,h]", "h[E^(x + y)*p + E^(x + y)*q] + (x + y)*h[w]"),

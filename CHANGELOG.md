@@ -4,6 +4,12 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* `Collect` keeps a factor of a product whole that has the form only in a symbolic exponent, as in WL,
+  so `Collect[(1 + E^x)^2 x, x, h]` is `x h[(1 + E^x)^2]`, where the square was expanded; it takes the
+  form out of a multiple of a sum in an exponent, so `Collect[a x^(2 (1 + n)) + b x, x, h]` is
+  `x h[b] + x^2 h[a x^(2 n)]`; and it splits a sum's power with an integer in a symbolic exponent, so
+  `Collect[(1 + x)^(1 + n), x, h]` is `h[(1 + x)^n] + x h[(1 + x)^n]`. The last two left the form in a
+  coefficient (DESIGN.md §4.12, regressions 0220 to 0222).
 * `Collect` leaves a sum whole that has the form only in a function's arguments, as in WL, so
   `Collect[(1 + f[x])^2 + x, x, h]` is `x h[1] + h[(1 + f[x])^2]`, where the square was expanded; and
   it finds a root of a product beside the product itself, so

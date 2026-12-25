@@ -1,0 +1,4 @@
+Out[1]: Plus[h[Power[Plus[1, Power[E, x]], 2]], Times[h[Power[Plus[1, Power[E, x]], 2]], x]]
+Out[2]: Times[h[Times[a, Power[Plus[1, Power[x, n]], 2]]], x]
+Out[3]: Times[Power[E, x], h[Power[Plus[1, f[Power[E, x]]], 2]]]
+Out[4]: Plus[h[y], Times[h[Plus[1, Times[2, Power[E, x]], Power[E, Times[2, x]]]], x]]

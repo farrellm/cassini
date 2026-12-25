@@ -109,42 +109,54 @@ expandRootsIn opaque = expandRootsInFrom opaque HashSet.empty
 
 -- | 'expandRootsIn', taking the subterms in the set as expanded already.
 expandRootsInFrom :: (Expr -> Bool) -> HashSet Expr -> Expr -> Either Undefined Expr
-expandRootsInFrom = expandRootsOf (const True)
+expandRootsInFrom = expandRootsOf Whole (const True)
 
 -- | 'algebraicExpand', expanding again a sum that two roots multiplied into
 -- but splitting no root: @(1 + x)^(1/2) (y (1 + x)^(1/2) + z)@ is
 -- @y + x y + z (1 + x)^(1/2)@, and @(1 + x)^(3/2)@ is itself.
 expandMerged :: Expr -> Either Undefined Expr
-expandMerged = expandRootsOf (const False) (const False) HashSet.empty
+expandMerged = expandRootsOf Whole (const False) (const False) HashSet.empty
+
+-- | Whether a sum to a symbolic exponent gives up the positive integer in it,
+-- as @Collect@'s does and @Expand@'s does not: @(1 + x)^(1 + n)@ is
+-- @(1 + x)^n + x (1 + x)^n@ to 'Split'.
+data Symbolic = Whole | Split
+  deriving stock (Eq)
 
 -- | 'expandRootsInFrom', splitting only the improper powers whose base the
 -- first predicate holds of.
-expandRootsOf :: (Expr -> Bool) -> (Expr -> Bool) -> HashSet Expr -> Expr -> Either Undefined Expr
-expandRootsOf splits opaque known = algebraicExpandInFrom opaque known >=> settleRoots
+expandRootsOf :: Symbolic -> (Expr -> Bool) -> (Expr -> Bool) -> HashSet Expr -> Expr -> Either Undefined Expr
+expandRootsOf symbolic splits opaque known = algebraicExpandInFrom opaque known >=> settleRoots
   where
     settleRoots u
       | opaque u || not (any unexpanded (summands u)) = Right u
-      | otherwise = traverse splitRoots (summands u) >>= plus >>= expandRootsOf splits opaque HashSet.empty
+      | otherwise = traverse splitRoots (summands u) >>= plus >>= expandRootsOf symbolic splits opaque HashSet.empty
     splitRoots t = traverse splitRoot (factors t) >>= expandProductsIn opaque
     -- an improper power as its integer part, expanded, times the root
     splitRoot f = case f of
       Power b (Num (NRat q))
         | isImproper b q -> do
             let n = floor q
-            whole <- case b of
-              Plus _ -> (: []) <$> expandPower b n
-              _ -> power b (Int_ n) >>= traverse (algebraicExpandIn opaque) . factors
-            root <- power b (mkRational (q - toRational n))
-            -- with the root among the factors, a free sum among them keeps it:
-            -- ((a + b) (1 + x))^(3/2) has a term (a + b) ((a + b) (1 + x))^(1/2)
-            expandProductsIn opaque (root : whole)
+            power b (mkRational (q - toRational n)) >>= wholeTimes b n
+      Power b q | Just (n, rest) <- symbolicWhole b q -> plus rest >>= power b >>= wholeTimes b n
       _ -> Right f
+    wholeTimes b n root = do
+      whole <- case b of
+        Plus _ -> (: []) <$> expandPower b n
+        _ -> power b (Int_ n) >>= traverse (algebraicExpandIn opaque) . factors
+      -- with the root among the factors, a free sum among them keeps it:
+      -- ((a + b) (1 + x))^(3/2) has a term (a + b) ((a + b) (1 + x))^(1/2)
+      expandProductsIn opaque (root : whole)
+    symbolicWhole b q
+      | symbolic == Split, hasOpenSum b = mfilter ((> 0) . fst) (integerPart q)
+      | otherwise = Nothing
     unexpanded t = case factors t of
       [f] -> improper f
       fs -> any (\f -> isOpenSum f || improper f) fs
     improper = \case
       Power b (Num (NRat q)) -> isImproper b q
       Power b (Int_ n) -> n >= 2 && isOpenSum b
+      Power b q -> isJust (symbolicWhole b q)
       _ -> False
     isImproper b q = q > 1 && splits b && hasOpenSum b
     -- a sum, or a power of one or a product with either, as WL 15.0.1's
@@ -436,15 +448,57 @@ freeOutside u b
         Power c q -> go c && freeOf q b
         _ -> True
 
+-- | Whether a factor of a product is free of a form's base: it has none
+-- outside every function and symbolic exponent. So @(1 + E^x)^2 x@ has the
+-- coefficient @(1 + E^x)^2@, though a sum with that term is expanded, as in
+-- WL 15.0.1. An integer in a symbolic exponent is outside it:
+-- @(1 + x^(1 + n))^2@ is not free of @x@, nor @(1 + x)^(1 + n)@.
+freeFactor :: Expr -> Expr -> Bool
+freeFactor u b = go u
+  where
+    go v =
+      v /= b && (fst <$> symbolicMultiple v) /= Just b && isNothing (splitExponent b v) && case v of
+        Plus ts -> all go ts
+        Times fs -> all go fs
+        Power c (Num _) -> go c
+        Power c q | isJust (integerPart q) -> go c
+        _ -> True
+
+-- | The terms of an exponent that is a sum, or a number times one, with the
+-- numbers in it distributed: automatic simplification leaves the
+-- @x^(2 (1 + n))@ that @(x^(1 + n))^2@ becomes, and the @x^(1 + 2 (1 + n))@
+-- that @x@ times it does.
+exponentTerms :: Expr -> Maybe [Expr]
+exponentTerms = \case
+  Plus ts
+    | any (isJust . exponentTerms) ts -> summands <$> rightToMaybe (plus (concatMap distributed ts))
+    | otherwise -> Just ts
+  Times [k@(Num _), Plus ts] -> rightToMaybe (traverse (\t -> times [k, t]) (distributed (Plus ts)))
+  _ -> Nothing
+  where
+    distributed t = fromMaybe [t] (exponentTerms t)
+
+-- | The integer in an exponent that is a sum, and the rest of its terms.
+integerPart :: Expr -> Maybe (Integer, [Expr])
+integerPart q = case partition isInteger <$> exponentTerms q of
+  Just (Int_ k : _, rest) -> Just (k, rest)
+  _ -> Nothing
+
+isInteger :: Expr -> Bool
+isInteger = \case
+  Int_ _ -> True
+  _ -> False
+
 -- | A power whose exponent is a sum, as a form's base to a number and what
 -- is left of the sum: for @x@, @x^(1 + n)@ is @x@ times @x^n@, and for @E^x@,
--- @E^(2 x + y)@ is @(E^x)^2@ times @E^y@. A base whose own exponent is a sum
+-- @E^(2 x + y)@ is @(E^x)^2@ times @E^y@, and so is a multiple of a sum:
+-- @x^(2 (1 + n))@ is @x^2@ times @x^(2 n)@. A base whose own exponent is a sum
 -- is found only whole: WL 15.0.1's @E^(2 x + 2 y)@ is a coefficient of
 -- @E^(x + y)@. The number a plain base takes is an
 -- integer: WL 15.0.1 keeps @x^(1/2 + n)@ whole.
 splitExponent :: Expr -> Expr -> Maybe (Rational, Either Undefined Expr)
 splitExponent b = \case
-  Power c (Plus ts) -> case b of
+  Power c e | Just ts <- exponentTerms e -> case b of
     _ | b == c, (Int_ k : _, others) <- partition isInteger ts -> Just (toRational k, rest c others)
     Power c' s
       | c' == c,
@@ -461,9 +515,6 @@ splitExponent b = \case
   _ -> Nothing
   where
     rest c others = plus others >>= power c
-    isInteger = \case
-      Int_ _ -> True
-      _ -> False
     multiple = \case
       Num k -> (toRational' k, Int_ 1)
       Times [Num k, t] -> (toRational' k, t)
@@ -508,7 +559,7 @@ grouped [(b@(Plus _), k)] e | denominator k /= 1 = groupedByRoot b k e
 grouped form e = case e of
   Times _
     | e `notElem` bases,
-      not (hasNumber form) -> case partition free (factors e) of
+      not (hasNumber form) -> case partition (\f -> all (freeFactor f) bases) (factors e) of
         (_, []) -> Right [(0, e)]
         (fs, gs) -> do
           groups <- met (times gs >>= expand) >>= split
@@ -536,7 +587,7 @@ grouped form e = case e of
       r <- algebraicExpandIn atomic u
       let kept = keptSums (concatMap sumPowers (summands r))
           isKept = (`HashSet.member` kept)
-      expandRootsOf (not . isKept) (\v -> atomic v || isKept v) HashSet.empty r
+      expandRootsOf Split (not . isKept) (\v -> atomic v || isKept v) HashSet.empty r
     bases = map fst form
     free
       | hasNumber form = freeOfProduct
@@ -593,7 +644,7 @@ groupedByRoot b k e
           isWhole = foldl' gcd (numerator k) rootPowers /= 1
           kept = (if isWhole then HashSet.insert else HashSet.delete) b (keptSums powers)
           isKept = (`HashSet.member` kept)
-      r' <- met (expandRootsOf (not . isKept) isKept HashSet.empty r)
+      r' <- met (expandRootsOf Split (not . isKept) isKept HashSet.empty r)
       parts <- traverse (splitRoot isWhole) (summands r')
       traverse (\(g, cs) -> (g,) <$> met (plus cs)) (Map.toAscList (Map.fromListWith (<>) [(g, [c]) | (g, c) <- parts]))
     splitRoot isWhole t = do
@@ -660,6 +711,7 @@ splitTerm form t = do
       _ | Just (b, q) <- symbolicMultiple f, b `elem` bases -> Right (Map.insertWith (+) b q exps, rest)
       _ | Just (b, q, r) <- splitOff f -> (\r' -> (Map.insertWith (+) b q exps, r' : rest)) <$> met r
       Power b (Num n) | n < NInt 0 && exposes b -> Left Stopped
+      Power b q | Just (n, _) <- integerPart q, n < 0, exposes b -> Left Stopped
       _ -> Right (exps, f : rest)
     -- the 2 of 2 a is no power of the form Sqrt[2]
     underRoot = \case
@@ -675,6 +727,7 @@ splitTerm form t = do
         Plus ts -> any exposes ts
         Times fs -> any exposes fs
         Power b (Num _) -> exposes b
+        Power b q | isJust (integerPart q) -> exposes b
         _ -> False
 
 -- | Cohen's @Expand_main_op@: distribute with respect to the main operator

@@ -2666,17 +2666,25 @@ pinned in `test/Test/Cassini/PolynomialWL.hs`:
   any level of the recursion, makes `Collect` return its input whole. In a denominator means under a negative numeric exponent and outside every
   function and symbolic exponent: `1/(1 + x)` and `1/Sqrt[1 + x]` stop it, while `1/f[x]`,
   `1/(1 + E^x)`, `E^-x` and `x^-n` are coefficients, as in WL (regression 0181).
+  A factor of a product is free by the same measure: with the form in no more than a function or a
+  symbolic exponent it is a coefficient whole, so `(1 + E^x)^2 x` has the coefficient `(1 + E^x)^2`
+  by `x`, though a sum with that term is expanded (regression 0220). An integer in a symbolic
+  exponent counts as outside it, also where a number multiplies the sum: `x^(2 (1 + n))` is `x^2`
+  times `x^(2 n)` (regression 0221). A sum to such a power gives up a positive integer, so
+  `(1 + x)^(1 + n)` is `(1 + x)^n + x (1 + x)^n`, which `Expand` leaves, and a negative one is a
+  denominator (regression 0222).
   This is not `Exponent`'s rule (§6.5), and the two are not to be merged: for `x` plus `1/f[x]`,
   `1/(1 + E^x)` or `1/(c + x^n)` WL's `Exponent` stays unevaluated where its `Collect` collects,
   and for `x + 1/Sqrt[1 + x]` it answers where `Collect` stops.
-  Seven departures are pinned in `PolynomialWL.hs`, one of them `ExpandAll`'s. WL distributes a free sum over a power with the
+  Eight departures are pinned in `PolynomialWL.hs`, one of them `ExpandAll`'s. WL distributes a free sum over a power with the
   form in its base or exponent, so by `x` the coefficient of `(p + q) E^x + w x` is `E^x p + E^x q`,
   where this gives `E^x (p + q)`. By `x` it keeps the `(1 + f[x])^2` of `(1 + f[x])^2 (1 + x)^2 + x`
   whole, where this expands it. By `x^n` it expands `(a + b) (1 + x)^2`, and by `x y` it expands
   `(1 + Sqrt[x y])^2`, where this keeps both; WL keeps some such sums, by a rule not yet found. By
   `{x + y, E^x}` it finds `E^x` in `E^(x + y)`, where `standIn` has put `x + y`'s symbol. By
   `{x + y, Sqrt[x + y]}` it expands the whole part of `a (x + y)^(3/2)` in `a (x + y)^(3/2) + b (x + y)`,
-  where this gives `h[a (x + y)]`. And
+  where this gives `h[a (x + y)]`. By `x` it splits the `(1 + x)^(1 + n)` beside `(1 + x)^(3/2)`, where
+  this keeps both. And
   `ExpandAll` by `_Plus` leaves an `x` in both parts of `(a x + b x)^(3/2)/(x^2 (a + x y)^2)`, where
   the repeated pass of regression 0212 cancels it.
 

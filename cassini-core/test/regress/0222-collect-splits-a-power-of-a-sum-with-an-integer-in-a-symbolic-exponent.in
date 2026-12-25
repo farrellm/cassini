@@ -1,0 +1,6 @@
+(* (1 + x)^(1 + n) is (1 + x)^n + x (1 + x)^n to Collect, though not to Expand, where it was a coefficient with the form in it; and a negative integer there is a denominator, at which Collect stops. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-24. *)
+Collect[Plus[Times[a, Power[Plus[1, x], Plus[1, n]]], x], x, h]
+Collect[Power[Plus[1, x], Plus[1, n]], x, h]
+Collect[Plus[Power[Plus[1, x], Plus[-1, n]], x], x, h]
+Collect[Plus[Power[Plus[1, Power[Plus[1, x], Plus[1, n]]], -1], x], x, h]
+Expand[Power[Plus[1, x], Plus[1, n]]]

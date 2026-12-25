@@ -468,3 +468,18 @@ polynomial 24 D8
 0217-collect-leaves-a-sum-whole-that-has-the-form-only-in-a-function 3 Mathics3
 0217-collect-leaves-a-sum-whole-that-has-the-form-only-in-a-function 4 Mathics3
 0218-collect-finds-a-root-of-a-product-after-the-product 3 Mathics3
+# Mathics3: Collect expands a factor with the form only in an exponent or a
+# function, leaves x^(2 + 2 n) and (1 + x)^(1 + n) whole, and stops at no
+# denominator; WL 15.0.1 gives this evaluator's answers (through the Wolfram
+# Cloud MCP, 2026-12-24, as the cases say).
+0220-collect-keeps-a-factor-whole-that-has-the-form-only-in-an-exponent 1 Mathics3
+0220-collect-keeps-a-factor-whole-that-has-the-form-only-in-an-exponent 2 Mathics3
+0220-collect-keeps-a-factor-whole-that-has-the-form-only-in-an-exponent 3 Mathics3
+0221-collect-takes-the-form-out-of-a-multiple-of-a-sum-in-an-exponent 1 Mathics3
+0221-collect-takes-the-form-out-of-a-multiple-of-a-sum-in-an-exponent 2 Mathics3
+0221-collect-takes-the-form-out-of-a-multiple-of-a-sum-in-an-exponent 3 Mathics3
+0221-collect-takes-the-form-out-of-a-multiple-of-a-sum-in-an-exponent 4 Mathics3
+0222-collect-splits-a-power-of-a-sum-with-an-integer-in-a-symbolic-exponent 1 Mathics3
+0222-collect-splits-a-power-of-a-sum-with-an-integer-in-a-symbolic-exponent 2 Mathics3
+0222-collect-splits-a-power-of-a-sum-with-an-integer-in-a-symbolic-exponent 3 Mathics3
+0222-collect-splits-a-power-of-a-sum-with-an-integer-in-a-symbolic-exponent 4 Mathics3
