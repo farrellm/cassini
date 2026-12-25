@@ -205,7 +205,8 @@ expose the API (the `containers`/`vector` convention).
 | **L4** | |
 | `Cassini.Simplify.Automatic` | Cohen's automatic simplification: `Plus`, `Times`, `Power` to canonical form. |
 | `Cassini.Simplify.Elementary` | Automatic rules for the elementary functions: special values, parity, periodicity, `E^(c·Log[z])` (§4.11). |
-| `Cassini.Simplify.Rational` | Algebraic expansion, `Expand_main_op`, rationalization, numerator and denominator over ASAEs (§4.12); expansion with respect to a pattern, `ExpandAll`'s and `Collect`'s procedures. |
+| `Cassini.Simplify.Rational` | Algebraic expansion, `Expand_main_op`, rationalization, numerator and denominator over ASAEs (§4.12); expansion with respect to a pattern and `ExpandAll`'s procedure. |
+| `Cassini.Simplify.Collect` | `Collect`'s procedure and its forms, over `.Rational`'s expansion (§4.12). |
 | `Cassini.Simplify.Trig` | Trigonometric expansion, contraction and `Simplify_trig`, circular and hyperbolic (§4.12). |
 | `Cassini.Simplify.Numeric` | Radical normalization of rational bases and the infinity pass for `Plus`/`Times`/`Power` (§4.15). |
 | `Cassini.Builtins` | Registry assembly — one `KernelState` with every builtin installed, and the attribute-only symbols the evaluator relies on (`Hold` and its relatives, `Sequence`, `Unevaluated`, the pattern heads, the atom heads, and `Symbol["name"]`). |
@@ -500,7 +501,8 @@ every package's suite directories and `cassini-repl/app/`. The rules are by modu
 config covers all three packages. §4.11–§4.12's modules need no rule of their own: `Cassini.Simplify.**` and
 `Cassini.Builtins.**` already place them, and they import only downward within L4
 (`Simplify.Trig` → `.Elementary`, `.Rational`; `.Rational` → `.Elementary`, for its node constructors;
-`.Elementary` → `.Numeric`; `.Numeric` → `.Automatic`; `Builtins.Arithmetic` → `Simplify.Elementary`, for
+`.Collect` → `.Rational`, `.Elementary`; `.Elementary` → `.Numeric`; `.Numeric` → `.Automatic`;
+`Builtins.Arithmetic` → `Simplify.Elementary`, for
 `simplifyPowerE` and `simplifyProductE`). The same holds for
 §4.13–§4.15 and §6.5: `Cassini.Number.Integer` sees no `Expr`, and `Cassini.Solve` is in `A`, where
 rule 3 keeps it off `Expr` and `Cassini.Builtins.Polynomial` converts its results.
@@ -2578,7 +2580,8 @@ which is why `.Rational` imports `.Elementary` (§2.6). `Contract_trig` expands 
 `2^(1/2)·Cos[x]`, and a difference that is zero would not contract to 0. `Together` is not among them: it cancels common factors, which
 needs §5.4's GCD.
 
-**`Expand[e, patt]`, `ExpandAll` and `Collect`** are built on the same procedure, in the same module.
+**`Expand[e, patt]`, `ExpandAll` and `Collect`** are built on the same procedure, `Collect` in a
+module of its own, `Cassini.Simplify.Collect`, since its rules are WL's and not Cohen's.
 Cohen states none of them, so their forms are WL 15.0.1's, read off its answers on 2026-12-18 and
 pinned in `test/Test/Cassini/PolynomialWL.hs`:
 
@@ -4212,7 +4215,7 @@ converts at the boundary, in L4.
 | `GroebnerBasis[polys, vars]` | §6.1 | a list of polynomials; the monomial order is an option naming §5.2's order type. As built at 3d, WL 15.0.1's forms: `MonomialOrder -> Lexicographic` (the default), `DegreeLexicographic` or `DegreeReverseLexicographic`; the variables given, then the expressions' other generalized variables in canonical order, all as variables but the constant symbols, which are coefficients (below); an equation as its difference; `GroebnerBasis[polys, vars, elims]` in lex with `elims` first, keeping the elements free of them, and in a degree order `GroebnerBasis::elmvar` and unevaluated. Each element primitive over ℤ with a positive leading coefficient, ascending by leading monomial. `Modulus -> p` for a prime `p` (0 is none, the sign dropped): monic, residues in `[0, p)`; an input with a denominator divisible by `p` stays unevaluated, as WL's does |
 | `PolynomialReduce[p, basis, vars]` | §6.1 | `{quotients, remainder}`; the surface form of "simplification with side relations" (§10). As built at 3d: with no `vars`, every variable in canonical order but the numeric quantities (`Sqrt[2]`, `Pi`), which are coefficients, as in WL 15.0.1; otherwise the other variables are coefficients in ℚ(params), each written as content × primitive numerator × primitive denominator⁻¹, as WL writes them. `MonomialOrder` as for `GroebnerBasis`; `Modulus -> p` without parameters only |
 | `Resultant[p, q, x]`, `Discriminant[p, x]` | §5.4's `Cassini.Poly.Resultant` | a polynomial in the remaining variables |
-| `Collect`, `Cancel`, `ExpandAll` | §4.12's `Cassini.Simplify.Rational`; `Cancel` needs §5.4 | expressions; `Cancel` removes only the common factors the GCD finds. `Collect` and `ExpandAll` take WL 15.0.1's forms, which §4.12 states |
+| `Collect`, `Cancel`, `ExpandAll` | §4.12's `Cassini.Simplify.Collect` and `.Rational`; `Cancel` needs §5.4 | expressions; `Cancel` removes only the common factors the GCD finds. `Collect` and `ExpandAll` take WL 15.0.1's forms, which §4.12 states |
 | `Solve[eqns, vars]` | §6.4, in `Cassini.Solve` | `{{x -> a, …}, …}`, one rule list per solution. Degenerate and parametric systems (a coefficient that may be zero) are not split into cases: that needs conditional results (D22) |
 | `Sum`, `Product` | §4.13's iterators; §6.3 when a bound is symbolic | a closed form, or the input unevaluated; Gosper's closed forms are hypergeometric terms, which need `Pochhammer`/`Gamma` (D21); and nothing bounds Gosper's time, which the builtin must (§6.3, "What is left of Step 3's cost") |
 | `Series[f, {x, x0, n}]` | §6.4 | `SeriesData[x, x0, coeffs, nmin, nmax, den]`, printed with `O[x]^n`; `Normal` drops the order term. Arithmetic on two `SeriesData` truncates to the smaller order |
@@ -6263,7 +6266,8 @@ The departures it found are recorded in their sections:
 
 **Done 2026-12-18.** `Collect[e, x]`, `Collect[e, {x, y}]` and `Collect[e, x, h]`, `ExpandAll[e]`
 and `ExpandAll[e, patt]`, and `Expand`'s second argument, which D48 had listed as unbuilt. All
-three are in `Cassini.Builtins.Polynomial` over `Cassini.Simplify.Rational`, in WL 15.0.1's forms
+three are in `Cassini.Builtins.Polynomial` over `Cassini.Simplify.Rational` and
+`Cassini.Simplify.Collect`, in WL 15.0.1's forms
 (§4.12).
 
 - **Tests.** `test/Test/Cassini/PolynomialWL.hs` gains 158 answers of WL 15.0.1: 112 for `Collect`,

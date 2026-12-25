@@ -51,6 +51,8 @@ module Cassini.Simplify.Automatic
     powerExponent,
     term,
     constPart,
+    isSum,
+    isConstant,
     factors,
     summands,
   )
@@ -433,9 +435,11 @@ isASAE u = case u of
 isProduct :: Expr -> Bool
 isProduct u = exprKind u == KProduct
 
+-- | Whether an expression is a sum.
 isSum :: Expr -> Bool
 isSum u = exprKind u == KSum
 
+-- | Whether an expression is a number.
 isConstant :: Expr -> Bool
 isConstant = \case
   Num _ -> True

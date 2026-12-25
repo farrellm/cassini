@@ -7,8 +7,9 @@ module Test.Cassini.Simplify.Trig (tests) where
 import Cassini.Core.Expr (Expr, apply, mkNumber, mkSymbol)
 import Cassini.Core.Symbol (globalSymbol, sPi, sPlus, sTimes)
 import Cassini.Number (fromRational')
+import Cassini.Simplify.Collect (collect)
 import Cassini.Simplify.Elementary (Fn (Sec), fnSymbol, simplifyE)
-import Cassini.Simplify.Rational (algebraicExpand, algebraicExpandIn, collect, expandAll)
+import Cassini.Simplify.Rational (algebraicExpand, algebraicExpandIn, expandAll)
 import Cassini.Simplify.Trig (contractTrig, expandTrig, expandTrigRules, isTrigContracted, isTrigExpanded, simplifyTrig, trigSubstitute)
 import Cassini.Structure (freeOf)
 import Data.Text qualified as T
@@ -92,9 +93,7 @@ tests =
             procedureLaw contractTrig isTrigContracted,
           testProperty "simplifyTrig preserves value wherever the input is defined" $
             forAllShrink genTrigQuotient shrinkExpr $ \u ->
-              forAll genPoint $ \pt -> case simplifyE u >>= simplifyTrig of
-                Left _ -> counterexample "undefined" True
-                Right v -> sameValue pt u v,
+              forAll genPoint $ \pt -> valueLaw pt u (simplifyE u >>= simplifyTrig),
           -- ROADMAP A1: Expand[e, patt], ExpandAll and Collect
           testProperty "algebraicExpandIn with nothing opaque is algebraicExpand" $
             normalLaw $
@@ -134,17 +133,13 @@ valueLaw pt u = \case
 -- | A procedure's output is in its normal form, is a fixed point, and has
 -- the input's value.
 procedureLaw :: (Expr -> Either e Expr) -> (Expr -> Bool) -> Property
-procedureLaw f normal =
-  forAllShrink (sized genTrig) shrinkExpr $ \u ->
-    forAll genPoint $ \pt -> case simplifyE u of
-      Left _ -> counterexample "undefined" True
-      Right u' -> case f u' of
-        Left _ -> counterexample "undefined" True
-        Right v ->
-          counterexample (T.unpack (ff v)) $
-            counterexample "not in normal form" (normal v)
-              .&&. counterexample "not idempotent" (either (const False) (== v) (f v))
-              .&&. counterexample "value changed" (sameValueB pt u' v)
+procedureLaw f normal = normalLaw $ \u pt -> case f u of
+  Left _ -> counterexample "undefined" True
+  Right v ->
+    counterexample (T.unpack (ff v)) $
+      counterexample "not in normal form" (normal v)
+        .&&. counterexample "not idempotent" (either (const False) (== v) (f v))
+        .&&. counterexample "value changed" (sameValueB pt u v)
 
 sameValue :: Map Text Double -> Expr -> Expr -> Property
 sameValue pt u v = counterexample (show (ff u, ff v)) (sameValueB pt u v === True)

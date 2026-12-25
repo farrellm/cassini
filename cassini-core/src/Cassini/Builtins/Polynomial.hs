@@ -49,11 +49,14 @@ import Cassini.Poly.GCD (denseDegreeLimit, rationalContent, rationalGcd, withinD
 import Cassini.Poly.Multi (Vars, varList)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Resultant (discriminantIn, resultantIn, resultantLarge)
-import Cassini.Simplify.Automatic (Undefined)
-import Cassini.Simplify.Rational (Form, algebraicExpand, collect, expandAll, expandMerged, expandRootsIn)
-import Cassini.Structure (freeOf)
+import Cassini.Simplify.Automatic (Undefined, isConstant)
+import Cassini.Simplify.Collect (Form, basePower, collect, formOf, matchedForm, reachable)
+import Cassini.Simplify.Elementary (everyNode)
+import Cassini.Simplify.Rational (algebraicExpand, expandAll, expandRootsIn, settleMerged)
+import Cassini.Structure (Kind (KProduct, KSum), exprKind, freeOf, freeOfPart)
 import Data.Foldable (foldrM)
-import Data.List (dropWhileEnd)
+import Data.HashSet qualified as HashSet
+import Data.List (dropWhileEnd, partition)
 import Data.Map.Strict qualified as Map
 import Data.Semigroup (Max (..))
 import Data.Semiring qualified as S
@@ -181,20 +184,10 @@ expanding f other e = case args e of
 -- distributes over @c + x y z@.
 opaqueTo :: (Kernel :> es) => Expr -> Expr -> Eff es (Expr -> Bool)
 opaqueTo x p = do
-  objects <- matchedIn x p
-  pure (\u -> all (freeOfPart u) objects)
-
--- | 'freeOf', for a sum or product also of a longer one with all its
--- operands.
-freeOfPart :: Expr -> Expr -> Bool
-freeOfPart u t = case t of
-  Call h ts | h == sPlus || h == sTimes -> go u
-    where
-      go = \case
-        Call g us | g == h -> not (all (`elem` us) ts) && all go us
-        App f as -> go f && all go as
-        _ -> True
-  _ -> freeOf u t
+  (compound, simple) <- partition (\o -> exprKind o `elem` [KSum, KProduct]) <$> matchedIn x p
+  -- one search for all but the sums and products, however many there are
+  let found = HashSet.fromList simple
+  pure (\u -> everyNode (not . (`HashSet.member` found)) u && all (freeOfPart u) compound)
 
 -- | The distinct subexpressions, heads included, that the pattern matches,
 -- in canonical order; the pattern itself when it has no blank.
@@ -248,32 +241,6 @@ collectRule e = case args e of
       Call _ (x : bs) -> collect h (zipWith (\form b -> zip (args b) (map snd form)) fs bs) x
       u -> Right u
 
--- | The forms left once those no term can have are dropped. A product or sum
--- form is taken out of functions' arguments too, so a form with one there is
--- no longer found: @Collect[a f[x y] + b f[x y], _Times, h]@ has the form
--- @x y@, and is @h[a f[x y] + b f[x y]]@. A lone base is dropped for any such
--- form, and a product or sum for one that comes before it or that the same
--- pattern matches: by @{a f[x y], x y}@ the first form is kept. All as in WL
--- 15.0.1, which keeps a form with @x y@ in an exponent or a head.
-reachable :: [[Form]] -> [Form]
-reachable groups = concat (zipWith keep (drop 1 (inits groups)) groups)
-  where
-    keep upTo = filter (\form -> not (any (`shields` form) (if isCompound form then concat upTo else concat groups)))
-    shields p form = isCompound p && not (all (all (`freeOfPart` whole p) . arguments . fst) form)
-    isCompound = \case
-      [(b, _)] -> isSum b
-      _ -> True
-    whole form = case [if k == 1 then b else Power b (mkRational k) | (b, k) <- form] of
-      [b] -> b
-      bs -> Call sTimes bs
-    -- the arguments of the functions in a base, but for those in an exponent
-    arguments = \case
-      Plus ts -> concatMap arguments ts
-      Times ts -> concatMap arguments ts
-      Power b _ -> arguments b
-      App _ as -> V.toList as
-      _ -> []
-
 -- | The forms a @Collect@ variable stands for, those of each element of a
 -- list apart.
 formsOf :: (Kernel :> es) => Expr -> Expr -> Eff es [[Form]]
@@ -282,25 +249,11 @@ formsOf x v = case v of
   -- a pattern that matches nothing is a form that is absent:
   -- Collect[(1 + x)^2, f[_], h] is h[(1 + x)^2]; a number it matches is
   -- no form, so Collect[2 a + 2 b, _Integer] is the input, as in WL
-  _ | not (isPatternFree v) -> one . (\os -> if null os then [[(v, 1)]] else os) . ordNub . map matchedForm . filter (not . numeric) <$> matchedIn x v
+  _ | not (isPatternFree v) -> one . (\os -> if null os then [[(v, 1)]] else os) . ordNub . map matchedForm . filter (not . isConstant) <$> matchedIn x v
   Num _ -> pure []
-  _ -> pure (one [map base (factorsOf v)])
+  _ -> pure (one [formOf v])
   where
     one = (: [])
-    numeric = \case
-      Num _ -> True
-      _ -> False
-    -- a power a pattern matches stands for its base: Collect[e, _^2]
-    -- collects x^4 and x where x^2 is in e, as WL's does; a product is the
-    -- product form
-    matchedForm = \case
-      -- a root of a sum is a form of its own, as the sum is not found under it
-      Power b@(Plus _) (Num k) | denominator (toRational' k) /= 1 -> [(b, toRational' k)]
-      Power b (Num _) | not (numeric b) -> [(b, 1)]
-      o -> map base (factorsOf o)
-    base = \case
-      Power b (Num k) | toRational' k /= 0 -> (b, toRational' k)
-      f -> (f, 1)
 
 -- * PolynomialGCD
 
@@ -570,11 +523,11 @@ discriminantRule = \case
 
 -- | The terms of the expansion; 'Nothing' if expanding is undefined.
 expandedTerms :: Expr -> Maybe [Expr]
-expandedTerms = termsBy algebraicExpand
+expandedTerms = termsOf . algebraicExpand
 
--- | The terms an expansion gives; 'Nothing' if it is undefined.
-termsBy :: (Expr -> Either Undefined Expr) -> Expr -> Maybe [Expr]
-termsBy expand e = case expand e of
+-- | An expansion's terms; 'Nothing' if it is undefined.
+termsOf :: Either Undefined Expr -> Maybe [Expr]
+termsOf = \case
   Left _ -> Nothing
   Right (Plus ts) -> Just ts
   Right (Int_ 0) -> Just []
@@ -645,13 +598,13 @@ exponentRule = \case
           -- a sum that two roots multiplied into is expanded, so that its terms
           -- cancel with the others; where that leaves a denominator with the
           -- form in it, the sum is read whole, as in WL
-          let exponentsBy expand = termsBy expand e >>= traverse (termExponent base k)
-          exps <- exponentsBy expandMerged <|> exponentsBy algebraicExpand
+          let expanded = algebraicExpand e
+              exponentsIn r = termsOf r >>= traverse (termExponent base k)
+          exps <- exponentsIn (expanded >>= settleMerged) <|> exponentsIn expanded
           Just (App h (fromList (ordNub (sort exps))))
     formBase form = case form of
-      Power b (Num k) | toRational' k /= 0 -> Just (b, toRational' k)
       Call p _ | p == sPlus || p == sTimes -> Nothing
-      _ -> Just (form, 1)
+      _ -> Just (basePower form)
     termExponent base k t = do
       (symbolic, numeric) <- foldrM (classify base) ([], 0) (factorsOf t)
       let n = mkRational (numeric / k)
