@@ -483,3 +483,16 @@ polynomial 24 D8
 0222-collect-splits-a-power-of-a-sum-with-an-integer-in-a-symbolic-exponent 2 Mathics3
 0222-collect-splits-a-power-of-a-sum-with-an-integer-in-a-symbolic-exponent 3 Mathics3
 0222-collect-splits-a-power-of-a-sum-with-an-integer-in-a-symbolic-exponent 4 Mathics3
+# Mathics3: Collect leaves a root of the form, or a square of E^(a + b), in a
+# coefficient once expanding has merged it, and expands (1 + x)^2 beside a root
+# of 1 + x; WL 15.0.1 gives this evaluator's answers (through the Wolfram Cloud
+# MCP, 2026-12-24, as the cases say).
+0223-collect-finds-a-root-of-the-form-that-expanding-merges 1 Mathics3
+0223-collect-finds-a-root-of-the-form-that-expanding-merges 2 Mathics3
+0224-collect-by-a-power-with-a-sum-for-its-exponent-finds-the-powers-expanding-makes 1 Mathics3
+0225-collect-by-a-pattern-takes-a-root-of-a-sum-for-a-form 2 Mathics3
+# Mathics3: Collect finds no root of a sum in a symbolic exponent; WL 15.0.1
+# gives this evaluator's answers (through the Wolfram Cloud MCP, 2026-12-25, as
+# the case says).
+0227-collect-by-a-root-of-a-sum-finds-it-in-a-symbolic-exponent 1 Mathics3
+0227-collect-by-a-root-of-a-sum-finds-it-in-a-symbolic-exponent 2 Mathics3

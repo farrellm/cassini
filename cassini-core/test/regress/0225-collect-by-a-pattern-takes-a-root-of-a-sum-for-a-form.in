@@ -1,0 +1,3 @@
+(* A root of a sum that a pattern matches is a form of its own, where it stood for the sum, which is not found under a root, and nothing was collected. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-24. *)
+Collect[Plus[Times[a, Power[Plus[1, x], Rational[3, 2]]], Times[b, Power[Plus[1, x], Rational[3, 2]]]], Blank[Power], h]
+Collect[Plus[Times[a, Power[Plus[1, x], Rational[1, 2]]], Times[b, Power[Plus[1, x], 2]], Times[c, Plus[1, x]]], Blank[Power], h]

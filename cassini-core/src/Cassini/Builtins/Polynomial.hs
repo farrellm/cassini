@@ -294,6 +294,8 @@ formsOf x v = case v of
     -- collects x^4 and x where x^2 is in e, as WL's does; a product is the
     -- product form
     matchedForm = \case
+      -- a root of a sum is a form of its own, as the sum is not found under it
+      Power b@(Plus _) (Num k) | denominator (toRational' k) /= 1 -> [(b, toRational' k)]
       Power b (Num _) | not (numeric b) -> [(b, 1)]
       o -> map base (factorsOf o)
     base = \case

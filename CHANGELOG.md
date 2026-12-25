@@ -4,6 +4,18 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* `Collect` finds a power of the form that expanding merged into another, as in WL, so
+  `Collect[(Sqrt[x] + x^n)^2, x, h]` is `x h[1] + Sqrt[x] h[2 x^n] + h[x^(2 n)]`, where `x^(1/2 + n)`
+  stayed in a coefficient, and `Collect[(y + E^(a + b))^2, E^(a + b), h]` has a group for
+  `E^(2 (a + b))`; and by a pattern it takes a root of a sum for a form, so
+  `Collect[a (1 + x)^(3/2) + b (1 + x)^(3/2), _Power, h]` is `(1 + x)^(3/2) h[a + b]`, where nothing was
+  collected (DESIGN.md §4.12, regressions 0223 to 0225).
+* `Collect` by a root of a sum finds it in a symbolic exponent, as in WL, so
+  `Collect[a (1 + x)^(1/2 + n), Sqrt[1 + x], h]` is `Sqrt[1 + x] h[a (1 + x)^n]`, where it was a
+  coefficient (DESIGN.md §4.12, regression 0227).
+* `ExpandAll` expands the exponents that expanding makes, so `ExpandAll[(y + x^(1 + n))^2 - x^(2 + 2 n)]`
+  is `2 x^(1 + n) y + y^2`, where `x^(2 (1 + n))` was left and did not cancel (DESIGN.md §4.12,
+  regression 0226).
 * `Collect` keeps a factor of a product whole that has the form only in a symbolic exponent, as in WL,
   so `Collect[(1 + E^x)^2 x, x, h]` is `x h[(1 + E^x)^2]`, where the square was expanded; it takes the
   form out of a multiple of a sum in an exponent, so `Collect[a x^(2 (1 + n)) + b x, x, h]` is

@@ -2617,7 +2617,9 @@ pinned in `test/Test/Cassini/PolynomialWL.hs`:
   (regression 0186). A denominator that expands to no sum is left where it was, so
   `ExpandAll[E^(-x - y) z]` is unchanged (regression 0194). So `ExpandAll[1/(2 (1 + x))]` is `1/(2 + 2 x)`, and
   `ExpandAll[(1 + x)^2/(y (1 + y))]` has three terms over `y + y^2`. A lone negative rational power stays:
-  `ExpandAll[(1 + x)^(-3/2)]` is unchanged. Held arguments stay out of reach, through
+  `ExpandAll[(1 + x)^(-3/2)]` is unchanged. An exponent that expanding makes is expanded too:
+  `(x^(1 + n))^2` is `x^(2 (1 + n))` to automatic simplification and `x^(2 + 2 n)` in the answer
+  (regression 0226). Held arguments stay out of reach, through
   `outsideHeld`, as for `Expand`.
 - **`Collect[e, {f₁, f₂, …}, h]`** (`collect`) groups by the first form and collects each
   coefficient by the rest. `h` is applied to the coefficients the last form leaves, including
@@ -2673,6 +2675,13 @@ pinned in `test/Test/Cassini/PolynomialWL.hs`:
   times `x^(2 n)` (regression 0221). A sum to such a power gives up a positive integer, so
   `(1 + x)^(1 + n)` is `(1 + x)^n + x (1 + x)^n`, which `Expand` leaves, and a negative one is a
   denominator (regression 0222).
+  WL groups factors before it multiplies them, so a power that only expanding makes is still found:
+  `x^(1/2 + n)` is `Sqrt[x]` times `x^n` in the expansion of `(Sqrt[x] + x^n)^2`, though a coefficient
+  where the input has it (regression 0223), and so is the square of `E^(a + b)` (regression 0224). Here
+  the two are told apart by whether the input has any such power of the form (`mergedIn`); with one, all
+  stay coefficients, where WL separates them. A root of a sum that a pattern matches is a root form, not
+  its base (regression 0225). By a root of a sum, a fraction in a symbolic exponent is a root too:
+  `a (1 + x)^(1/2 + n)` is `Sqrt[1 + x]` times `a (1 + x)^n` (regression 0227).
   This is not `Exponent`'s rule (§6.5), and the two are not to be merged: for `x` plus `1/f[x]`,
   `1/(1 + E^x)` or `1/(c + x^n)` WL's `Exponent` stays unevaluated where its `Collect` collects,
   and for `x + 1/Sqrt[1 + x]` it answers where `Collect` stops.

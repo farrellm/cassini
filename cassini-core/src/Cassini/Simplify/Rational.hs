@@ -219,13 +219,13 @@ expandAll opaque = go
       | otherwise = case u of
           Power b (Int_ n) | n <= -2 -> do
             b' <- go b
-            d <- expandRootsInFrom opaque (HashSet.singleton b') =<< power b' (Int_ (negate n))
+            d <- power b' (Int_ (negate n)) >>= expandRootsInFrom opaque (HashSet.singleton b') >>= expandExponents opaque
             power d (Int_ (-1))
           App h as -> do
             (as', r) <- rebuildArgs go h as
             -- the rebuilt operands, and their terms and factors, are expanded
             let known = subterms 1 as'
-                expand = expandRootsInFrom opaque known
+                expand = expandRootsInFrom opaque known >=> expandExponents opaque
             case r of
               Times _ -> do
                 (top, bottom) <- symbolicQuotient r
@@ -240,6 +240,19 @@ expandAll opaque = go
                   _ -> expand r
               _ -> expand r
           _ -> Right u
+
+-- | An expanded expression with the numbers in its terms' exponents
+-- distributed: expanding makes new ones, the @x^(2 (1 + n))@ of
+-- @(x^(1 + n) + y)^2@, which is @x^(2 + 2 n)@ to WL.
+expandExponents :: (Expr -> Bool) -> Expr -> Either Undefined Expr
+expandExponents opaque u
+  | any (any (isJust . distributed) . factors) (summands u) = traverse (traverse expanded . factors >=> times) (summands u) >>= plus
+  | otherwise = Right u
+  where
+    expanded f = maybe (Right f) (\(b, ts) -> plus ts >>= power b) (distributed f)
+    distributed f = case f of
+      Power b q | not (opaque f), Just ts <- exponentTerms q, summands q /= ts -> Just (b, ts)
+      _ -> Nothing
 
 -- | A product as a numerator over the denominator its symbolic exponents'
 -- negative terms make, which Cohen's 'denominator'' does not count and WL's
@@ -322,7 +335,8 @@ collect h forms e = case forms of
   [] -> Right e
   _ -> do
     (sums, forms', e') <- standIn forms e
-    case collectBy (fmap h . putBack sums) (zip (map (map symbolicForm) forms) (map (map symbolicForm) forms')) e' of
+    let found = map (map symbolicForm) forms'
+    case collectBy (fmap h . putBack sums) (zip3 (map (map symbolicForm) forms) found (map (mergedIn e') found)) e' of
       Right r -> Right r
       Left Stopped -> Right e
       Left (Met u) -> Left u
@@ -489,6 +503,11 @@ isInteger = \case
   Int_ _ -> True
   _ -> False
 
+isFraction :: Expr -> Bool
+isFraction = \case
+  Num (NRat _) -> True
+  _ -> False
+
 -- | A power whose exponent is a sum, as a form's base to a number and what
 -- is left of the sum: for @x@, @x^(1 + n)@ is @x@ times @x^n@, and for @E^x@,
 -- @E^(2 x + y)@ is @(E^x)^2@ times @E^y@, and so is a multiple of a sum:
@@ -503,8 +522,8 @@ splitExponent b = \case
     Power c' s
       | c' == c,
         isJust (symbolicMultiple b) -> do
-          let parts = map multiple (summands s)
-              shared = map multiple ts
+          let parts = map splitNumber (summands s)
+              shared = map splitNumber ts
           (k, s') <- listToMaybe parts
           q <- (/ k) . fst <$> find ((== s') . snd) shared
           guard (q == 1 || length parts == 1)
@@ -515,11 +534,58 @@ splitExponent b = \case
   _ -> Nothing
   where
     rest c others = plus others >>= power c
-    multiple = \case
-      Num k -> (toRational' k, Int_ 1)
-      Times [Num k, t] -> (toRational' k, t)
-      Times (Num k : fs) -> (toRational' k, Times fs)
-      t -> (1, t)
+
+-- | A term as its rational factor and the rest.
+splitNumber :: Expr -> (Rational, Expr)
+splitNumber = \case
+  Num k -> (toRational' k, Int_ 1)
+  Times [Num k, t] -> (toRational' k, t)
+  Times (Num k : fs) -> (toRational' k, Times fs)
+  t -> (1, t)
+
+-- | What a power of a form's base in an expanded term can only be the
+-- product of two others, as the input has no such power itself. WL groups the
+-- factors before it multiplies them, so @(1 + x^(1/2)) (a + x^n) + x@ has
+-- @x^(1/2)@ times @x^n@, though it keeps an input's @x^(1/2 + n)@ whole; and
+-- @(y + E^(a + b))^2@ has the square of @E^(a + b)@, though an input's
+-- @E^(2 a + 2 b)@ is a coefficient. An input with one keeps them all whole.
+data Merged = Merged
+  { -- | a fraction in an exponent that is a sum
+    fractions :: Bool,
+    -- | a number times an exponent that is a sum
+    multiples :: Bool
+  }
+
+mergedIn :: Expr -> Form -> Merged
+mergedIn e form = Merged {fractions = not (has hasFraction e), multiples = not (has isMultiple e)}
+  where
+    bases = map fst form
+    has p = go
+      where
+        go u =
+          p u || case u of
+            App h as -> go h || any go as
+            _ -> False
+    hasFraction = \case
+      Power c q -> c `elem` bases && any (any isFraction) (exponentTerms q)
+      _ -> False
+    isMultiple = isJust . sumMultiple bases
+
+-- | A base that is a power to a sum, and the number other than 1 that a
+-- power's exponent is times that sum, distributed or not.
+sumMultiple :: [Expr] -> Expr -> Maybe (Expr, Rational)
+sumMultiple bases = \case
+  Power c q | Just ts <- exponentTerms q -> asum (map (\b -> (b,) <$> ratio c (map splitNumber ts) b) bases)
+  _ -> Nothing
+  where
+    ratio c ts = \case
+      Power c' (Plus ss)
+        | c' == c,
+          parts@((k, s) : _) <- map splitNumber ss -> do
+            q <- (/ k) . fst <$> find ((== s) . snd) ts
+            guard (q /= 1 && length parts == length ts && all ((`elem` ts) . first (* q)) parts)
+            Just q
+      _ -> Nothing
 
 -- | A collection's outcome: a base in a denominator stops it.
 data Stop = Stopped | Met Undefined
@@ -529,11 +595,11 @@ met = first Met
 
 -- | 'collect' by forms that each come as written in the answer and as found
 -- in the expression, where 'standIn' put symbols for sums and products.
-collectBy :: (Expr -> Either Undefined Expr) -> [(Form, Form)] -> Expr -> Either Stop Expr
+collectBy :: (Expr -> Either Undefined Expr) -> [(Form, Form, Merged)] -> Expr -> Either Stop Expr
 collectBy h forms e = case forms of
   [] -> met (h e)
-  (written, form) : rest -> do
-    groups <- grouped form e
+  (written, form, merged) : rest -> do
+    groups <- grouped merged form e
     -- a group whose terms cancel is no group, so h does not reach it; 0
     -- itself is one, as Collect[0, x, h] is h[0]
     ts <- forM (filter (\(_, c) -> c /= Int_ 0 || e == Int_ 0) groups) $ \(g, c) -> do
@@ -554,9 +620,9 @@ formPower form g
 
 -- | The expression's terms grouped by their power of the form, in
 -- increasing order, each with its coefficient.
-grouped :: Form -> Expr -> Either Stop [(Rational, Expr)]
-grouped [(b@(Plus _), k)] e | denominator k /= 1 = groupedByRoot b k e
-grouped form e = case e of
+grouped :: Merged -> Form -> Expr -> Either Stop [(Rational, Expr)]
+grouped _ [(b@(Plus _), k)] e | denominator k /= 1 = groupedByRoot b k e
+grouped merged form e = case e of
   Times _
     | e `notElem` bases,
       not (hasNumber form) -> case partition (\f -> all (freeFactor f) bases) (factors e) of
@@ -600,7 +666,7 @@ grouped form e = case e of
     terms u = if u `elem` bases then [u] else summands u
     -- each group's terms are summed by 'plus', so their order is no matter
     split r = do
-      parts <- traverse (splitTerm form) (terms r)
+      parts <- traverse (splitTerm merged form) (terms r)
       traverse (\(g, cs) -> (g,) <$> met (plus cs)) (Map.toAscList (Map.fromListWith (<>) [(g, [c]) | (g, c) <- parts]))
 
 -- | 'grouped' by a root of a sum, @b^k@. Only a fractional power of @b@ is a
@@ -616,6 +682,8 @@ grouped form e = case e of
 --   @a (1 + x)^(-1)@, unless the numerators of all those there and of @k@
 --   have a common factor: by @(1 + x)^(2/3)@, @(1 + x)^(4/3)@ is a group,
 --   and so is the @(1 + x)^2@ that @(c + (1 + x)^(2/3))^3@ gives.
+-- * A fraction in a symbolic exponent is a root too: @a (1 + x)^(1/2 + n)@ is
+--   in @(1 + x)^(1/2)@'s as @a (1 + x)^n@.
 groupedByRoot :: Expr -> Rational -> Expr -> Either Stop [(Rational, Expr)]
 groupedByRoot b k e
   | free e = Right [(0, e)]
@@ -625,7 +693,19 @@ groupedByRoot b k e
       traverse (\(g, c) -> (g,) <$> met (times (frees <> [c]))) groups
   | otherwise = expandAndSplit e
   where
-    free = rootFree free
+    free u = rootFree free u && not (any (any hasNumberIn . factors) (summands u))
+    -- a number in a symbolic exponent of b's
+    hasNumberIn = \case
+      Power c q -> c == b && any (any isNumber) (exponentTerms q)
+      _ -> False
+    isNumber = \case
+      Num _ -> True
+      _ -> False
+    -- a power of b with a fraction in its exponent, and what is left of that
+    rootOf = \case
+      Power c (Num q) | c == b, isRoot q -> Just (toRational' q, [])
+      Power c q | c == b, (Num k' : _, others) <- partition isFraction (fromMaybe [] (exponentTerms q)) -> Just (toRational' k', others)
+      _ -> Nothing
     -- a symbolic exponent hides a root in a denominator, as a function does
     exposes = not . rootFree (const True)
     rootFree inExponent = go
@@ -640,7 +720,7 @@ groupedByRoot b k e
     expandAndSplit u = do
       r <- met (algebraicExpandIn (const False) u)
       let powers = concatMap sumPowers (summands r)
-          rootPowers = [numerator (toRational' q) | t <- summands r, Power c (Num q) <- factors t, c == b, isRoot q]
+          rootPowers = [numerator q | t <- summands r, Just (q, _) <- map rootOf (factors t)]
           isWhole = foldl' gcd (numerator k) rootPowers /= 1
           kept = (if isWhole then HashSet.insert else HashSet.delete) b (keptSums powers)
           isKept = (`HashSet.member` kept)
@@ -648,18 +728,19 @@ groupedByRoot b k e
       parts <- traverse (splitRoot isWhole) (summands r')
       traverse (\(g, cs) -> (g,) <$> met (plus cs)) (Map.toAscList (Map.fromListWith (<>) [(g, [c]) | (g, c) <- parts]))
     splitRoot isWhole t = do
-      (g, rest) <- foldlM (step isWhole) (0, []) (factors t)
-      (g / k,) <$> met (times (reverse rest))
-    step isWhole (g, rest) f = case f of
+      (g, n, rest) <- foldlM (step isWhole) (0, 0, []) (factors t)
+      c <- met (times (reverse rest))
+      (g / k,) <$> met (if n > 0 then expandPower b n >>= expandProduct c else pure c)
+    -- the power of the form, the whole power of b to expand, and the rest
+    step isWhole (g, up, rest) f = case f of
+      _ | Just (q, others) <- rootOf f -> do
+        let n = if isWhole then 0 else floor q
+        c' <- met (plus (Int_ (min 0 n) : others) >>= power b)
+        Right (g + q - toRational n, up + max 0 n, c' : rest)
       Power c (Num q)
-        | c == b,
-          isWhole || isRoot q -> do
-            let q' = toRational' q
-                n = if isWhole then 0 else floor q'
-            c' <- met (power b (Int_ n))
-            Right (g + q' - toRational n, c' : rest)
+        | c == b, isWhole -> Right (g + toRational' q, up, rest)
         | q < NInt 0, exposes c -> Left Stopped
-      _ -> Right (g, f : rest)
+      _ -> Right (g, up, f : rest)
 
 -- | The sums whose improper roots are not split: the numerators of the
 -- exponents each has have a common factor.
@@ -690,8 +771,8 @@ isProductForm :: Form -> Expr -> Bool
 isProductForm form u = all (`elem` factors u) (formFactors form)
 
 -- | A term's power of the form and its coefficient.
-splitTerm :: Form -> Expr -> Either Stop (Rational, Expr)
-splitTerm form t = do
+splitTerm :: Merged -> Form -> Expr -> Either Stop (Rational, Expr)
+splitTerm merged form t = do
   (exps, rest) <- foldlM step (Map.empty, []) (factors t)
   let ratios = [Map.findWithDefault 0 b exps / k | (b, k) <- form]
   case ratios of
@@ -709,6 +790,12 @@ splitTerm form t = do
       -- a root of a symbolic power is not that power's multiple: Sqrt[E^x]
       Power b (Num n) | b `elem` bases, isNothing (symbolicMultiple b) -> Right (Map.insertWith (+) b (toRational' n) exps, rest)
       _ | Just (b, q) <- symbolicMultiple f, b `elem` bases -> Right (Map.insertWith (+) b q exps, rest)
+      _ | merged.multiples, Just (b, q) <- sumMultiple bases f -> Right (Map.insertWith (+) b q exps, rest)
+      Power b q
+        | merged.fractions,
+          b `elem` bases,
+          (Num k : _, others) <- partition isFraction (fromMaybe [] (exponentTerms q)) ->
+            (\r -> (Map.insertWith (+) b (toRational' k) exps, r : rest)) <$> met (plus others >>= power b)
       _ | Just (b, q, r) <- splitOff f -> (\r' -> (Map.insertWith (+) b q exps, r' : rest)) <$> met r
       Power b (Num n) | n < NInt 0 && exposes b -> Left Stopped
       Power b q | Just (n, _) <- integerPart q, n < 0, exposes b -> Left Stopped

@@ -663,6 +663,31 @@ answers =
     ("Collect[(x+z)(y+z)+a x y,x y,h]", "x*y*h[a] + h[(x + z)*(y + z)]"),
     ("Collect[a x+b x,{2,x},h]", "x*h[a + b]"),
     ("Collect[a (x+y+z)+b x y,x y,h]", "x*y*h[b] + h[a*(x + y + z)]"),
+    -- a root of the form times a symbolic power of it, which expanding merges
+    ("Collect[(Sqrt[x]+x^n)^2,x,h]", "x*h[1] + Sqrt[x]*h[2*x^n] + h[x^(2*n)]"),
+    ("Collect[(1+x^(-1/2)) (a+x^n)+x,x,h]", "x*h[1] + h[a + x^n] + h[a + x^n]/Sqrt[x]"),
+    ("Collect[(1+x^(1/3)) (a+x^(n-1)),x,h]", "h[a] + x^(1/3)*h[a] + h[x^n]/x + h[x^n]/x^(2/3)"),
+    ("Collect[(1+x^(1/2+n))^2,x,h]", "x*h[x^(2*n)] + h[1 + 2*x^(1/2 + n)]"),
+    -- the same for a form whose exponent is a sum
+    ("Collect[(y+x^(1+n))^3,x^(1+n),h]", "x^(3 (1+n))*h[1] + x^(2 (1+n))*h[3*y] + x^(1 + n)*h[3*y^2] + h[y^3]"),
+    ("Collect[(y+E^(a+b)) (z+E^(a+b)),E^(a+b),h]", "E^(2 (a+b))*h[1] + h[y*z] + E^(a + b)*h[y + z]"),
+    -- a pattern that matches a root of a sum
+    ("Collect[a (1+x)^(3/2)+b (1+x)^(3/2),_Power,h]", "(1 + x)^(3/2)*h[a + b]"),
+    ("Collect[a (1+x)^(3/2)+c (1+x),_Power,h]", "(1 + x)^(3/2)*h[a] + h[c + c*x]"),
+    ("Collect[a Sqrt[1+x]+b (1+x)^2+c (1+x),_Power,h]", "Sqrt[1 + x]*h[a] + (1 + x)^2*h[b] + (1 + x)*h[c]"),
+    ("Collect[a/Sqrt[1+x]+b/Sqrt[1+x],_Power,h]", "Sqrt[1 + x]*h[a/(1 + x) + b/(1 + x)]"),
+    -- a root of a sum in a symbolic exponent
+    ("Collect[a (1+x)^(1/2+n)+b (1+x)^(1/2+n)+c,Sqrt[1+x],h]", "h[c] + Sqrt[1 + x]*h[a*(1 + x)^n + b*(1 + x)^n]"),
+    ("Collect[a (1+x)^(3/2+n)+c,Sqrt[1+x],h]", "h[c] + Sqrt[1 + x]*h[a*(1 + x)^n + a*x*(1 + x)^n]"),
+    ("Collect[a (1+x)^(-1/2+n)+c,Sqrt[1+x],h]", "h[c] + Sqrt[1 + x]*h[a*(1 + x)^(-1 + n)]"),
+    ("Collect[a (1+x)^(1+n)+c,Sqrt[1+x],h]", "h[c + a*(1 + x)^n + a*x*(1 + x)^n]"),
+    ("Collect[a (1+x)^(4/3+n)+c,(1+x)^(2/3),h]", "h[c] + (1 + x)^(4/3)*h[a*(1 + x)^n]"),
+    ("Collect[(1+Sqrt[1+x]) (a+(1+x)^n)+c,Sqrt[1+x],h]", "Sqrt[1 + x]*h[a + (1 + x)^n] + h[a + c + (1 + x)^n]"),
+    -- exponents that expanding makes are expanded too
+    ("ExpandAll[(y+x^(1+n))^2-x^(2+2 n)]", "2*x^(1 + n)*y + y^2"),
+    ("ExpandAll[(x^n+x^(1+n))^3]", "x^(3*n) + 3*x^(1 + 3*n) + 3*x^(2 + 3*n) + x^(3 + 3*n)"),
+    ("ExpandAll[1/(y+x^(1+n))^2]", "(x^(2 + 2*n) + 2*x^(1 + n)*y + y^2)^(-1)"),
+    ("ExpandAll[x^(2 (1+n)) y,y]", "x^(2*(1 + n))*y"),
     ("Apart[(3 x^2)/(2 x^2-2)]", "3/2 + 3/(4*(-1 + x)) - 3/(4*(1 + x))")
   ]
 
