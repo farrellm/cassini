@@ -1,0 +1,5 @@
+(* An x^(1/2 + n) of the input is a coefficient whole, beside one that expanding makes, which is x^(1/2) times x^n; an input with one kept both whole. One in a function's argument is no such power. The same for E^(2 a + 2 b) by E^(a + b). WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-25. *)
+Collect[Plus[Power[Plus[Power[x, Rational[1, 2]], Power[x, n]], 2], Times[c, Power[x, Plus[Rational[1, 2], n]]]], x, h]
+Collect[Plus[Power[Plus[Power[x, Rational[1, 2]], Power[x, n]], 2], f[Power[x, Plus[Rational[1, 2], n]]]], x, h]
+Collect[Times[Power[x, Plus[Rational[1, 2], n]], Plus[Power[x, Rational[1, 2]], Power[x, n]]], x, h]
+Collect[Times[Plus[y, Power[E, Plus[a, b]]], Plus[z, Power[E, Plus[Times[2, a], Times[2, b]]]]], Power[E, Plus[a, b]], h]

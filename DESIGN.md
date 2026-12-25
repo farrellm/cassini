@@ -2685,14 +2685,20 @@ pinned in `test/Test/Cassini/PolynomialWL.hs`:
   WL groups factors before it multiplies them, so a power that only expanding makes is still found:
   `x^(1/2 + n)` is `Sqrt[x]` times `x^n` in the expansion of `(Sqrt[x] + x^n)^2`, though a coefficient
   where the input has it (regression 0223), and so is the square of `E^(a + b)` (regression 0224). Here
-  the two are told apart by whether the input has any such power of the form (`mergedIn`); with one, all
-  stay coefficients, where WL separates them. A root of a sum that a pattern matches is a root form, not
+  the two are told apart by a symbol put for each such power the input has, outside functions, before
+  anything is expanded (`standForPowers`), so `(Sqrt[x] + x^n)^2 + c x^(1/2 + n)` has both
+  (regression 0229). Until 2026-12-25 one such power in the input, even in a function's argument, kept
+  them all whole. The input's own are multiplied together apart from a term's other factors. A
+  fraction in their exponents then gives up its whole part, unless the numerators of all the input's have
+  a common factor: `c x^(3/2 + m) + d x^(1/2 + n)` has `x` times `c x^(1/2 + m)`, and
+  `c x^(3/2 + n) + x` keeps `x^(3/2 + n)` (regression 0230). It is the rule of a sum's improper
+  roots, above. A root of a sum that a pattern matches is a root form, not
   its base (regression 0225). By a root of a sum, a fraction in a symbolic exponent is a root too:
   `a (1 + x)^(1/2 + n)` is `Sqrt[1 + x]` times `a (1 + x)^n` (regression 0227).
   This is not `Exponent`'s rule (§6.5), and the two are not to be merged: for `x` plus `1/f[x]`,
   `1/(1 + E^x)` or `1/(c + x^n)` WL's `Exponent` stays unevaluated where its `Collect` collects,
   and for `x + 1/Sqrt[1 + x]` it answers where `Collect` stops.
-  Eight departures are pinned in `PolynomialWL.hs`, one of them `ExpandAll`'s. WL distributes a free sum over a power with the
+  Nine departures are pinned in `PolynomialWL.hs`, one of them `ExpandAll`'s. WL distributes a free sum over a power with the
   form in its base or exponent, so by `x` the coefficient of `(p + q) E^x + w x` is `E^x p + E^x q`,
   where this gives `E^x (p + q)`. By `x` it keeps the `(1 + f[x])^2` of `(1 + f[x])^2 (1 + x)^2 + x`
   whole, where this expands it. By `x^n` it expands `(a + b) (1 + x)^2`, and by `x y` it expands
@@ -2700,7 +2706,8 @@ pinned in `test/Test/Cassini/PolynomialWL.hs`:
   `{x + y, E^x}` it finds `E^x` in `E^(x + y)`, where `standIn` has put `x + y`'s symbol. By
   `{x + y, Sqrt[x + y]}` it expands the whole part of `a (x + y)^(3/2)` in `a (x + y)^(3/2) + b (x + y)`,
   where this gives `h[a (x + y)]`. By `x` it splits the `(1 + x)^(1 + n)` beside `(1 + x)^(3/2)`, where
-  this keeps both. And
+  this keeps both. By `{y, x}` it takes `x` out of the `c x^(3/2 + m)` of
+  `c x^(3/2 + m) + d y x^(1/2 + n) + y^2`, a coefficient by `y` that is a free product here. And
   `ExpandAll` by `_Plus` leaves an `x` in both parts of `(a x + b x)^(3/2)/(x^2 (a + x y)^2)`, where
   the repeated pass of regression 0212 cancels it.
 

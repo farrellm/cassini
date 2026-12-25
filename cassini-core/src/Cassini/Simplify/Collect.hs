@@ -142,7 +142,10 @@ collect h forms e = case forms of
   _ -> do
     (stands, bases, e') <- standIn forms e
     let found = map symbolicForm bases
-    case collectBy (fmap h . putBack stands) [(map symbolicForm form, b, mergedIn e' b) | (form, b) <- zip forms found] e' of
+    (own, e'') <- standForPowers found e'
+    let restored = putBack own.symbols >=> putBack stands
+        splitting (b, _) = foldl' gcd 0 [numerator q | Power c s <- map snd own.symbols <> own.ownForms, c == b, Just (q, _) <- [fractionPart s]] == 1
+    case collectBy own (fmap h . restored) [(map symbolicForm form, b, splitting b) | (form, b) <- zip forms found] e'' of
       Right r -> Right r
       Left Stopped -> Right e
       Left (Met u) -> Left u
@@ -302,25 +305,56 @@ splitExponent b = \case
   where
     rest c others = plus others >>= power c
 
--- | What a power of a form's base in an expanded term can only be the
--- product of two others, as the input has no such power itself. WL groups the
--- factors before it multiplies them, so @(1 + x^(1/2)) (a + x^n) + x@ has
--- @x^(1/2)@ times @x^n@, though it keeps an input's @x^(1/2 + n)@ whole; and
--- @(y + E^(a + b))^2@ has the square of @E^(a + b)@, though an input's
--- @E^(2 a + 2 b)@ is a coefficient. An input with one keeps them all whole.
-data Merged = Merged
-  { -- | a fraction in an exponent that is a sum
-    fractions :: Bool,
-    -- | a number times an exponent that is a sum
-    multiples :: Bool
+-- | The expression's own powers of the forms' bases that WL keeps whole, each
+-- with the symbol 'standForPowers' put for it; and those that are a form's
+-- base themselves, which have none, so as to be found as that form.
+data Own = Own
+  { symbols :: [(Expr, Expr)],
+    ownForms :: [Expr]
   }
 
-mergedIn :: Expr -> Base -> Merged
-mergedIn e (b, _) = Merged {fractions = everyNode (not . hasFraction) e, multiples = everyNode (isNothing . sumMultiple b) e}
+-- | An expression with its own powers in their places again, to test it by.
+revealed :: Own -> Expr -> Expr
+revealed own u
+  | null own.symbols = u
+  | otherwise = fromRight u (putBack own.symbols u)
+
+-- | A symbol for each power of a form's base in the expression, outside
+-- functions and symbolic exponents, that WL does not take the form out of
+-- though it does out of the same power where expanding makes it: one with a
+-- fraction in an exponent that is a sum, or a multiple of a form's exponent
+-- that is a sum. WL groups the factors before it multiplies them, so
+-- @(1 + x^(1/2)) (a + x^n) + x@ has @x^(1/2)@ times @x^n@, though it keeps an
+-- input's @x^(1/2 + n)@ whole; and @(y + E^(a + b))^2@ has the square of
+-- @E^(a + b)@, though an input's @E^(2 a + 2 b)@ is a coefficient. With the
+-- symbols, both can be in one expression, as in
+-- @(Sqrt[x] + x^n)^2 + c x^(1/2 + n)@.
+standForPowers :: [Base] -> Expr -> Either Undefined (Own, Expr)
+standForPowers bases e = (Own {symbols = owns, ownForms = forms},) <$> if null owns then Right e else go e
   where
-    hasFraction = \case
-      Power c q -> c == b && isJust (fractionPart q)
-      _ -> False
+    (forms, others) = partition (`elem` map fst bases) (ordNub (powers e))
+    owns = zip [Sym (symbol "Cassini`Private`" ("own" <> show k)) | k <- [1 :: Int ..]] others
+    standing = HashMap.fromList [(u, t) | (t, u) <- owns]
+    powers u
+      | isOwn u = [u]
+      | otherwise = case u of
+          Plus ts -> concatMap powers ts
+          Times fs -> concatMap powers fs
+          Power c _ -> powers c
+          _ -> []
+    go u
+      | Just t <- HashMap.lookup u standing = Right t
+      | otherwise = case u of
+          Power c q -> go c >>= \c' -> if c' == c then Right u else power c' q
+          _ -> throughArithmetic go u
+    isOwn u = any (`owned` u) bases
+    -- by a root of a sum a fraction in a symbolic exponent is a root too
+    owned (b, k) u
+      | isSum b, not (isWhole k) = False
+      | otherwise =
+          isJust (sumMultiple b u) || case u of
+            Power c q -> c == b && isJust (fractionPart q)
+            _ -> False
 
 -- | For a base that is a power to a sum, the number other than 1 that a
 -- power's exponent is times that sum, distributed or not.
@@ -342,16 +376,17 @@ met :: Either Undefined a -> Either Stop a
 met = first Met
 
 -- | 'collect' by forms that each come as written in the answer and as found
--- in the expression, where 'standIn' put symbols for sums and products.
-collectBy :: (Expr -> Either Undefined Expr) -> [(Form, Base, Merged)] -> Expr -> Either Stop Expr
-collectBy h forms e = case forms of
+-- in the expression, where 'standIn' put symbols for sums and products, and
+-- whether products of the expression's own powers of it split ('splitTerm').
+collectBy :: Own -> (Expr -> Either Undefined Expr) -> [(Form, Base, Bool)] -> Expr -> Either Stop Expr
+collectBy own h forms e = case forms of
   [] -> met (h e)
-  (written, form, merged) : rest -> do
-    groups <- grouped merged form e
+  (written, form, splits) : rest -> do
+    groups <- grouped own splits form e
     -- a group whose terms cancel is no group, so h does not reach it; 0
     -- itself is one, as Collect[0, x, h] is h[0]
     ts <- forM (filter (\(_, c) -> c /= Int_ 0 || e == Int_ 0) groups) $ \(g, c) -> do
-      c' <- collectBy h rest c
+      c' <- collectBy own h rest c
       p <- met (formPower written g)
       met (times [p, c'])
     met (plus ts)
@@ -377,11 +412,13 @@ timesGroups fs = traverse (\(g, c) -> (g,) <$> met (times (fs <> [c])))
 
 -- | The expression's terms grouped by their power of the form, in
 -- increasing order, each with its coefficient.
-grouped :: Merged -> Base -> Expr -> Either Stop [(Rational, Expr)]
-grouped merged form@(b, k) e
-  | isSum b, not (isWhole k) = groupedByRoot b k e
+grouped :: Own -> Bool -> Base -> Expr -> Either Stop [(Rational, Expr)]
+grouped own splits form@(b, k) e
+  | isSum b, not (isWhole k) = groupedByRoot (revealed own) b k e
+  -- a power of the expression's own alone is a factor, free like any other
+  | isJust (List.lookup e own.symbols), freeFactor form (revealed own e) = Right [(0, e)]
   | Times fs <- e,
-    not (isNumberRoot form) = case partition (freeFactor form) fs of
+    not (isNumberRoot form) = case partition (freeFactor form . revealed own) fs of
       (_, []) -> Right [(0, e)]
       (frees, rest) -> met (times rest >>= expand) >>= split >>= timesGroups frees
   | otherwise = met (expand e) >>= split
@@ -399,7 +436,7 @@ grouped merged form@(b, k) e
       | otherwise = case partition isSettled (summands u) of
           ([], _) -> expandOpen u
           (settled, open) -> plus open >>= expandOpen >>= \r -> plus (r : settled)
-    isSettled t = not (isNumberRoot form) && all (\f -> freeOutside f b || isBasePower f) (factors t)
+    isSettled t = not (isNumberRoot form) && all (\f -> freeOutside (revealed own f) b || isBasePower f) (factors t)
     isBasePower = \case
       Power c (Num _) | c == b -> True
       f -> f == b
@@ -407,8 +444,8 @@ grouped merged form@(b, k) e
       r <- algebraicExpandIn atomic u
       let isKept = (`HashSet.member` keptSums (concatMap sumPowers (summands r)))
       settleRoots Split (not . isKept) (\v -> atomic v || isKept v) r
-    atomic u = u == b || freeOfBase u (sought form)
-    split r = traverse (splitTerm merged form) (if r == b then [r] else summands r) >>= sumGroups
+    atomic u = u == b || freeOfBase (revealed own u) (sought form)
+    split r = traverse (splitTerm own splits form) (if r == b then [r] else summands r) >>= sumGroups
 
 -- | 'grouped' by a root of a sum, @b^k@. Only a fractional power of @b@ is a
 -- power of the form, and a whole one is as any other sum. WL 15.0.1's rules,
@@ -425,15 +462,18 @@ grouped merged form@(b, k) e
 --   and so is the @(1 + x)^2@ that @(c + (1 + x)^(2/3))^3@ gives.
 -- * A fraction in a symbolic exponent is a root too: @a (1 + x)^(1/2 + n)@ is
 --   in @(1 + x)^(1/2)@'s as @a (1 + x)^n@.
-groupedByRoot :: Expr -> Rational -> Expr -> Either Stop [(Rational, Expr)]
-groupedByRoot b k e
+--
+-- The first argument puts the expression's own powers back in a part to test.
+groupedByRoot :: (Expr -> Expr) -> Expr -> Rational -> Expr -> Either Stop [(Rational, Expr)]
+groupedByRoot reveal b k e
   | free e = Right [(0, e)]
   | Times fs <- e = do
       let (frees, roots) = partition free fs
       met (times roots) >>= expandAndSplit >>= timesGroups frees
   | otherwise = expandAndSplit e
   where
-    free u = rootFree free u && not (any (any hasNumberIn . factors) (summands u))
+    free = freeOfRoot . reveal
+    freeOfRoot u = rootFree freeOfRoot u && not (any (any hasNumberIn . factors) (summands u))
     -- a number in a symbolic exponent of b's
     hasNumberIn = \case
       Power c q -> c == b && any (any isConstant) (distributedTerms q)
@@ -444,7 +484,7 @@ groupedByRoot b k e
       Power c q | c == b -> fractionPart q
       _ -> Nothing
     -- a symbolic exponent hides a root in a denominator, as a function does
-    exposes = not . rootFree (const True)
+    exposes = not . rootFree (const True) . reveal
     rootFree inExponent = everyOutside (not . isRootOfB) (\q isFree -> isFree && inExponent q)
     isRootOfB = \case
       Power c (Num q) -> c == b && isRoot q
@@ -492,21 +532,53 @@ sumPowers t = case factors t of
       _ -> Nothing
 
 -- | A term's power of the form and its coefficient.
-splitTerm :: Merged -> Base -> Expr -> Either Stop (Rational, Expr)
-splitTerm merged form@(b, k) t = do
-  (q, rest) <- foldlM step (0, []) (factors t)
-  if q == 0 then Right (0, t) else (q / k,) <$> met (times (reverse rest))
+--
+-- The expression's own powers of the form's base are multiplied together
+-- apart from the rest. By WL 15.0.1's rule, read off its answers on
+-- 2026-12-25, the product gives up the whole part of its exponent only where
+-- the numerators of all the expression's own fractions have no common
+-- factor: @(1 + x^(1/2 + n))^3@ has @x@ times @x^(1/2 + 3 n)@, and
+-- @c x^(3/2 + m) + d x^(1/2 + n)@ has @x@ times @c x^(1/2 + m)@, but
+-- @(1 + x^(3/2 + n))^2@ has only coefficients.
+splitTerm :: Own -> Bool -> Base -> Expr -> Either Stop (Rational, Expr)
+splitTerm own splits form@(b, k) t = do
+  let (mine, others) = partition isOwn (factors t)
+  (q, rest) <- foldlM step (0, []) others
+  (q', rest') <- if null mine then Right (0, []) else met (times (map (revealed own) mine)) >>= foldlM ownStep (0, []) . factors
+  let mine' = if q' == 0 then mine else reverse rest'
+  if q + q' == 0 then Right (0, t) else ((q + q') / k,) <$> met (times (reverse rest <> mine'))
   where
+    isOwn = \case
+      Power c _ -> isJust (List.lookup c own.symbols)
+      f -> isJust (List.lookup f own.symbols)
+    ownStep (q, rest) f = case exponentOfBase f of
+      Just (n, others)
+        | splits ->
+            let whole = toRational (floor n :: Integer)
+             in (\r -> (q + whole, r : rest)) <$> met (plus (mkRational (n - whole) : others) >>= power b)
+        | otherwise -> Right (q, f : rest)
+      _ | isJust (sumMultiple b f) -> Right (q, f : rest)
+      _ -> step (q, rest) f
+    -- the number in a power of the base's exponent, and the exponent's rest
+    exponentOfBase = \case
+      Power c s | c == b -> case s of
+        Num n -> Just (toRational' n, [])
+        _ -> case partition isConstant <$> distributedTerms s of
+          Just (Num n : _, others) -> Just (toRational' n, others)
+          _ -> Nothing
+      f | f == b, not (isNumberRoot form) -> Just (1, [])
+      _ -> Nothing
     step (q, rest) f = case f of
       _ | f == b, not (isNumberRoot form) -> Right (q + 1, rest)
       -- a root of a symbolic power is not that power's multiple: Sqrt[E^x]
       Power c (Num n) | c == b, isNothing (symbolicMultiple b) -> Right (q + toRational' n, rest)
       _ | Just (c, n) <- symbolicMultiple f, c == b -> Right (q + n, rest)
-      _ | merged.multiples, Just n <- sumMultiple b f -> Right (q + n, rest)
-      Power c s
-        | merged.fractions, c == b, Just (n, others) <- fractionPart s -> (\r -> (q + n, r : rest)) <$> met (plus others >>= power b)
+      -- a fraction or a multiple here is one that expanding made, unless it is
+      -- another form
+      Power c s | c == b, f `notElem` own.ownForms, Just (n, others) <- fractionPart s -> (\r -> (q + n, r : rest)) <$> met (plus others >>= power b)
+      _ | f `notElem` own.ownForms, Just n <- sumMultiple b f -> Right (q + n, rest)
       _ | Just (n, others) <- splitExponent b f -> (\r -> (q + n, r : rest)) <$> met others
       Power c (Num n) | n < NInt 0, exposes c -> Left Stopped
       Power c s | Just (n, _) <- integerPart s, n < 0, exposes c -> Left Stopped
       _ -> Right (q, f : rest)
-    exposes = not . freeFactor form
+    exposes = not . freeFactor form . revealed own

@@ -1,0 +1,6 @@
+(* The input's own fractional powers of the form, and their products, give up the whole part of the exponent, unless all the numerators have a common factor: x^(3/2 + m) does beside x^(1/2 + n) and not beside x, and x^(-1/2 + n) does. Before, a lone one never did, and the square in the third gave up x^3. The third is written x^(3 + 2 n) in WL. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-25. *)
+Collect[Plus[Times[c, Power[x, Plus[Rational[3, 2], m]]], Times[d, Power[x, Plus[Rational[1, 2], n]]]], x, h]
+Collect[Plus[Times[c, Power[x, Plus[Rational[3, 2], n]]], x], x, h]
+Collect[Plus[Power[Plus[1, Power[x, Plus[Rational[3, 2], n]]], 2], Times[c, x]], x, h]
+Collect[Plus[Times[c, Power[x, Plus[Rational[-1, 2], n]]], x], x, h]
+Collect[Power[Plus[1, Power[x, Plus[Rational[1, 2], n]]], 3], x, h]

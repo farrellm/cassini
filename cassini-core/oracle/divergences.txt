@@ -499,3 +499,15 @@ polynomial 24 D8
 # Mathics3: Or is not Flat to its FreeQ; WL 15.0.1 gives this evaluator's
 # answer (through the Wolfram Cloud MCP, 2026-12-25, as the case says).
 0228-freeq-finds-a-form-in-a-run-of-a-flat-heads-arguments 4 Mathics3
+# Mathics3: it groups by every power of x, symbolic ones too, leaving no root of
+# the form apart; WL 15.0.1 gives this evaluator's answers (through the Wolfram
+# Cloud MCP, 2026-12-25, as the cases say).
+0229-collect-tells-an-inputs-own-power-from-one-expanding-makes 1 Mathics3
+0229-collect-tells-an-inputs-own-power-from-one-expanding-makes 2 Mathics3
+0229-collect-tells-an-inputs-own-power-from-one-expanding-makes 3 Mathics3
+0229-collect-tells-an-inputs-own-power-from-one-expanding-makes 4 Mathics3
+0230-collect-takes-the-whole-part-of-a-fraction-in-a-symbolic-exponent 1 Mathics3
+0230-collect-takes-the-whole-part-of-a-fraction-in-a-symbolic-exponent 2 Mathics3
+0230-collect-takes-the-whole-part-of-a-fraction-in-a-symbolic-exponent 3 Mathics3
+0230-collect-takes-the-whole-part-of-a-fraction-in-a-symbolic-exponent 4 Mathics3
+0230-collect-takes-the-whole-part-of-a-fraction-in-a-symbolic-exponent 5 Mathics3
