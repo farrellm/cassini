@@ -416,11 +416,11 @@ collectBy own h forms e = case forms of
 formPower :: Form -> Rational -> Either Undefined Expr
 formPower form g
   | g == 0 = Right (Int_ 1)
-  | otherwise = traverse (\(b, k) -> raised b (mkRational (g * k))) form >>= times
+  | otherwise = traverse (\(b, k) -> raised b (g * k)) form >>= times
   where
     raised b q = case b of
-      Power c s | isJust (symbolicMultiple b) -> times [q, s] >>= power c
-      _ -> power b q
+      Power c s | isJust (symbolicMultiple b), not (isWhole q) -> times [mkRational q, s] >>= power c
+      _ -> power b (mkRational q)
 
 -- | Terms' coefficients summed by their power of the form, in increasing
 -- order.

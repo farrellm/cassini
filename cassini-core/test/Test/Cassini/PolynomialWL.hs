@@ -744,8 +744,8 @@ answers =
     ("Collect[c x^(-1/2+n)+x,Sqrt[x],h]", "x*h[1] + h[c*x^(1/2 + n)]/x"),
     ("Collect[c x^(3/2+m)+d x^(1/2+n),x^2,h]", "x*h[c*x^(1/2 + m)] + h[d*x^(1/2 + n)]"),
     -- the same for a form whose exponent is a sum
-    ("Collect[(y+x^(1+n))^3,x^(1+n),h]", "x^(3 (1+n))*h[1] + x^(2 (1+n))*h[3*y] + x^(1 + n)*h[3*y^2] + h[y^3]"),
-    ("Collect[(y+E^(a+b)) (z+E^(a+b)),E^(a+b),h]", "E^(2 (a+b))*h[1] + h[y*z] + E^(a + b)*h[y + z]"),
+    ("Collect[(y+x^(1+n))^3,x^(1+n),h]", "x^(3 + 3*n)*h[1] + x^(2 + 2*n)*h[3*y] + x^(1 + n)*h[3*y^2] + h[y^3]"),
+    ("Collect[(y+E^(a+b)) (z+E^(a+b)),E^(a+b),h]", "E^(2*a + 2*b)*h[1] + h[y*z] + E^(a + b)*h[y + z]"),
     -- a pattern that matches a root of a sum
     ("Collect[a (1+x)^(3/2)+b (1+x)^(3/2),_Power,h]", "(1 + x)^(3/2)*h[a + b]"),
     ("Collect[a (1+x)^(3/2)+c (1+x),_Power,h]", "(1 + x)^(3/2)*h[a] + h[c + c*x]"),

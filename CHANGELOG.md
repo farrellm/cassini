@@ -4,6 +4,10 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* An integer power of a power multiplies a sum in its exponent term by term, as in WL, so
+  `x^(a + b)/x^(a + b)` is 1, where it was `x^(a + b - (a + b))`, and `(x^(a + b))^2` is
+  `x^(2 a + 2 b)`, where it was `x^(2 (a + b))` (DESIGN.md §4.6, regression 0234). Nine more Rubi
+  problems are solved, whose answers it could not decide.
 * `Expand` and `Collect` distribute the exponent of a power that expanding makes, as `ExpandAll` does,
   so `Expand[(y + x^(1 + n))^2 - x^(2 + 2 n)]` is `2 x^(1 + n) y + y^2`, where `x^(2 (1 + n))` was left
   and did not cancel (DESIGN.md §4.12, regression 0231).
@@ -24,7 +28,7 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 * `Collect` finds a power of the form that expanding merged into another, as in WL, so
   `Collect[(Sqrt[x] + x^n)^2, x, h]` is `x h[1] + Sqrt[x] h[2 x^n] + h[x^(2 n)]`, where `x^(1/2 + n)`
   stayed in a coefficient, and `Collect[(y + E^(a + b))^2, E^(a + b), h]` has a group for
-  `E^(2 (a + b))`; and by a pattern it takes a root of a sum for a form, so
+  `E^(2 a + 2 b)`; and by a pattern it takes a root of a sum for a form, so
   `Collect[a (1 + x)^(3/2) + b (1 + x)^(3/2), _Power, h]` is `(1 + x)^(3/2) h[a + b]`, where nothing was
   collected (DESIGN.md §4.12, regressions 0223 to 0225).
 * `Collect` by a root of a sum finds it in a symbolic exponent, as in WL, so

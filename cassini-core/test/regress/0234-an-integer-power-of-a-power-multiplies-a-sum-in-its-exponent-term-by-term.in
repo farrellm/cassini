@@ -1,0 +1,8 @@
+(* An integer power of a power multiplies a sum in its exponent term by term, so x^(a + b) over itself is 1, where it was x^(a + b - (a + b)). A sum that is only a factor of the exponent stays, and so does an exponent written 2 (a + b). WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-25. *)
+Power[Power[x, Plus[a, b]], 2]
+Power[Power[x, Plus[a, b]], -1]
+Times[Power[x, Plus[a, b]], Power[Power[x, Plus[a, b]], -1]]
+Power[Power[x, Plus[a, Times[Rational[1, 2], Plus[c, d]]]], 2]
+Power[Power[x, Times[c, Plus[a, b]]], 2]
+Power[x, Times[2, Plus[a, b]]]
+Collect[Power[Plus[y, Power[E, Plus[a, b]]], 2], Power[E, Plus[a, b]], h]

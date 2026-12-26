@@ -259,8 +259,9 @@ expandAll opaque = go
       _ -> False
 
 -- | An expanded expression with the numbers in its terms' exponents
--- distributed: expanding makes new ones, the @x^(2 (1 + n))@ of
--- @(x^(1 + n) + y)^2@, which is @x^(2 + 2 n)@ to WL.
+-- distributed: expanding makes new ones, the @x^(3/2 (1 + n))@ of
+-- @(x^((1 + n)/2) + y)^3@. Automatic simplification distributes only over an
+-- exponent that is itself a sum.
 expandExponents :: (Expr -> Bool) -> Expr -> Either Undefined Expr
 expandExponents opaque u
   | any (any (isJust . distributed) . factors) (summands u) = traverse (traverse expanded . factors >=> times) (summands u) >>= plus
@@ -272,8 +273,9 @@ expandExponents opaque u
       _ -> Nothing
 
 -- | 'expandExponents' for the powers of an expansion that its input, the
--- first argument, does not have: the @x^(2 (1 + n))@ that @(x^(1 + n) + y)^2@
--- gives is @x^(2 + 2 n)@, but an input's own is kept, as in WL 15.0.1.
+-- first argument, does not have: the @x^(3/2 (1 + n))@ that
+-- @(x^((1 + n)/2) + y)^3@ gives is @x^(3/2 + 3/2 n)@, but an input's own
+-- @x^(2 (1 + n))@ is kept, as in WL 15.0.1.
 distributeNew :: Expr -> Expr -> Either Undefined Expr
 distributeNew input = expandExponents (`HashSet.member` own)
   where

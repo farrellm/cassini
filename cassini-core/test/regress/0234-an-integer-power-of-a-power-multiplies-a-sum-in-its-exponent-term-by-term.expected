@@ -1,0 +1,7 @@
+Out[1]: Power[x, Plus[Times[2, a], Times[2, b]]]
+Out[2]: Power[x, Plus[Times[-1, a], Times[-1, b]]]
+Out[3]: 1
+Out[4]: Power[x, Plus[Times[2, a], c, d]]
+Out[5]: Power[x, Times[2, Plus[a, b], c]]
+Out[6]: Power[x, Times[2, Plus[a, b]]]
+Out[7]: Plus[Times[Power[E, Plus[Times[2, a], Times[2, b]]], h[1]], Times[Power[E, Plus[a, b]], h[Times[2, y]]], h[Power[y, 2]]]
