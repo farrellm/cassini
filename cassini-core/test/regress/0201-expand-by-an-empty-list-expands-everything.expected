@@ -1,0 +1,3 @@
+Out[1]: Plus[Times[a, c], Times[b, c], Times[a, x], Times[b, x]]
+Out[2]: f[Plus[Times[a, c], Times[b, c], Times[a, x], Times[b, x]]]
+Out[3]: Times[Plus[a, b], Plus[c, x]]

@@ -1,0 +1,4 @@
+(* A form that is itself a symbolic power has degree 0 under a root, where a function has degree 1. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-20. *)
+Exponent[Power[Plus[1, Power[E, x]], Rational[1, 2]], Power[E, x], List]
+Exponent[Power[Plus[1, Power[y, n]], Rational[-1, 2]], Power[y, n], List]
+Exponent[Power[Plus[1, Sin[x]], Rational[-1, 2]], Sin[x], List]

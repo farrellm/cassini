@@ -1,0 +1,4 @@
+(* Where the pattern matches x^2 the form is x, so x^4 and x are grouped too, where they were in the coefficient of x^0. A matched symbolic power x^n stays the form. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-20. *)
+Collect[Plus[Times[a, Power[x, 2]], Times[b, Power[x, 2]], Power[x, 4]], Power[Blank[], 2], h]
+Collect[Plus[Times[a, Power[x, 2]], Times[b, Power[x, 2]], Times[c, x], Times[d, x]], Power[Blank[], 2], h]
+Collect[Plus[Times[a, Power[x, n]], Times[b, Power[x, n]], Times[c, x], Times[d, x]], Power[Blank[], n], h]

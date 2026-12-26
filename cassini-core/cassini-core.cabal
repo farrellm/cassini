@@ -95,6 +95,7 @@ library
     Cassini.Rules
     Cassini.Script
     Cassini.Simplify.Automatic
+    Cassini.Simplify.Collect
     Cassini.Simplify.Elementary
     Cassini.Simplify.Numeric
     Cassini.Simplify.Rational

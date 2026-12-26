@@ -1,0 +1,2 @@
+Out[1]: Collect[Power[Plus[1, x], 2], Rule[Modulus, 2]]
+Out[2]: Collect[Plus[Times[a, x], Times[b, x]], Rule[x, y]]

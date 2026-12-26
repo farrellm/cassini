@@ -1,0 +1,3 @@
+(* A power that is a later form is found as that form, where the earlier one was taken out of it. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-25. *)
+Collect[Plus[Times[a, Power[x, Plus[1, Times[-1, n]]]], Times[b, Power[x, n]]], List[Power[x, n], Power[x, Plus[1, Times[-1, n]]]], h]
+Collect[Plus[Times[a, Power[E, Plus[x, y]]], Times[b, Power[E, x]]], Blank[Power], h]

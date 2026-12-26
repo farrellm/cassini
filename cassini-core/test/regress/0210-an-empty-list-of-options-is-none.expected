@@ -1,0 +1,5 @@
+Out[1]: Plus[1, Times[2, x], Power[x, 2]]
+Out[2]: Times[h[Plus[a, b]], x]
+Out[3]: List[Times[h[Plus[a, b]], x], Times[h[1], x]]
+Out[4]: ExpandAll[Power[Plus[1, x], 2], x, List[]]
+Message[4]: ExpandAll::argt

@@ -1,0 +1,4 @@
+(* A form that is a symbolic power has degree 0 under a root, and so has a root of it there, which counted 1/2. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-23. *)
+Exponent[Power[Plus[1, Power[Power[E, x], Rational[1, 2]]], Rational[1, 2]], Power[E, x], List]
+Exponent[Power[Plus[1, Power[Power[y, n], Rational[1, 2]]], Rational[1, 2]], Power[y, n], List]
+Exponent[Power[Plus[1, Power[x, Rational[1, 2]]], Rational[1, 2]], x, List]

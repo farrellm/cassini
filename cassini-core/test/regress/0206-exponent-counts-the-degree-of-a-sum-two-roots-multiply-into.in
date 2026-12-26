@@ -1,0 +1,6 @@
+(* The product of two roots of a sum is the sum itself, or a power of it, which expanding leaves as a factor; it counted as a coefficient of degree 0, so the first was 1/2. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-21. *)
+Exponent[Times[Power[Plus[1, x], Rational[1, 2]], Plus[Times[y, Power[Plus[1, x], Rational[1, 2]]], z]], x]
+Exponent[Power[Plus[y, Power[Plus[1, x], Rational[1, 2]]], 3], x, List]
+Exponent[Power[Plus[y, Power[Plus[1, x], Rational[1, 2]]], 4], x, List]
+Exponent[Times[Power[Plus[y, Power[Plus[1, Power[x, 2]], Rational[1, 2]]], 5], z], x, List]
+Exponent[Times[Power[Plus[1, Power[E, x]], Rational[1, 2]], Plus[Times[y, Power[Plus[1, Power[E, x]], Rational[1, 2]]], z]], Power[E, x], List]

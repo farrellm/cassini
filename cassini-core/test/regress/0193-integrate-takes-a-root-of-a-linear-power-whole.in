@@ -1,0 +1,4 @@
+(* Expand takes the integer part out of (a + b x)^(7/3), but the integration rules do not expand it: it is a power of a linear argument, whose integral is one term, where a sum of nested ones was given. *)
+Integrate[Power[Plus[a, Times[b, x]], Rational[7, 3]], x]
+Integrate[Times[x, Power[Plus[a, Times[b, x]], Rational[3, 2]]], x]
+Integrate[Plus[x, Times[c, Power[Plus[a, Times[b, x]], Rational[7, 3]]]], x]

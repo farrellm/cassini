@@ -1,0 +1,7 @@
+(* Collect, ExpandAll and Expand thread their first argument over a list only in a call with the right number of arguments before its options, so a malformed one gets its message once, for the call, and stays as it is; an option is not counted as an argument, so ExpandAll[e, x, Modulus -> 2] has no ExpandAll::argt (it stays unevaluated, D56). A number a Collect pattern matches is no form, and an Infinity::indet that Collect meets is WL's answer, with its message. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-18, except ExpandAll's with Modulus, which it evaluates to 1 + x^2. *)
+Collect[List[a, b]]
+ExpandAll[List[1, 2], x, y]
+ExpandAll[Power[Plus[1, x], 2], x, Rule[Modulus, 2]]
+ExpandAll[Power[Plus[1, x], 2], Rule[Modulus, 2], Rule[Trig, False]]
+Collect[Plus[Times[2, a], Times[2, b]], Blank[Integer]]
+Collect[Plus[Times[Infinity, Plus[1, x]], Times[-1, Infinity, x]], x]

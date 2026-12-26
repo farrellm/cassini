@@ -1,0 +1,4 @@
+(* A root of a product, or of a product with a sum in it, is found as a form beside that product or sum, where a symbol went in under the root in the form and not in the expression, and the root was left in a coefficient. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-24. *)
+Collect[Plus[Times[a, Power[Times[x, y], Rational[1, 2]]], Times[b, Power[Times[x, y], Rational[1, 2]]], Times[x, y]], List[Times[x, y], Power[Times[x, y], Rational[1, 2]]], h]
+Collect[Plus[Times[a, Power[Times[x, y], Rational[1, 2]]], Times[b, Power[Times[x, y], Rational[1, 2]]], Times[x, y]], List[Power[Times[x, y], Rational[1, 2]], Times[x, y]], h]
+Collect[Plus[Times[a, Power[Times[z, Plus[x, y]], Rational[1, 2]]], Times[b, Power[Times[z, Plus[x, y]], Rational[1, 2]]], x, y], List[Plus[x, y], Power[Times[z, Plus[x, y]], Rational[1, 2]]], h]

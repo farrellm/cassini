@@ -8,7 +8,7 @@
 -- (@Hold[1 + 1]@'s, @Function[x, 1 + 1]@'s body) is swapped for an opaque
 -- placeholder, the procedure runs, and the arguments go back. So
 -- @Expand[Hold[1 + 1]]@ stays @Hold[1 + 1]@, as WL 15.0.1's does.
-module Cassini.Builtins.Held (outsideHeld, unary, overList) where
+module Cassini.Builtins.Held (outsideHeld, unary, procedure, procedureWith, overList, overFirst) where
 
 import Cassini.Attributes (attributeSet, holdsArgument)
 import Cassini.Builtins.Arithmetic (fromSimplified)
@@ -33,8 +33,20 @@ import Effectful.State.Static.Local (State, get, put, runState)
 -- of it does, not the call.
 unary :: (Kernel :> es) => (Expr -> Either Undefined Expr) -> Expr -> Eff es (Maybe Expr)
 unary f e = case args e of
-  [x] -> outsideHeld f x >>= \r -> fromSimplified (either met (const e) r) r
+  [x] -> procedure f e x
   _ -> pure Nothing
+
+-- | 'unary''s procedure on one argument of the call, which an 'Undefined'
+-- answer's message quotes as 'unary' says.
+procedure :: (Kernel :> es) => (Expr -> Either Undefined Expr) -> Expr -> Expr -> Eff es (Maybe Expr)
+procedure = procedureWith . const
+
+-- | 'procedure' for one that also compares its argument's parts with
+-- expressions from outside it: it is given the function that puts the held
+-- arguments back in a part, without which @Hold[x]@ is nowhere in
+-- @(1 + Hold[x])^2@.
+procedureWith :: (Kernel :> es) => ((Expr -> Expr) -> Expr -> Either Undefined Expr) -> Expr -> Expr -> Eff es (Maybe Expr)
+procedureWith f e x = outsideHeldWith f x >>= \r -> fromSimplified (either met (const e) r) r
   where
     met = \case
       ZeroToZero -> Power (Int_ 0) (Int_ 0)
@@ -48,8 +60,16 @@ unary f e = case args e of
 -- @TrigExpand@, @TrigReduce@ and @Simplify@ do without being @Listable@
 -- (D50), and is the given rule otherwise.
 overList :: (Expr -> Eff es (Maybe Expr)) -> Expr -> Eff es (Maybe Expr)
-overList f e = case e of
-  Call self [Call l xs] | l `elem` threaded -> pure (Just (apply l [apply self [x] | x <- xs]))
+overList f e = case args e of
+  [_] -> overFirst f e
+  _ -> f e
+
+-- | 'overList' for a builtin with more arguments: the first is threaded
+-- over, the rest go to each call, as WL's @Collect[a x + b x == c x, x]@
+-- and @Expand[{(1 + x)^2}, x]@ do.
+overFirst :: (Expr -> Eff es (Maybe Expr)) -> Expr -> Eff es (Maybe Expr)
+overFirst f e = case e of
+  Call self (Call l xs : rest) | l `elem` threaded -> pure (Just (apply l [apply self (x : rest) | x <- xs]))
   _ -> f e
 
 -- | The heads 'overList' threads over (D50).
@@ -61,13 +81,21 @@ threaded = sList : map systemSymbol ["Equal", "Unequal", "Less", "Greater", "Les
 -- reach. An expression with none is passed as it is, at the cost of one
 -- attribute lookup per compound node.
 outsideHeld :: (Kernel :> es) => (Expr -> Either Undefined Expr) -> Expr -> Eff es (Either Undefined Expr)
-outsideHeld f u = do
+outsideHeld = outsideHeldWith . const
+
+-- | 'outsideHeld' for a procedure given the function that puts the held
+-- arguments back.
+outsideHeldWith :: (Kernel :> es) => ((Expr -> Expr) -> Expr -> Either Undefined Expr) -> Expr -> Eff es (Either Undefined Expr)
+outsideHeldWith f u = do
   (u', held) <- runState (HashMap.empty :: HashMap Expr Int) (shield u)
   pure $
     case u' of
       -- a result the held arguments vanished from is returned as it is
-      Just v -> (\r -> fromMaybe r (restore (table held) r)) <$> f v
-      Nothing -> f u
+      Just v ->
+        let args' = table held
+            reveal r = fromMaybe r (restore args' r)
+         in reveal <$> f reveal v
+      Nothing -> f id u
   where
     table held = V.fromList (map fst (sortOn snd (HashMap.toList held)))
 

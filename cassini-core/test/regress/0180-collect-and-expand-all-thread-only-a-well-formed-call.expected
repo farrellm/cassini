@@ -1,0 +1,9 @@
+Out[1]: Collect[List[a, b]]
+Message[1]: Collect::argbu
+Out[2]: ExpandAll[List[1, 2], x, y]
+Message[2]: ExpandAll::argt
+Out[3]: ExpandAll[Power[Plus[1, x], 2], x, Rule[Modulus, 2]]
+Out[4]: ExpandAll[Power[Plus[1, x], 2], Rule[Modulus, 2], Rule[Trig, False]]
+Out[5]: Plus[Times[2, a], Times[2, b]]
+Out[6]: Indeterminate
+Message[6]: Infinity::indet

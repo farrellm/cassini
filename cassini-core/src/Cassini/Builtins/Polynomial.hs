@@ -2,7 +2,8 @@
 {-# LANGUAGE PatternSynonyms #-}
 
 -- | Polynomial builtins (DESIGN.md §2.2, §6.5): @Expand@, which is Cohen's
--- @Algebraic_expand@ over the evaluator's normal form (§4.12), and from
+-- @Algebraic_expand@ over the evaluator's normal form (§4.12), with
+-- @ExpandAll@ and @Collect@ over the same procedure, and from
 -- milestone 2a @PolynomialGCD@, @Cancel@, @Together@, @Resultant@,
 -- @Discriminant@, @Coefficient@, @Exponent@ and @Variables@, over
 -- "Cassini.Poly.*" through "Cassini.Poly.Convert". The factoring builtins
@@ -34,29 +35,41 @@ module Cassini.Builtins.Polynomial (definitions) where
 import Cassini.Algebra.Class (divideExactly)
 import Cassini.Algebra.Rational (Q (..))
 import Cassini.Attributes (Attribute (..))
-import Cassini.Builtins.Define (Definition, args, define, down, infinity, message)
-import Cassini.Builtins.Held (overList, unary)
-import Cassini.Builtins.Polynomial.RationalTerm (Factor (..), Outcome, P, Rat (..), Refusal (..), answer, cancel, combinable, contentPowerBits, coprimeBasis, express, factorsOf, gcdQ, integerParts, isDenominator, isRule, isSum, lrgexp, numericQuantity, orNot, polyFactor, polyFactors, qBits, readCancelled, readTerm, untouched, writeRat)
-import Cassini.Core.Expr (Expr, apply, mkRational, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Str, pattern Sym, pattern Times)
+import Cassini.Builtins.Define (Definition, args, define, down, infinity, message, sym)
+import Cassini.Builtins.Held (overFirst, overList, procedure, procedureWith)
+import Cassini.Builtins.Polynomial.RationalTerm (Factor (..), Outcome, P, Rat (..), Refusal (..), answer, cancel, combinable, contentPowerBits, coprimeBasis, express, factorsOf, gcdQ, integerParts, isDenominator, isOptions, isRule, isSum, lrgexp, numericQuantity, orNot, polyFactor, polyFactors, qBits, readCancelled, readTerm, untouched, writeRat)
+import Cassini.Core.Expr (Expr, apply, mkApp, mkRational, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Str, pattern Sym, pattern Times)
 import Cassini.Core.Symbol (sList, sPlus, sTimes, systemSymbol)
 import Cassini.Eval.Kernel (Kernel)
 import Cassini.Number (toRational')
+import Cassini.Pattern (isPatternFree, viewPattern)
+import Cassini.Pattern.Match (match, observeFirst)
 import Cassini.Poly.Convert (fromPolynomial, rationalVariables, symbolicPower, toPolynomial, variables)
 import Cassini.Poly.GCD (denseDegreeLimit, rationalContent, rationalGcd, withinDenseLimit)
 import Cassini.Poly.Multi (Vars, varList)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Resultant (discriminantIn, resultantIn, resultantLarge)
-import Cassini.Simplify.Rational (algebraicExpand)
-import Cassini.Structure (freeOf)
+import Cassini.Simplify.Automatic (Undefined, isConstant)
+import Cassini.Simplify.Collect (Form, basePower, collect, formOf, matchedForm, reachable)
+import Cassini.Simplify.Elementary (everyNode)
+import Cassini.Simplify.Rational (algebraicExpand, expandAll, expandRootsIn, settleMerged)
+import Cassini.Structure (Kind (KProduct, KSum), exprKind, freeOf, freeOfPart)
+import Data.Foldable (foldrM)
+import Data.HashSet qualified as HashSet
+import Data.List (dropWhileEnd, partition)
 import Data.Map.Strict qualified as Map
+import Data.Semigroup (Max (..))
 import Data.Semiring qualified as S
 import Data.Set qualified as Set
+import Data.Vector qualified as V
 import Effectful (Eff, (:>))
 
 -- | The polynomial builtins, with WL's attributes.
 definitions :: [Definition]
 definitions =
-  [ define "Expand" [Protected] [down (overList (unary algebraicExpand))],
+  [ define "Expand" [Protected] [down (threadedFor 1 2 expandRule)],
+    define "ExpandAll" [Protected] [down (threadedFor 1 2 expandAllRule)],
+    define "Collect" [Protected] [down (threadedFor 2 3 collectRule)],
     define "PolynomialGCD" listable [down (answer . polynomialGCD . args)],
     define "Cancel" listable [down (overList (flagged . single cancel))],
     define "Together" listable [down (overList (flagged . single together))],
@@ -96,6 +109,151 @@ variablesOfAll f es = Multi.vars (Set.toAscList (Set.fromList (concatMap (varLis
 -- | @c p@ as an expression, @p@ expanded.
 scaled :: Q -> P -> Expr
 scaled c p = fromPolynomial (Multi.scale c p)
+
+-- * Expand, ExpandAll and Collect
+
+-- | 'overFirst' for a call with between @lo@ and @hi@ arguments before its
+-- options. Any other call goes to the rule unthreaded, so that its message
+-- is issued once, for the call: WL 15.0.1's @Collect[{a, b}]@ is one
+-- @Collect::argbu@ and stays as it is.
+threadedFor :: Int -> Int -> (Expr -> Eff es (Maybe Expr)) -> Expr -> Eff es (Maybe Expr)
+threadedFor lo hi f e
+  | n >= lo && n <= hi = overFirst f e
+  | otherwise = f e
+  where
+    n = positional (args e)
+
+-- | How many arguments come before the trailing options. The first is the
+-- expression, never an option, so @Expand[a -> b]@ has one.
+positional :: [Expr] -> Int
+positional = \case
+  [] -> 0
+  _ : rest -> 1 + length (dropWhileEnd isRule rest)
+
+-- | @Expand[expr]@, and @Expand[expr, patt]@, which leaves alone every part
+-- free of what the pattern matches (WL 15.0.1's
+-- @wolfram/Expand/Scope/AdvancedUses/5@ to @7@). An option, WL's
+-- @Modulus@ or @Trig@, leaves it unevaluated; an empty list of options is
+-- none, though it is an argument too many to @ExpandAll@, as in WL.
+expandRule :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
+expandRule = expanding expandRootsIn $ \case
+  [x, p, Call l []] | l == sList, not (isOptions p) -> pure (Just (apply (systemSymbol "Expand") [x, p]))
+  _ -> pure Nothing
+
+-- | @ExpandAll[expr]@ and @ExpandAll[expr, patt]@: every subexpression
+-- expanded, as 'expandAll' describes. Not @Listable@, as in WL, but
+-- threaded over lists, equations and logic heads (D50). An option leaves
+-- it unevaluated; no argument, or more than two before the options, is
+-- @ExpandAll::argt@, as in WL 15.0.1.
+expandAllRule :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
+expandAllRule = expanding expandAll $ \as -> case positional as of
+  n | n `notElem` [1, 2] -> Nothing <$ message "ExpandAll" "argt" [sym "ExpandAll", Int_ (toInteger n), Int_ 1, Int_ 2]
+  _ -> pure Nothing
+
+-- | An expansion of @f[expr]@ or @f[expr, patt]@, given what it leaves
+-- alone; any other arguments go to the last argument.
+expanding ::
+  (Kernel :> es) =>
+  ((Expr -> Bool) -> Expr -> Either Undefined Expr) ->
+  ([Expr] -> Eff es (Maybe Expr)) ->
+  Expr ->
+  Eff es (Maybe Expr)
+expanding f other e = case args e of
+  [x] -> procedure (f (const False)) e x
+  -- an empty list, nested or not, leaves nothing alone: WL 15.0.1's
+  -- Expand[(a + b) (c + x), {}] is fully expanded
+  [x, p] | emptyList p -> procedure (f (const False)) e x
+  [x, p] | not (isOptions p) -> by p x
+  as -> other as
+  where
+    -- a pattern with blanks is matched again in what it gave, until that is
+    -- settled: _Plus matches the 1 + 2 x + x^2 that (1 + x)^2 became
+    by p x = do
+      opaque <- opaqueTo x p
+      r <- procedureWith (\reveal -> f (opaque . reveal)) e x
+      case r of
+        Just y | y /= x, not (isPatternFree p) -> by p y
+        _ -> pure r
+    emptyList = \case
+      Call l es | l == sList -> all emptyList es
+      _ -> False
+
+-- | Whether a part of the expression is free of every part the pattern
+-- matches; a pattern with no blank matches itself only. A sum or product is
+-- found in a longer one, as WL's @FreeQ@ finds it: @Expand[e, x y]@
+-- distributes over @c + x y z@.
+opaqueTo :: (Kernel :> es) => Expr -> Expr -> Eff es (Expr -> Bool)
+opaqueTo x p = do
+  (compound, simple) <- partition (\o -> exprKind o `elem` [KSum, KProduct]) <$> matchedIn x p
+  -- one search for all but the sums and products, however many there are
+  let found = HashSet.fromList simple
+  pure (\u -> everyNode (not . (`HashSet.member` found)) u && all (freeOfPart u) compound)
+
+-- | The distinct subexpressions, heads included, that the pattern matches,
+-- in canonical order; the pattern itself when it has no blank.
+matchedIn :: (Kernel :> es) => Expr -> Expr -> Eff es [Expr]
+matchedIn x p
+  | isPatternFree p = pure [p]
+  | otherwise = Set.toAscList <$> go Set.empty x
+  where
+    view = viewPattern p
+    go acc u = do
+      -- a part found already had its own parts searched
+      if Set.member u acc
+        then pure acc
+        else do
+          hit <- isJust <$> observeFirst (match view u mempty)
+          let acc' = if hit then Set.insert u acc else acc
+          case u of
+            App h as -> foldlM go acc' (h : V.toList as)
+            _ -> pure acc'
+
+-- | @Collect[expr, x]@, @Collect[expr, {x₁, x₂, …}]@ and
+-- @Collect[expr, x, h]@, by 'collect'. A pattern collects by the parts it
+-- matches, in canonical order, as WL 15.0.1's @Collect[e, f[_]]@ and
+-- @Collect[e, x | y]@ do. A number is no form: @Collect[a x + b x, 2]@ is
+-- the input, as in WL, and @Collect[a x + b x, 2, h]@ is @h[a x + b x]@,
+-- where an empty list of forms leaves @h@ out. An option, WL's @Modulus@, leaves it unevaluated, in
+-- the form's place too (@Collect[e, Modulus -> 2]@); one argument, or none, is
+-- @Collect::argbu@ or @Collect::argb@.
+collectRule :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
+collectRule e = case args e of
+  [x, v] | not (isOptions v) -> collectIn x v id
+  -- an empty list of options is none, as in WL
+  [x, v, Call l []] | l == sList, not (isOptions v) -> collectIn x v id
+  [x, v, h, Call l []] | l == sList, not (isOptions v || isOptions h) -> pure (Just (apply (systemSymbol "Collect") [x, v, h]))
+  [x, v, h] | not (isOptions v || isOptions h) -> collectIn x v (mkApp h . V.singleton)
+  [] -> Nothing <$ message "Collect" "argb" [sym "Collect", Int_ 0, Int_ 2, Int_ 4]
+  [_] -> Nothing <$ message "Collect" "argbu" [sym "Collect", Int_ 2, Int_ 4]
+  _ -> pure Nothing
+  where
+    -- an Undefined answer is WL's, with its message, as for Expand
+    collectIn x v h
+      | numbersOnly v, x /= Int_ 0 = pure (Just (h x))
+      | otherwise = formsOf x v >>= \groups -> let fs = reachable groups in procedure (collectShielded h fs) e (apply sList (x : map (apply sList . map fst) fs))
+    numbersOnly = \case
+      Num _ -> True
+      Call l vs@(_ : _) | l == sList -> all numbersOnly vs
+      _ -> False
+    -- the forms' bases go through 'outsideHeld' with the expression, so that
+    -- a form with a held argument, as Hold[x] has, is still found in it
+    collectShielded h fs = \case
+      Call _ (x : bs) -> collect h (zipWith (\form b -> zip (args b) (map snd form)) fs bs) x
+      u -> Right u
+
+-- | The forms a @Collect@ variable stands for, those of each element of a
+-- list apart.
+formsOf :: (Kernel :> es) => Expr -> Expr -> Eff es [[Form]]
+formsOf x v = case v of
+  Call l vs | l == sList -> concat <$> traverse (formsOf x) vs
+  -- a pattern that matches nothing is a form that is absent:
+  -- Collect[(1 + x)^2, f[_], h] is h[(1 + x)^2]; a number it matches is
+  -- no form, so Collect[2 a + 2 b, _Integer] is the input, as in WL
+  _ | not (isPatternFree v) -> one . (\os -> if null os then [[(v, 1)]] else os) . ordNub . map matchedForm . filter (not . isConstant) <$> matchedIn x v
+  Num _ -> pure []
+  _ -> pure (one [formOf v])
+  where
+    one = (: [])
 
 -- * PolynomialGCD
 
@@ -365,7 +523,11 @@ discriminantRule = \case
 
 -- | The terms of the expansion; 'Nothing' if expanding is undefined.
 expandedTerms :: Expr -> Maybe [Expr]
-expandedTerms e = case algebraicExpand e of
+expandedTerms = termsOf . algebraicExpand
+
+-- | An expansion's terms; 'Nothing' if it is undefined.
+termsOf :: Either Undefined Expr -> Maybe [Expr]
+termsOf = \case
   Left _ -> Nothing
   Right (Plus ts) -> Just ts
   Right (Int_ 0) -> Just []
@@ -415,10 +577,13 @@ coefficientRule call = case args call of
 -- | @Exponent[expr, form, h]@: @h@ applied to the distinct exponents of the
 -- form in the terms of the expansion, @Max@ by default; of 0, @h[]@, which
 -- for @Max@ is @-Infinity@ (@Exponent[0, x, List]@ is @{}@, as in WL).
--- Any other factor counts as a coefficient, as in WL
--- (@Exponent[1 + x^x^x, x^x, List]@ is @{0}@), except a denominator that
--- contains the form, which leaves the call unevaluated, as WL's
--- @Exponent[(1 + x^2)/(1 + x), x]@ is. An option, WL's @Modulus@, leaves it
+-- A non-integer power, which expanding leaves, counts its exponent times
+-- its base's 'degreeIn': @Exponent[1/Sqrt[1 + x], x]@ is @-1/2@ and
+-- @Exponent[(1 + x^2)^n, x]@ is @2 n@, but a form that is itself a symbolic
+-- power has degree 0 there: @Exponent[Sqrt[1 + E^x], E^x]@ is 0. Any other factor counts as a
+-- coefficient, as in WL (@Exponent[1 + x^x^x, x^x, List]@ is @{0}@), except
+-- a denominator that contains the form, which leaves the call unevaluated,
+-- as WL's @Exponent[(1 + x^2)/(1 + x), x]@ is. An option, WL's @Modulus@, leaves it
 -- unevaluated, where it was taken for @h@.
 exponentRule :: [Expr] -> Maybe Expr
 exponentRule = \case
@@ -430,25 +595,68 @@ exponentRule = \case
       | e == Int_ 0 = Just (if h == Sym (systemSymbol "Max") then infinity (-1) else App h mempty)
       | otherwise = do
           (base, k) <- formBase form
-          ts <- expandedTerms e
-          exps <- traverse (termExponent base k) ts
+          -- a sum that two roots multiplied into is expanded, so that its terms
+          -- cancel with the others; where that leaves a denominator with the
+          -- form in it, the sum is read whole, as in WL
+          let expanded = algebraicExpand e
+              exponentsIn r = termsOf r >>= traverse (termExponent base k)
+          exps <- exponentsIn (expanded >>= settleMerged) <|> exponentsIn expanded
           Just (App h (fromList (ordNub (sort exps))))
     formBase form = case form of
-      Power b (Num k) | toRational' k /= 0 -> Just (b, toRational' k)
       Call p _ | p == sPlus || p == sTimes -> Nothing
-      _ -> Just (form, 1)
+      _ -> Just (basePower form)
     termExponent base k t = do
-      let (symbolic, numeric, rest) = foldr (classify base) ([], 0, []) (factorsOf t)
-      guard (not (any (\f -> isDenominator f && not (freeOf f base)) rest))
+      (symbolic, numeric) <- foldrM (classify base) ([], 0) (factorsOf t)
       let n = mkRational (numeric / k)
       Just $ case symbolic of
         [] -> n
         ss -> Plus (n : [Times [mkRational (recip k), s] | s <- ss])
-    classify base f (ss, n, rest) = case f of
-      _ | f == base -> (ss, n + 1, rest)
-      Power b (Num e) | b == base -> (ss, n + toRational' e, rest)
-      Power b s | b == base -> (s : ss, n, rest)
-      _ -> (ss, n, f : rest)
+    classify base f (ss, n) = case f of
+      _ | f == base -> Just (ss, n + 1)
+      Power b (Num e) | b == base -> Just (ss, n + toRational' e)
+      Power b s | b == base -> Just (s : ss, n)
+      -- a sum that two roots multiplied into, where it is read whole
+      Plus _ -> (\d -> (ss, n + d)) <$> degreeWith 1 base f
+      Power b@(Plus _) (Int_ k) | k > 0 -> (\d -> (ss, n + d * toRational k)) <$> degreeWith 1 base b
+      Power _ (Int_ _) -> coefficient
+      Power b (Num e) -> (\d -> (ss, n + d * toRational' e)) <$> degreeIn base b
+      Power b s ->
+        degreeIn base b >>= \d -> case freeOf s base of
+          True -> Just (if d == 0 then ss else Times [mkRational d, s] : ss, n)
+          False -> guard (d == 0) *> coefficient
+      _ -> coefficient
+      where
+        coefficient = (ss, n) <$ guard (not (isDenominator f && not (freeOf f base)))
+
+-- | The degree in a base of what is under a non-integer power, read as it is
+-- written, not expanded: WL 15.0.1's @Exponent[Sqrt[(1 + x)^2 - x^2], x]@ is
+-- 1. A reciprocal of anything but the base is a coefficient, so
+-- @Sqrt[x^3/(1 + x)^2]@ has @3/2@. 'Nothing' for a symbolic power of
+-- something with the base in it, where WL's answers follow no one rule:
+-- @Sqrt[x + x^n]@ has @1/2@ but @Sqrt[x y + x^(2 + n)]@ has @(2 + n)/2@.
+degreeIn :: Expr -> Expr -> Maybe Rational
+degreeIn base = degreeWith (if symbolicBase then 0 else 1) base
+  where
+    -- WL 15.0.1's Exponent[Sqrt[1 + y^n], y^n] is 0, though
+    -- Exponent[Sqrt[1 + Sin[x]], Sin[x]] is 1/2
+    symbolicBase = case base of
+      Power _ _ -> True
+      _ -> False
+
+-- | 'degreeIn', given the base's own degree.
+degreeWith :: Rational -> Expr -> Expr -> Maybe Rational
+degreeWith own base = go
+  where
+    go u
+      | u == base = Just own
+      | otherwise = case u of
+          Plus ts -> traverse go ts <&> maybe 0 getMax . foldMap (Just . Max)
+          Times fs -> sum <$> traverse go fs
+          Power b (Num k) | b == base -> Just (own * toRational' k)
+          Power _ (Int_ k) | k < 0 -> Just 0
+          Power b (Num k) -> (toRational' k *) <$> go b
+          Power b _ -> go b >>= \d -> 0 <$ guard (d == 0)
+          _ -> Just 0
 
 -- * Variables
 

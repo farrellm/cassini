@@ -5,8 +5,8 @@
 --
 -- Thin bindings over "Cassini.Structure", except @FreeQ@, whose second
 -- argument is a pattern: 'freeOf' is its fast path when the form has no
--- pattern object, and otherwise every subexpression, heads included, goes
--- through the matcher.
+-- pattern object and no @Flat@ head, and otherwise every subexpression, heads
+-- included, goes through the matcher.
 --
 -- @Map@, @Apply@ and @Level@ share one reading of level specifications:
 -- @n@, @{n}@, @{m, n}@, @Infinity@ and @All@, where a negative level @-k@
@@ -14,13 +14,13 @@
 -- forms, built-in subvalues.
 module Cassini.Builtins.Structural (definitions) where
 
-import Cassini.Attributes (Attribute (..))
+import Cassini.Attributes (Attribute (..), isFlat)
 import Cassini.Builtins.Define (Bound (..), Definition, PartSpec (..), args, define, down, inLevel, levelParts, levelSpec, message, partSpec, rebuildM, sFalseE, sTrueE, sub)
-import Cassini.Core.Expr (Expr, apply, exprArgs, exprArity, exprHead, mkApp, pattern App, pattern Int_)
+import Cassini.Core.Expr (Expr, apply, exprArgs, exprArity, exprHead, mkApp, pattern App, pattern Int_, pattern Sym)
 import Cassini.Core.Symbol (sList)
-import Cassini.Eval.Kernel (Kernel)
-import Cassini.Pattern (isPatternFree, viewPattern)
-import Cassini.Pattern.Match (match, observeFirst)
+import Cassini.Eval.Kernel (Kernel, lookupAttributes)
+import Cassini.Pattern (isPatternFree, prepareRule)
+import Cassini.Pattern.Match (ruleApplies)
 import Cassini.Structure (freeOf, part)
 import Data.Vector qualified as V
 import Effectful (Eff, (:>))
@@ -125,20 +125,26 @@ rebuild :: (Integer -> Integer -> Bool) -> (Expr -> Expr) -> Expr -> Expr
 rebuild keep f = runIdentity . rebuildM keep (Identity . f)
 
 -- | @FreeQ[expr, form]@: whether no subexpression, heads included, matches
--- the form.
+-- the form, nor a run of the arguments of one with a @Flat@ head: @a + b + c@
+-- is not free of @a + c@, nor of @a + _@, as a rule for either applies in it
+-- (§4.5.3).
 freeQRule :: (Kernel :> es) => Expr -> Eff es (Maybe Expr)
 freeQRule e = case args e of
-  [x, form]
-    | isPatternFree form -> pure (Just (bool sFalseE sTrueE (freeOf x form)))
-    | otherwise -> Just . bool sFalseE sTrueE <$> noneMatch form x
+  [x, form] -> do
+    -- what a form with no pattern object matches but itself is a run
+    flat <- case form of
+      App (Sym h) _ -> isFlat <$> lookupAttributes h
+      _ -> pure False
+    free <- if isPatternFree form && not flat then pure (freeOf x form) else noneMatch form x
+    pure (Just (bool sFalseE sTrueE free))
   _ -> pure Nothing
   where
     -- The form is read once, not once per subexpression.
     noneMatch form = go
       where
-        p = viewPattern form
+        rule = prepareRule form sTrueE
         go x = do
-          here <- isJust <$> observeFirst (match p x mempty)
+          here <- ruleApplies rule x
           if here
             then pure False
             else case x of

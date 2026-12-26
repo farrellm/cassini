@@ -1,0 +1,5 @@
+(* x^(2 (1 + n)) is x^2 times x^(2 n), as x^(2 + 2 n) is, where it was a coefficient with the form in it. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-24. *)
+Collect[Plus[Times[a, Power[x, Times[2, Plus[1, n]]]], Times[b, x]], x, h]
+Collect[Plus[Power[Plus[1, Power[x, Plus[1, n]]], 2], x], x, h]
+Collect[Times[a, Power[x, Times[2, Plus[1, n]]], x], x, h]
+Collect[Plus[Times[a, Power[E, Times[2, Plus[x, y]]]], Times[b, Power[E, x]]], Power[E, x], h]

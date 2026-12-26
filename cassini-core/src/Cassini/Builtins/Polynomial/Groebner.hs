@@ -60,7 +60,7 @@ import Cassini.Algebra.Modular (Fp, residue, toFp, withPrime)
 import Cassini.Algebra.Rational (Q (..))
 import Cassini.Attributes (Attribute (..))
 import Cassini.Builtins.Define (Definition, args, define, down, isList, listElements, sym)
-import Cassini.Builtins.Polynomial.RationalTerm (Outcome, Refusal (..), answer, gcdQ, integerParts, isDenominator, isRule, numericQuantity, orNot)
+import Cassini.Builtins.Polynomial.RationalTerm (Outcome, Refusal (..), answer, gcdQ, integerParts, isDenominator, isOptions, numericQuantity, orNot)
 import Cassini.Core.Expr (Expr, apply, mkPlus, mkRational, mkTimes, pattern Call, pattern Int_, pattern Power, pattern Sym)
 import Cassini.Core.Symbol (sList, sRule, sRuleDelayed, systemSymbol)
 import Cassini.Eval.Kernel (Kernel)
@@ -124,7 +124,6 @@ withOptions xs = do
   -- applied from the last to the first, so that the first wins
   pure (positional, foldr ($) (Options OrderLex Nothing) parsed)
   where
-    isOptions e = isRule e || (isList e && not (null (listElements e)) && all isOptions (listElements e))
     flat e = if isList e then concatMap flat (listElements e) else [e]
     option = \case
       Call r [Sym n, Sym o]

@@ -1,0 +1,4 @@
+(* (x^(1 + n))^2 is x^(2 + 2 n) in the expansion, where it was left as x^(2 (1 + n)) and did not cancel. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-25. *)
+Expand[Plus[Power[Plus[y, Power[x, Plus[1, n]]], 2], Times[-1, Power[x, Plus[2, Times[2, n]]]]]]
+Collect[Plus[Power[Plus[y, Power[x, Plus[1, n]]], 2], Times[-1, Power[x, Plus[2, Times[2, n]]]]], y, h]
+Collect[Plus[Power[Plus[y, Power[x, Plus[Rational[3, 2], n]]], 3], Times[-1, Power[x, Plus[Rational[9, 2], Times[3, n]]]], x], x, h]

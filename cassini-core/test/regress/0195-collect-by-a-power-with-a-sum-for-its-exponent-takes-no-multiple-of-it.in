@@ -1,0 +1,5 @@
+(* E^(2 x + 2 y) is a coefficient where the form is E^(x + y), where it was grouped as E^(2 (x + y)); the form's whole exponent in a longer sum is still found, and E^x still takes its multiples. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-20. *)
+Collect[Plus[Times[a, Power[E, Plus[Times[2, x], Times[2, y]]]], Times[b, Power[E, Plus[Times[2, x], Times[2, y]]]]], Power[E, Plus[x, y]], h]
+Collect[Plus[Times[a, Power[E, Plus[Times[-1, x], Times[-1, y]]]], Times[b, Power[E, Plus[Times[-1, x], Times[-1, y]]]]], Power[E, Plus[x, y]], h]
+Collect[Plus[Times[a, Power[E, Plus[Times[2, x], Times[2, y], z]]], Times[b, Power[E, Plus[Times[2, x], Times[2, y], z]]]], Power[E, Plus[Times[2, x], Times[2, y]]], h]
+Collect[Plus[Times[a, Power[E, Plus[Times[2, x], Times[2, y]]]], Times[b, Power[E, Plus[Times[2, x], Times[2, y]]]]], List[Power[E, x], Power[E, y]], h]

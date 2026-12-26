@@ -28,6 +28,7 @@ module Cassini.Pattern.Match
     matchAll,
     matchRule,
     matchRuleOrRun,
+    ruleApplies,
 
     -- * Configuration, for measurement
     MatchConfig (..),
@@ -213,3 +214,11 @@ matchRuleOrRun r e = case (r.prRunHead, e) of
       attrs <- liftMatch (headAttributes hd)
       guard (isFlat attrs)
       asum [matchBody v b e | (v, b) <- if isOrderless attrs then r.prRunsOrderless else r.prRuns]
+
+-- | Whether a rule applies to an expression or to a run of its arguments
+-- ('matchRuleOrRun'). Not inlined: calling 'matchRuleOrRun' from another
+-- builtin's module changes how GHC specializes it for the evaluator, which
+-- cost 9% of the end-to-end workload's allocation.
+ruleApplies :: (Kernel :> es) => PreparedRule -> Expr -> Eff es Bool
+ruleApplies r e = isJust <$> observeFirst (matchRuleOrRun r e)
+{-# NOINLINE ruleApplies #-}

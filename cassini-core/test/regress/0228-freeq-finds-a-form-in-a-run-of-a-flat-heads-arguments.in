@@ -1,0 +1,8 @@
+(* FreeQ finds a form where a rule for it applies: in a run of the arguments of a Flat head, adjacent ones unless the head is Orderless too, where it compared whole subexpressions only. MatchQ does not. For the fifth, no run of a || b || c is a || c. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-25. *)
+FreeQ[Plus[a, b, c], Plus[a, c]]
+FreeQ[f[Times[a, b, c]], Times[Blank[], a]]
+FreeQ[Plus[Times[2, a], Times[2, b]], Plus[a, b]]
+FreeQ[Or[a, b, c], Or[b, c]]
+FreeQ[Or[a, b, c], Or[a, c]]
+FreeQ[Plus[a, b, c], Plus[a, Blank[Integer]]]
+MatchQ[Plus[a, b, c], Plus[a, b]]

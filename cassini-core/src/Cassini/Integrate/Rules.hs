@@ -40,7 +40,8 @@
 -- non-negative integer powers of @Sin@ and @Cos@ of linear arguments of
 -- total degree at least 2, which @TrigReduce@ linearizes;
 -- @TrigQuotientQ[u, x]@, a product of integer powers of @Sin@ and @Cos@ of
--- one linear argument, one of them negative; and
+-- one linear argument, one of them negative;
+-- @ExpandIntegerPowers[u]@, @Expand@ without its expansion of roots; and
 -- @FreeFactors[u, x]@ and @NonfreeFactors[u, x]@, a product's factors free
 -- of @x@ and the rest.
 module Cassini.Integrate.Rules
@@ -52,11 +53,13 @@ module Cassini.Integrate.Rules
 where
 
 import Cassini.Builtins.Define (Definition (..), args, down, truth)
+import Cassini.Builtins.Held (unary)
 import Cassini.Builtins.Polynomial.RationalTerm (factorsOf)
 import Cassini.Core.Expr (Expr, apply, mkTimes, pattern Call, pattern Int_, pattern Plus, pattern Power, pattern Times)
 import Cassini.Core.Symbol (Symbol (..), sSetDelayed, symbol, systemSymbol)
 import Cassini.Eval.Kernel (Kernel, KernelState, evaluate, symbolEntry)
 import Cassini.Rules (Origin (..), RuleBody (..), ValueKind (..), insertRule, mkRule, rulesAt)
+import Cassini.Simplify.Rational (algebraicExpand)
 import Cassini.Structure (freeOf)
 import Cassini.Syntax.Parser (parseExpr)
 import Cassini.Zero (isZero)
@@ -113,6 +116,7 @@ definitions =
     predicate "TrigQuotientQ" \case
       [u, x] -> trigQuotient x u
       _ -> pure False,
+    Definition (private "ExpandIntegerPowers") [] [down (unary algebraicExpand)],
     Definition (private "FreeFactors") [] [down (pure . factorsBy True)],
     Definition (private "NonfreeFactors") [] [down (pure . factorsBy False)]
   ]
@@ -255,8 +259,10 @@ ruleTexts =
     "Int[Sin[v_]^m_*Cos[v_]^n_, x_Symbol] := Int[Expand[(1 - Sin[v]^2)^(n/2)*Sin[v]^m], x] /; LinQ[v, x] && EvenQ[m] && EvenQ[n] && IGtQ[n, 0] && ILtQ[m, 0]",
     -- Both even and negative: t = Tan[v], a Laurent polynomial in t.
     "Int[Sin[v_]^m_*Cos[v_]^n_, x_Symbol] := ReplaceAll[Int[Expand[x^m*(1 + x^2)^(-(m + n)/2 - 1)], x], x -> Sin[v]/Cos[v]]/D[v, x] /; LinQ[v, x] && EvenQ[m] && EvenQ[n] && ILtQ[m, 0] && ILtQ[n, 0]",
-    -- Last, a product or power that expands.
-    "Int[u_, x_Symbol] := Int[Expand[u], x] /; Expand[u] =!= u"
+    -- A product or power that expands. One blank ranks this before the rules
+    -- for a power of a linear v, so it must leave (a + b x)^(7/3) to them,
+    -- which Expand would split into roots.
+    "Int[u_, x_Symbol] := Int[ExpandIntegerPowers[u], x] /; ExpandIntegerPowers[u] =!= u"
   ]
 
 -- | How the rules' names resolve, given the front end's resolution.

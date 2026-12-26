@@ -1,0 +1,4 @@
+(* A number is no form, but the coefficients' head still reaches the whole expression; with an empty list of forms it does not. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-22. *)
+Collect[Plus[Times[a, x], Times[b, x]], 2, h]
+Collect[Plus[Times[a, x], Times[b, x]], List[2, 3], h]
+Collect[Plus[Times[a, x], Times[b, x]], List[], h]

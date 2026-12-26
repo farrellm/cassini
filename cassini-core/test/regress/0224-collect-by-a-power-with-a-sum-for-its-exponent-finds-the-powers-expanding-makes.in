@@ -1,0 +1,4 @@
+(* The square of E^(a + b) that expanding makes is a group of its own by E^(a + b), where it was a coefficient; an E^(2 a + 2 b) of the input is still one. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-24. *)
+Collect[Power[Plus[y, Power[E, Plus[a, b]]], 2], Power[E, Plus[a, b]], h]
+Collect[Times[Plus[y, Power[E, Plus[a, b]]], Plus[z, Power[E, Plus[a, b]]]], Power[E, Plus[a, b]], h]
+Collect[Plus[Times[c, Power[E, Plus[Times[2, a], Times[2, b]]]], Power[E, Plus[a, b]]], Power[E, Plus[a, b]], h]

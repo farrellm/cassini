@@ -1,0 +1,4 @@
+(* A list of options in the place of the form leaves Collect unevaluated, as one option does (D56), where it was taken for a list of forms; WL 15.0.1 reads Modulus, giving 1 + x^2 for the first, and leaves the second as it is. An empty list in the last place is no option and no head: WL gives (a + b) x for the third. Checked through the Wolfram Cloud MCP on 2026-12-21. *)
+Collect[Power[Plus[1, x], 2], List[Rule[Modulus, 2]]]
+Collect[Plus[Times[a, x], Times[b, x]], List[Rule[x, 1]], h]
+Collect[Plus[Times[a, x], Times[b, x]], x, List[]]

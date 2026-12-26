@@ -1,0 +1,5 @@
+(* A power above 1 of a power of a sum, or of a product with one, gives up its integer part as a sum does, where it was left; a base free of the pattern stays. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-21. *)
+Expand[Power[Power[Plus[1, x], 2], Rational[3, 2]]]
+Expand[Power[Times[x, Plus[1, y]], Rational[3, 2]]]
+Expand[Power[Power[Plus[1, x], 2], Rational[3, 2]], y]
+Expand[Power[Power[x, 2], Rational[3, 2]]]

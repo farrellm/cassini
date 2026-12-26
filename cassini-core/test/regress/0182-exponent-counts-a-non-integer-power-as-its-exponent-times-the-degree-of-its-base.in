@@ -1,0 +1,9 @@
+(* A power that expanding leaves, to a fraction or a symbol, counts its exponent times the degree of its base, read unexpanded, where it was a coefficient or, with a negative exponent, left the call unevaluated. A reciprocal under the root is a coefficient, and 1/f[x] outside one still leaves the call unevaluated. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-19. *)
+Exponent[Plus[x, Power[Plus[1, x], Rational[-1, 2]]], x, List]
+Exponent[Power[Plus[1, x], Rational[1, 2]], x, List]
+Exponent[Times[Power[x, 2], Power[Plus[1, x], Rational[-1, 2]]], x, List]
+Exponent[Power[Plus[Power[Plus[1, x], 2], Times[-1, Power[x, 2]]], Rational[1, 2]], x, List]
+Exponent[Power[Times[Power[x, 3], Power[Plus[1, x], -2]], Rational[1, 2]], x, List]
+Exponent[Power[Plus[1, x], Times[-1, n]], x, List]
+Exponent[Power[f[x], Rational[-1, 2]], x, List]
+Exponent[Plus[x, Power[f[x], -1]], x, List]

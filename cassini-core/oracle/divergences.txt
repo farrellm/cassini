@@ -341,3 +341,182 @@ polynomial 24 D8
 0169-groebner-builtins-refuse-a-conjunction-disjunction-or-inequation-as-a-variable 3 Mathics3
 0169-groebner-builtins-refuse-a-conjunction-disjunction-or-inequation-as-a-variable 4 Mathics3
 0169-groebner-builtins-refuse-a-conjunction-disjunction-or-inequation-as-a-variable 5 Mathics3
+# Mathics3: it issues no Collect::argbu for Collect with one argument, and no
+# ExpandAll::argt for ExpandAll with three; WL 15.0.1 does, and leaves each
+# call as it is (through the Wolfram Cloud MCP, 2026-12-18, as the case says).
+0180-collect-and-expand-all-thread-only-a-well-formed-call 1 Mathics3
+0180-collect-and-expand-all-thread-only-a-well-formed-call 2 Mathics3
+# Mathics3: Exponent takes a fractional or symbolic power of a sum, and 1/f[x],
+# for a coefficient; WL 15.0.1 gives this evaluator's answers (through the
+# Wolfram Cloud MCP, 2026-12-19, as the case says).
+0182-exponent-counts-a-non-integer-power-as-its-exponent-times-the-degree-of-its-base 1 Mathics3
+0182-exponent-counts-a-non-integer-power-as-its-exponent-times-the-degree-of-its-base 2 Mathics3
+0182-exponent-counts-a-non-integer-power-as-its-exponent-times-the-degree-of-its-base 3 Mathics3
+0182-exponent-counts-a-non-integer-power-as-its-exponent-times-the-degree-of-its-base 4 Mathics3
+0182-exponent-counts-a-non-integer-power-as-its-exponent-times-the-degree-of-its-base 5 Mathics3
+0182-exponent-counts-a-non-integer-power-as-its-exponent-times-the-degree-of-its-base 6 Mathics3
+0182-exponent-counts-a-non-integer-power-as-its-exponent-times-the-degree-of-its-base 8 Mathics3
+# D56: an option leaves Collect unevaluated; Mathics3 takes it for a form.
+0184-collect-takes-no-option-for-a-form 1 D56
+# Mathics3: it takes x -> y for a form, E^(2 x) for a coefficient of E^x, and
+# 1/Sqrt[1 + Sin[x]] for a coefficient in Exponent; WL 15.0.1 gives this
+# evaluator's answers (through the Wolfram Cloud MCP, 2026-12-20, as the cases
+# say).
+0184-collect-takes-no-option-for-a-form 2 Mathics3
+0185-collect-counts-a-rational-multiple-of-a-symbolic-exponent 3 Mathics3
+0185-collect-counts-a-rational-multiple-of-a-symbolic-exponent 4 Mathics3
+0187-exponent-of-a-symbolic-power-under-a-root-is-zero 3 Mathics3
+# Mathics3: Collect applies h to a coefficient that cancelled to 0, takes a
+# power a pattern matches for the form itself, and leaves x^(1 + n) and
+# E^(x + y) whole; WL 15.0.1 gives this evaluator's answers (through the
+# Wolfram Cloud MCP, 2026-12-20, as the cases say).
+0190-collect-leaves-out-a-group-whose-terms-cancel 1 Mathics3
+0190-collect-leaves-out-a-group-whose-terms-cancel 2 Mathics3
+0190-collect-leaves-out-a-group-whose-terms-cancel 3 Mathics3
+0191-collect-by-a-pattern-takes-a-matched-power-for-its-base 1 Mathics3
+0191-collect-by-a-pattern-takes-a-matched-power-for-its-base 2 Mathics3
+0192-collect-takes-the-form-out-of-an-exponent-that-is-a-sum 2 Mathics3
+0192-collect-takes-the-form-out-of-an-exponent-that-is-a-sum 3 Mathics3
+0192-collect-takes-the-form-out-of-an-exponent-that-is-a-sum 4 Mathics3
+0192-collect-takes-the-form-out-of-an-exponent-that-is-a-sum 5 Mathics3
+# Mathics3: it gives a Piecewise over b != 0; this is the generic answer (D22),
+# WL 15.0.1's (2 (a + b x)^(5/2) (-2 a + 5 b x))/(35 b^2) in another form
+# (through the Wolfram Cloud MCP, 2026-12-20).
+0193-integrate-takes-a-root-of-a-linear-power-whole 2 Mathics3
+# Mathics3: it takes a symbolic power for a form only where the whole power is
+# it, not in a longer exponent or as a multiple; WL 15.0.1 gives this
+# evaluator's answers (through the Wolfram Cloud MCP, 2026-12-20, as the case
+# says).
+0195-collect-by-a-power-with-a-sum-for-its-exponent-takes-no-multiple-of-it 3 Mathics3
+0195-collect-by-a-power-with-a-sum-for-its-exponent-takes-no-multiple-of-it 4 Mathics3
+# D56: a list of options leaves Expand, ExpandAll and Collect unevaluated;
+# Mathics3 takes it for a pattern, or for the coefficients' head.
+0197-a-list-of-options-is-no-pattern-or-head 1 D56
+0197-a-list-of-options-is-no-pattern-or-head 2 D56
+0197-a-list-of-options-is-no-pattern-or-head 3 D56
+# Mathics3: it matches _Times against the form's powers and gives h[2] for a
+# sum of two terms; WL 15.0.1 gives this evaluator's answers (through the
+# Wolfram Cloud MCP, 2026-12-20, as the case says).
+0198-collect-by-a-pattern-that-matches-a-product-groups-by-it 1 Mathics3
+0198-collect-by-a-pattern-that-matches-a-product-groups-by-it 2 Mathics3
+# Mathics3: the same, and it does not take a form out of functions' arguments;
+# WL 15.0.1 gives this evaluator's answers (through the Wolfram Cloud MCP,
+# 2026-12-20, as the case says).
+0199-collect-finds-no-form-with-an-earlier-product-form-in-a-function 1 Mathics3
+0199-collect-finds-no-form-with-an-earlier-product-form-in-a-function 2 Mathics3
+0199-collect-finds-no-form-with-an-earlier-product-form-in-a-function 3 Mathics3
+0199-collect-finds-no-form-with-an-earlier-product-form-in-a-function 4 Mathics3
+0199-collect-finds-no-form-with-an-earlier-product-form-in-a-function 5 Mathics3
+0199-collect-finds-no-form-with-an-earlier-product-form-in-a-function 6 Mathics3
+0199-collect-finds-no-form-with-an-earlier-product-form-in-a-function 7 Mathics3
+# Mathics3: Collect takes a root of 1 + x for a form and leaves x in a
+# coefficient, and Expand expands the base under a root instead of splitting
+# it; WL 15.0.1 gives this evaluator's answers (through the Wolfram Cloud MCP,
+# 2026-12-21, as the cases say).
+0202-collect-takes-the-form-out-of-a-sum-two-roots-multiply-into 1 Mathics3
+0202-collect-takes-the-form-out-of-a-sum-two-roots-multiply-into 2 Mathics3
+0202-collect-takes-the-form-out-of-a-sum-two-roots-multiply-into 3 Mathics3
+0203-expand-splits-a-root-of-a-power-or-product-with-a-sum 1 Mathics3
+0203-expand-splits-a-root-of-a-power-or-product-with-a-sum 2 Mathics3
+# D56: a list of options in the form's place leaves Collect unevaluated;
+# Mathics3 takes it for a list of forms, and an empty list for the
+# coefficients' head, where WL 15.0.1 gives this evaluator's (a + b) x.
+0205-collect-takes-no-list-of-options-for-a-form 1 D56
+0205-collect-takes-no-list-of-options-for-a-form 2 D56
+0205-collect-takes-no-list-of-options-for-a-form 3 Mathics3
+# Mathics3: Exponent takes a power of a sum with the form in it for a
+# coefficient; WL 15.0.1 gives this evaluator's answers (through the Wolfram
+# Cloud MCP, 2026-12-21, as the case says).
+0206-exponent-counts-the-degree-of-a-sum-two-roots-multiply-into 2 Mathics3
+0206-exponent-counts-the-degree-of-a-sum-two-roots-multiply-into 3 Mathics3
+0206-exponent-counts-the-degree-of-a-sum-two-roots-multiply-into 4 Mathics3
+0206-exponent-counts-the-degree-of-a-sum-two-roots-multiply-into 5 Mathics3
+# Mathics3: Collect finds no sum inside a longer sum, or collects by its first
+# term; WL 15.0.1 gives this evaluator's answers (through the Wolfram Cloud
+# MCP, 2026-12-21, as the case says).
+0207-collect-finds-a-sum-inside-a-longer-sum 2 Mathics3
+0207-collect-finds-a-sum-inside-a-longer-sum 3 Mathics3
+0207-collect-finds-a-sum-inside-a-longer-sum 5 Mathics3
+0207-collect-finds-a-sum-inside-a-longer-sum 6 Mathics3
+# Mathics3: Collect expands before it looks for a product form, or finds none
+# after an earlier form; WL 15.0.1 gives this evaluator's answers (through the
+# Wolfram Cloud MCP, 2026-12-22, as the case says).
+0208-collect-takes-a-product-form-out-before-expanding 1 Mathics3
+0208-collect-takes-a-product-form-out-before-expanding 2 Mathics3
+0208-collect-takes-a-product-form-out-before-expanding 3 Mathics3
+0208-collect-takes-a-product-form-out-before-expanding 4 Mathics3
+0208-collect-takes-a-product-form-out-before-expanding 5 Mathics3
+0208-collect-takes-a-product-form-out-before-expanding 6 Mathics3
+# Mathics3: Collect takes no empty list of options, and ExpandAll takes one
+# without ExpandAll::argt; WL 15.0.1 gives this evaluator's answers (through
+# the Wolfram Cloud MCP, 2026-12-22, as the case says).
+0210-an-empty-list-of-options-is-none 2 Mathics3
+0210-an-empty-list-of-options-is-none 3 Mathics3
+0210-an-empty-list-of-options-is-none 4 Mathics3
+# Mathics3: Exponent takes a root of a sum with the form in it for a
+# coefficient; WL 15.0.1 gives this evaluator's answers (through the Wolfram
+# Cloud MCP, 2026-12-23, as the case says).
+0216-exponent-expands-a-sum-two-roots-multiply-into 1 Mathics3
+0216-exponent-expands-a-sum-two-roots-multiply-into 2 Mathics3
+0216-exponent-expands-a-sum-two-roots-multiply-into 3 Mathics3
+# Mathics3: Collect expands a sum with the form only in a function's
+# arguments, or takes 1 + f[x] to have an x^0 group of its own, and finds no
+# root of a product with a sum in it; WL 15.0.1 gives this evaluator's answers
+# (through the Wolfram Cloud MCP, 2026-12-24, as the cases say).
+0217-collect-leaves-a-sum-whole-that-has-the-form-only-in-a-function 1 Mathics3
+0217-collect-leaves-a-sum-whole-that-has-the-form-only-in-a-function 2 Mathics3
+0217-collect-leaves-a-sum-whole-that-has-the-form-only-in-a-function 3 Mathics3
+0217-collect-leaves-a-sum-whole-that-has-the-form-only-in-a-function 4 Mathics3
+0218-collect-finds-a-root-of-a-product-after-the-product 3 Mathics3
+# Mathics3: Collect expands a factor with the form only in an exponent or a
+# function, leaves x^(2 + 2 n) and (1 + x)^(1 + n) whole, and stops at no
+# denominator; WL 15.0.1 gives this evaluator's answers (through the Wolfram
+# Cloud MCP, 2026-12-24, as the cases say).
+0220-collect-keeps-a-factor-whole-that-has-the-form-only-in-an-exponent 1 Mathics3
+0220-collect-keeps-a-factor-whole-that-has-the-form-only-in-an-exponent 2 Mathics3
+0220-collect-keeps-a-factor-whole-that-has-the-form-only-in-an-exponent 3 Mathics3
+0221-collect-takes-the-form-out-of-a-multiple-of-a-sum-in-an-exponent 1 Mathics3
+0221-collect-takes-the-form-out-of-a-multiple-of-a-sum-in-an-exponent 2 Mathics3
+0221-collect-takes-the-form-out-of-a-multiple-of-a-sum-in-an-exponent 3 Mathics3
+0221-collect-takes-the-form-out-of-a-multiple-of-a-sum-in-an-exponent 4 Mathics3
+0222-collect-splits-a-power-of-a-sum-with-an-integer-in-a-symbolic-exponent 1 Mathics3
+0222-collect-splits-a-power-of-a-sum-with-an-integer-in-a-symbolic-exponent 2 Mathics3
+0222-collect-splits-a-power-of-a-sum-with-an-integer-in-a-symbolic-exponent 3 Mathics3
+0222-collect-splits-a-power-of-a-sum-with-an-integer-in-a-symbolic-exponent 4 Mathics3
+# Mathics3: Collect leaves a root of the form, or a square of E^(a + b), in a
+# coefficient once expanding has merged it, and expands (1 + x)^2 beside a root
+# of 1 + x; WL 15.0.1 gives this evaluator's answers (through the Wolfram Cloud
+# MCP, 2026-12-24, as the cases say).
+0223-collect-finds-a-root-of-the-form-that-expanding-merges 1 Mathics3
+0223-collect-finds-a-root-of-the-form-that-expanding-merges 2 Mathics3
+0224-collect-by-a-power-with-a-sum-for-its-exponent-finds-the-powers-expanding-makes 1 Mathics3
+0225-collect-by-a-pattern-takes-a-root-of-a-sum-for-a-form 2 Mathics3
+# Mathics3: Collect finds no root of a sum in a symbolic exponent; WL 15.0.1
+# gives this evaluator's answers (through the Wolfram Cloud MCP, 2026-12-25, as
+# the case says).
+0227-collect-by-a-root-of-a-sum-finds-it-in-a-symbolic-exponent 1 Mathics3
+0227-collect-by-a-root-of-a-sum-finds-it-in-a-symbolic-exponent 2 Mathics3
+# Mathics3: Or is not Flat to its FreeQ; WL 15.0.1 gives this evaluator's
+# answer (through the Wolfram Cloud MCP, 2026-12-25, as the case says).
+0228-freeq-finds-a-form-in-a-run-of-a-flat-heads-arguments 4 Mathics3
+# Mathics3: it groups by every power of x, symbolic ones too, leaving no root of
+# the form apart; WL 15.0.1 gives this evaluator's answers (through the Wolfram
+# Cloud MCP, 2026-12-25, as the cases say).
+0229-collect-tells-an-inputs-own-power-from-one-expanding-makes 1 Mathics3
+0229-collect-tells-an-inputs-own-power-from-one-expanding-makes 2 Mathics3
+0229-collect-tells-an-inputs-own-power-from-one-expanding-makes 3 Mathics3
+0229-collect-tells-an-inputs-own-power-from-one-expanding-makes 4 Mathics3
+0230-collect-takes-the-whole-part-of-a-fraction-in-a-symbolic-exponent 1 Mathics3
+0230-collect-takes-the-whole-part-of-a-fraction-in-a-symbolic-exponent 2 Mathics3
+0230-collect-takes-the-whole-part-of-a-fraction-in-a-symbolic-exponent 3 Mathics3
+0230-collect-takes-the-whole-part-of-a-fraction-in-a-symbolic-exponent 4 Mathics3
+0230-collect-takes-the-whole-part-of-a-fraction-in-a-symbolic-exponent 5 Mathics3
+# Mathics3: Collect applies h to the 0 of a group that cancels, expands a
+# factor with the form only under a root, and takes E^x for E^(x + y); WL 15.0.1
+# gives this evaluator's answers (through the Wolfram Cloud MCP, 2026-12-25, as
+# the cases say).
+0231-expand-and-collect-cancel-a-power-expanding-makes 2 Mathics3
+0231-expand-and-collect-cancel-a-power-expanding-makes 3 Mathics3
+0232-collect-keeps-a-factor-with-the-form-only-under-a-root 1 Mathics3
+0232-collect-keeps-a-factor-with-the-form-only-under-a-root 2 Mathics3
+0233-collect-finds-a-later-form-in-a-symbolic-power 2 Mathics3

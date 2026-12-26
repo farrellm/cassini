@@ -1,0 +1,7 @@
+Out[1]: h[Plus[Times[a, f[Times[x, y]]], Times[b, f[Times[x, y]]]]]
+Out[2]: Plus[Times[c, d, h[1]], Times[b, f[z], h[1]], h[Times[a, f[Times[x, y]]]]]
+Out[3]: h[Plus[Times[a, f[Times[x, y]]], Times[b, f[Times[x, y]]]]]
+Out[4]: Plus[Times[a, f[Times[x, y]], h[1]], h[Times[b, f[Times[x, y]]]]]
+Out[5]: h[Plus[Times[a, f[Times[x, y]]], Times[b, f[Times[x, y]]]]]
+Out[6]: h[Plus[Times[a, f[Plus[x, y]]], Times[b, f[Plus[x, y]]]]]
+Out[7]: Plus[Times[Power[E, Times[x, y]], a, h[1]], Times[Power[E, Times[x, y]], b, h[1]]]

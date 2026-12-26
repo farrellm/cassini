@@ -1,0 +1,4 @@
+(* x^(1/2) times x^n is x^(1/2 + n) once a product is expanded, where the form stayed in a coefficient; an x^(1/2 + n) of the input is still a coefficient. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-24. *)
+Collect[Power[Plus[Power[x, Rational[1, 2]], Power[x, n]], 2], x, h]
+Collect[Plus[Times[Plus[1, Power[x, Rational[-1, 2]]], Plus[a, Power[x, n]]], x], x, h]
+Collect[Plus[Times[a, Power[x, Plus[Rational[1, 2], n]]], Times[b, x]], x, h]

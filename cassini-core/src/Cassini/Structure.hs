@@ -27,6 +27,8 @@ module Cassini.Structure
     numberOfParts,
     construct,
     freeOf,
+    freeOfPart,
+    withoutOperands,
     substitute,
     substituteSeq,
     substituteAll,
@@ -180,6 +182,28 @@ freeOf u t
   | otherwise = case u of
       App h as -> freeOf h t && all (`freeOf` t) as
       _ -> True
+
+-- | 'freeOf', for a sum or product also of a longer one with all its
+-- operands ('withoutOperands').
+freeOfPart :: Expr -> Expr -> Bool
+freeOfPart u t
+  | exprKind t `elem` [KSum, KProduct] = go u
+  | otherwise = freeOf u t
+  where
+    go v =
+      isNothing (withoutOperands t v) && case v of
+        App h as -> go h && all go as
+        _ -> True
+
+-- | @withoutOperands t u@: what is left of the sum or product @u@ without
+-- the operands of @t@, when @t@ has the same head and @u@ has them all.
+withoutOperands :: Expr -> Expr -> Maybe [Expr]
+withoutOperands t u = case (t, u) of
+  (Plus ts, Plus us) -> without ts us
+  (Times ts, Times us) -> without ts us
+  _ -> Nothing
+  where
+    without ts us = filter (`notElem` ts) us <$ guard (all (`elem` us) ts)
 
 -- | @substitute u t r@ replaces every complete subexpression of @u@ that is
 -- @t@ with @r@. The replacement is not searched again. Subtrees with no

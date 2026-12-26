@@ -1,0 +1,6 @@
+(* A form such as 2 x or -x groups the terms with that number and is absent from the others, where it left Collect unevaluated. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-20. *)
+Collect[Plus[a, Times[2, x]], Times[2, x], h]
+Collect[Plus[x, Times[2, x, y]], Times[2, x], h]
+Collect[Plus[Times[a, x], Times[b, x]], Times[-1, x], h]
+Collect[Plus[Power[Plus[1, x], 2], Times[2, x]], Times[2, x], h]
+Collect[Power[Plus[1, x], 2], List[Times[2, x], x], h]

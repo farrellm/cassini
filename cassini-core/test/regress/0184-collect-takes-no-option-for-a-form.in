@@ -1,0 +1,3 @@
+(* An option in the form's place leaves Collect unevaluated, as an option does elsewhere (D56); it was taken for a form, so the input came back as if collected. WL 15.0.1 reads Modulus, giving 1 + x^2 for the first, and leaves the second as it is, checked through the Wolfram Cloud MCP on 2026-12-20. *)
+Collect[Power[Plus[1, x], 2], Rule[Modulus, 2]]
+Collect[Plus[Times[a, x], Times[b, x]], Rule[x, y]]

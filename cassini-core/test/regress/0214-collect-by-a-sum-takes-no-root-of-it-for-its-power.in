@@ -1,0 +1,5 @@
+(* Sqrt[1 + x] is a coefficient of the form 1 + x, where it was its power 1/2, and a root in a denominator does not stop Collect, where the input came back whole. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-23. *)
+Collect[Plus[Times[a, Power[Plus[1, x], Rational[1, 2]]], Times[b, Plus[1, x]]], Plus[1, x], h]
+Collect[Times[Plus[1, x], Plus[a, Power[Plus[1, x], Rational[1, 2]]]], Plus[1, x], h]
+Collect[Plus[Times[c, Power[Plus[x, y, z], Rational[-1, 2]]], Times[a, Plus[x, y]], Times[b, Plus[x, y]]], Plus[x, y], h]
+Collect[Plus[Times[c, Power[Plus[1, x], -1]], Times[a, Plus[1, x]], Times[b, Plus[1, x]]], Plus[1, x], h]

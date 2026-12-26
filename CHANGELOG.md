@@ -4,6 +4,133 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* `Expand` and `Collect` distribute the exponent of a power that expanding makes, as `ExpandAll` does,
+  so `Expand[(y + x^(1 + n))^2 - x^(2 + 2 n)]` is `2 x^(1 + n) y + y^2`, where `x^(2 (1 + n))` was left
+  and did not cancel (DESIGN.md §4.12, regression 0231).
+* `Collect` keeps a factor of a product whole that has the form only under a root, as in WL, so
+  `Collect[x (1 + Sqrt[1 + x])^2, x, h]` is `x h[(1 + Sqrt[1 + x])^2]`, where the square was expanded,
+  and `Collect[x (a + b)/Sqrt[1 + x], x, h]` is `x h[(a + b)/Sqrt[1 + x]]`, where the input came back
+  without `h` (DESIGN.md §4.12, regression 0232).
+* `Collect` finds a symbolic power that is a later form as that form, as in WL, so
+  `Collect[a x^(1 + n) + b x, {x, x^(1 + n)}, h]` is `x^(1 + n) h[a] + x h[b]`, where the first form was
+  taken out of it (DESIGN.md §4.12, regression 0233).
+* `FreeQ` finds a form in a run of a `Flat` head's arguments, as in WL, so `FreeQ[a + b + c, a + c]`
+  and `FreeQ[a b c, a _]` are `False`, where they were `True` (DESIGN.md §4.5.3, regression 0228).
+* `Collect` tells a power of the form that the input has from one that expanding makes, as in WL, so
+  `Collect[(Sqrt[x] + x^n)^2 + c x^(1/2 + n), x, h]` is `x h[1] + Sqrt[x] h[2 x^n] + h[x^(2 n) + c x^(1/2 + n)]`,
+  where the second term kept the first's `x^(1/2 + n)` in a coefficient; and it takes the whole part out
+  of a fraction in a symbolic exponent, so `Collect[c x^(3/2 + m) + d x^(1/2 + n), x, h]` is
+  `x h[c x^(1/2 + m)] + h[d x^(1/2 + n)]` (DESIGN.md §4.12, regressions 0229 and 0230).
+* `Collect` finds a power of the form that expanding merged into another, as in WL, so
+  `Collect[(Sqrt[x] + x^n)^2, x, h]` is `x h[1] + Sqrt[x] h[2 x^n] + h[x^(2 n)]`, where `x^(1/2 + n)`
+  stayed in a coefficient, and `Collect[(y + E^(a + b))^2, E^(a + b), h]` has a group for
+  `E^(2 (a + b))`; and by a pattern it takes a root of a sum for a form, so
+  `Collect[a (1 + x)^(3/2) + b (1 + x)^(3/2), _Power, h]` is `(1 + x)^(3/2) h[a + b]`, where nothing was
+  collected (DESIGN.md §4.12, regressions 0223 to 0225).
+* `Collect` by a root of a sum finds it in a symbolic exponent, as in WL, so
+  `Collect[a (1 + x)^(1/2 + n), Sqrt[1 + x], h]` is `Sqrt[1 + x] h[a (1 + x)^n]`, where it was a
+  coefficient (DESIGN.md §4.12, regression 0227).
+* `ExpandAll` expands the exponents that expanding makes, so `ExpandAll[(y + x^(1 + n))^2 - x^(2 + 2 n)]`
+  is `2 x^(1 + n) y + y^2`, where `x^(2 (1 + n))` was left and did not cancel (DESIGN.md §4.12,
+  regression 0226).
+* `Collect` keeps a factor of a product whole that has the form only in a symbolic exponent, as in WL,
+  so `Collect[(1 + E^x)^2 x, x, h]` is `x h[(1 + E^x)^2]`, where the square was expanded; it takes the
+  form out of a multiple of a sum in an exponent, so `Collect[a x^(2 (1 + n)) + b x, x, h]` is
+  `x h[b] + x^2 h[a x^(2 n)]`; and it splits a sum's power with an integer in a symbolic exponent, so
+  `Collect[(1 + x)^(1 + n), x, h]` is `h[(1 + x)^n] + x h[(1 + x)^n]`. The last two left the form in a
+  coefficient (DESIGN.md §4.12, regressions 0220 to 0222).
+* `Collect` leaves a sum whole that has the form only in a function's arguments, as in WL, so
+  `Collect[(1 + f[x])^2 + x, x, h]` is `x h[1] + h[(1 + f[x])^2]`, where the square was expanded; and
+  it finds a root of a product beside the product itself, so
+  `Collect[a Sqrt[x y] + b Sqrt[x y] + x y, {x y, Sqrt[x y]}, h]` is `x y h[1] + Sqrt[x y] h[a + b]`,
+  where the roots stayed in one coefficient (DESIGN.md §4.12, regressions 0217 and 0218).
+* `Collect` by a root of a sum counts only that sum's fractional powers, as in WL, so
+  `Collect[a (1 + x) + b (1 + x), Sqrt[1 + x], h]` is `h[a (1 + x) + b (1 + x)]`, where it gave
+  `(1 + x) h[a + b]`, and `Collect[a (1 + x) + b Sqrt[1 + x], Sqrt[1 + x], h]` is
+  `Sqrt[1 + x] h[b] + h[a + a x]` (DESIGN.md §4.12, regression 0219).
+* `Expand` by a pattern keeps a sum free of it whole in a product of three factors or more, so
+  `Expand[(a + b) (1 + x) z, x]` is `(a + b) z + (a + b) x z`, where it gave `a z + b z + (a + b) x z`;
+  and a pattern with blanks is matched again in what it gave, so `Expand[(1 + x)^2 (1 + y)^2, _Plus]`
+  is fully expanded, where a product of two sums was left (DESIGN.md §4.12, regressions 0211 and
+  0212).
+* `Collect` leaves an improper root whole unless a lower root of the same sum is beside it, so
+  `Collect[(1 + x)^(3/2) (a + x), x]` is `a (1 + x)^(3/2) + x (1 + x)^(3/2)`; and by a sum it no
+  longer counts a root of the sum as its power or stops at one in a denominator, so
+  `Collect[a Sqrt[1 + x] + b (1 + x), 1 + x, h]` is `h[a Sqrt[1 + x]] + (1 + x) h[b]` (DESIGN.md
+  §4.12, regressions 0213 and 0214).
+* `Exponent` expands a sum that two roots multiply into before it reads the exponents, so
+  `Exponent[Sqrt[1 + x] (y Sqrt[1 + x] + z) - x y, x]` is `1/2`, where it counted the `x y` that
+  cancels and was 1 (DESIGN.md §6.5, regression 0216).
+* `Exponent[Sqrt[1 + Sqrt[E^x]], E^x]` is 0, as in WL, where it was `1/4` (DESIGN.md §6.5,
+  regression 0215).
+* `Collect` finds a product form before it expands anything, as in WL, so `Collect[(x y + z)^2, x y, h]`
+  is `x^2 y^2 h[1] + x y h[2 z] + h[z^2]`, where `x^2 y^2` stayed in a coefficient, and
+  `Collect[a x y + b x, {x, x y}]` finds `x y` too; and its third argument is applied where the form
+  is a number, so `Collect[a x + b x, 2, h]` is `h[a x + b x]`, where it was dropped (DESIGN.md
+  §4.12, regressions 0208 and 0209).
+* `Expand[e, patt, {}]` and `Collect[e, x, h, {}]` are evaluated, an empty list of options being none,
+  where they stayed as they were (DESIGN.md §4.12, regression 0210).
+* `Collect` finds a form that is a sum inside a longer sum, as in WL, so
+  `Collect[a (x + y + z) + b (x + y), x + y]` is `(a + b) (x + y) + a z`, where it returned its
+  input (DESIGN.md §4.12, regression 0207).
+* `Collect` takes the form out of a sum that two roots multiply into, so
+  `Collect[(1 + Sqrt[1 + x])^3, x]` leaves no `x` in a coefficient; takes no number for a power of a
+  root of it, so `Collect[2 a + Sqrt[2] b, Sqrt[2], h]` is `h[2 a] + Sqrt[2] h[b]`; and stays
+  unevaluated for a list of options in the form's place. `Expand` splits a fractional power above 1
+  of a power of a sum or a product with one, such as `((1 + x)^2)^(3/2)` (DESIGN.md §4.12,
+  regressions 0202 to 0205).
+* `Exponent` counts the degree of a sum that two roots multiply into, so
+  `Exponent[Sqrt[1 + x] (y Sqrt[1 + x] + z), x]` is 1, not `1/2` (DESIGN.md §6.5, regression 0206).
+* `Expand` and `ExpandAll` by an empty list, such as `Expand[(a + b) (c + x), {}]`, expand fully,
+  as in WL, where they left every part alone (DESIGN.md §4.12, regression 0201).
+* `Exponent` counts a non-integer power as its exponent times its base's degree, as WL does:
+  `Exponent[Sqrt[1 + x], x]` is `1/2` and `Exponent[(1 + x)^n, x]` is `n`, where both were 0, and
+  `Exponent[1/Sqrt[1 + x], x]` is `-1/2`, where it stayed unevaluated (DESIGN.md §6.5,
+  regression 0182).
+* `Collect`, `ExpandAll` and `Expand`'s second argument, in WL 15.0.1's forms:
+  `Collect[a x + b x + c, x]` is `c + (a + b) x`, `ExpandAll[Sin[(1 + x)^2]]` is
+  `Sin[1 + 2 x + x^2]`, and `Expand[(a + b) (c + x), x]` is `(a + b) c + (a + b) x`
+  (DESIGN.md §4.12).
+* `Collect`, `ExpandAll` and `Expand` thread a list only in a well-formed call, so `Collect[{a, b}]`
+  gives one `Collect::argbu` and stays as it is, not `{Collect[a], Collect[b]}`; `ExpandAll` no
+  longer counts an option as an argument for `ExpandAll::argt`; `Collect` gives `Indeterminate`
+  with `Infinity::indet` where it met one, and takes no number a pattern matches for a form, so
+  `Collect[2 a + 2 b, _Integer]` is `2 a + 2 b`. `Collect` returned its input whole for any term
+  with a negative exponent or a reciprocal that held the variable, such as `E^-x` or `1/f[x]`; now
+  only a form's base under a negative numeric exponent, outside every function, does that, as in
+  WL (DESIGN.md §4.12, regressions 0180 and 0181).
+* `Collect`, `Expand` and `ExpandAll` find a form with a held argument, so
+  `Collect[a Hold[x] + b Hold[x], Hold[x]]` is `(a + b) Hold[x]`; `Collect` takes no option for a
+  form, and collects `E^(2 x)` by `E^x`; `ExpandAll[E^-x/(1 + z)]` is `1/(E^x + E^x z)`; and
+  `Exponent[Sqrt[1 + E^x], E^x]` is 0 again, as in WL (DESIGN.md §4.12, §6.5, regressions 0183 to
+  0187).
+* `Collect` takes a form with a number in it, so `Collect[a + 2 x, 2 x, h]` is `h[a] + 2 x h[1]`,
+  where it stayed unevaluated; and `Expand` and `ExpandAll` expand a fractional power above 1, so
+  `Expand[(1 + x)^(3/2)]` is `Sqrt[1 + x] + x Sqrt[1 + x]` (DESIGN.md §4.12, regressions 0188 and
+  0189).
+* `Collect` leaves out a group whose terms cancel, where its third argument gave `h[0] x`; takes a
+  power that a pattern matches for its base, so `Collect[a x^2 + b x^2 + x^4, _^2, h]` is
+  `h[a + b] x^2 + h[1] x^4`; and takes the form out of an exponent that is a sum, so
+  `Collect[a x^(1 + n) + b x^(1 + n), x]` is `x (a x^n + b x^n)` (DESIGN.md §4.12, regressions 0190
+  to 0192).
+* `Integrate` gives one term for a fractional power of a linear argument again:
+  `Integrate[(a + b x)^(7/3), x]` was a sum of nested terms once `Expand` expanded such a power
+  (DESIGN.md §6.2, regression 0193).
+* `ExpandAll` keeps a negative sum in an exponent expanded, so `ExpandAll[E^(-x - y) z]` is
+  unchanged, where it gave `E^(-(x + y)) z`; and `Collect` by a power whose exponent is a sum takes
+  no multiple of it, so `Collect[a E^(2 x + 2 y) + b E^(2 x + 2 y), E^(x + y)]` is its input, where
+  it gave `(a + b) E^(2 (x + y))` (DESIGN.md §4.12, regressions 0194 and 0195).
+* `Expand` and `ExpandAll` find a sum or product pattern inside a longer one, so
+  `Expand[(a + b) (c + x y z), x y]` is `(a + b) c + (a + b) x y z`; a list of options in the last
+  place leaves `Expand`, `ExpandAll` and `Collect` unevaluated, where `Expand` took it for a pattern
+  and `Collect` for the coefficients' head; and `Collect` by a pattern that matches a product
+  groups by that product (DESIGN.md §4.12, regressions 0196 to 0198).
+* `Collect` no longer finds a form that has an earlier product or sum form in a function's
+  arguments: `Collect[a f[x y] + b f[x y], {x y, f[x y]}]` is its input, as in WL, where it gave
+  `(a + b) f[x y]` (DESIGN.md §4.12, regression 0199).
+* `ExpandAll` no longer splits a power of 0 over its exponent's negative terms, as WL does not:
+  `ExpandAll[y 0^-x]` put `0^0` in the numerator and was `Indeterminate`, and
+  `ExpandAll[0^-x/(1 + z)]` was `1/(0^x + 0^x z)` where WL gives its input (regression 0200).
 * `GroebnerBasis` and `PolynomialReduce` no longer let an exponent wrap past a machine word:
   `PolynomialReduce[x^(2^63) y, {y - x^(2^63)}, {y, x}]` had the remainder 1 for `x^(2^64)`. Such a
   call stays unevaluated (DESIGN.md §6.1, regression 0177).

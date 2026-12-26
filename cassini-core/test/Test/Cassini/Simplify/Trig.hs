@@ -7,8 +7,11 @@ module Test.Cassini.Simplify.Trig (tests) where
 import Cassini.Core.Expr (Expr, apply, mkNumber, mkSymbol)
 import Cassini.Core.Symbol (globalSymbol, sPi, sPlus, sTimes)
 import Cassini.Number (fromRational')
+import Cassini.Simplify.Collect (collect)
 import Cassini.Simplify.Elementary (Fn (Sec), fnSymbol, simplifyE)
+import Cassini.Simplify.Rational (algebraicExpand, algebraicExpandIn, expandAll)
 import Cassini.Simplify.Trig (contractTrig, expandTrig, expandTrigRules, isTrigContracted, isTrigExpanded, simplifyTrig, trigSubstitute)
+import Cassini.Structure (freeOf)
 import Data.Text qualified as T
 import Test.Gen (genTrig, genTrigQuotient, shrinkExpr)
 import Test.Kernel (evalStd, ff)
@@ -90,28 +93,53 @@ tests =
             procedureLaw contractTrig isTrigContracted,
           testProperty "simplifyTrig preserves value wherever the input is defined" $
             forAllShrink genTrigQuotient shrinkExpr $ \u ->
-              forAll genPoint $ \pt -> case simplifyE u >>= simplifyTrig of
-                Left _ -> counterexample "undefined" True
-                Right v -> sameValue pt u v
+              forAll genPoint $ \pt -> valueLaw pt u (simplifyE u >>= simplifyTrig),
+          -- ROADMAP A1: Expand[e, patt], ExpandAll and Collect
+          testProperty "algebraicExpandIn with nothing opaque is algebraicExpand" $
+            normalLaw $
+              \u _ -> algebraicExpandIn (const False) u === algebraicExpand u,
+          testProperty "algebraicExpandIn, opaque where free of x, preserves value" $
+            normalLaw $
+              \u pt -> valueLaw pt u (algebraicExpandIn (`freeOf` x) u),
+          testProperty "expandAll preserves value" $
+            normalLaw $
+              \u pt -> valueLaw pt u (expandAll (const False) u),
+          testProperty "Collect by x, and by {x, y}, preserves value" $
+            normalLaw $ \u pt ->
+              valueLaw pt u (collect id [[(x, 1)]] u)
+                .&&. valueLaw pt u (collect id [[(x, 1)], [(y, 1)]] u)
         ]
     ]
   where
     row name i o = testCase name (evalStd [i] @?= o)
+    x = mkSymbol (globalSymbol "x")
+    y = mkSymbol (globalSymbol "y")
+
+-- | A law over generated expressions in the evaluator's normal form, at a
+-- point.
+normalLaw :: (Expr -> Map Text Double -> Property) -> Property
+normalLaw law =
+  forAllShrink (sized genTrig) shrinkExpr $ \u ->
+    forAll genPoint $ \pt -> case simplifyE u of
+      Left _ -> counterexample "undefined" True
+      Right u' -> law u' pt
+
+-- | A procedure's result, where defined, has the input's value.
+valueLaw :: Map Text Double -> Expr -> Either e Expr -> Property
+valueLaw pt u = \case
+  Left _ -> counterexample "undefined" True
+  Right v -> sameValue pt u v
 
 -- | A procedure's output is in its normal form, is a fixed point, and has
 -- the input's value.
 procedureLaw :: (Expr -> Either e Expr) -> (Expr -> Bool) -> Property
-procedureLaw f normal =
-  forAllShrink (sized genTrig) shrinkExpr $ \u ->
-    forAll genPoint $ \pt -> case simplifyE u of
-      Left _ -> counterexample "undefined" True
-      Right u' -> case f u' of
-        Left _ -> counterexample "undefined" True
-        Right v ->
-          counterexample (T.unpack (ff v)) $
-            counterexample "not in normal form" (normal v)
-              .&&. counterexample "not idempotent" (either (const False) (== v) (f v))
-              .&&. counterexample "value changed" (sameValueB pt u' v)
+procedureLaw f normal = normalLaw $ \u pt -> case f u of
+  Left _ -> counterexample "undefined" True
+  Right v ->
+    counterexample (T.unpack (ff v)) $
+      counterexample "not in normal form" (normal v)
+        .&&. counterexample "not idempotent" (either (const False) (== v) (f v))
+        .&&. counterexample "value changed" (sameValueB pt u v)
 
 sameValue :: Map Text Double -> Expr -> Expr -> Property
 sameValue pt u v = counterexample (show (ff u, ff v)) (sameValueB pt u v === True)

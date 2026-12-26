@@ -1,0 +1,6 @@
+(* The sum that two roots of it multiply into is expanded before the exponents are read, so its terms cancel with the others and each counts; it was read whole, and the first was 1. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-23. *)
+Exponent[Plus[Times[Power[Plus[1, x], Rational[1, 2]], Plus[Times[y, Power[Plus[1, x], Rational[1, 2]]], z]], Times[-1, x, y]], x]
+Exponent[Plus[Power[Plus[a, Power[Plus[1, x], Rational[1, 2]]], 4], Times[-1, Power[x, 2]]], x]
+Exponent[Times[Power[Plus[1, x], Rational[3, 2]], Plus[a, Power[Plus[1, x], Rational[3, 2]]]], x, List]
+Exponent[Times[Power[Plus[1, Power[x, -1]], Rational[1, 2]], Plus[z, Times[y, Power[Plus[1, Power[x, -1]], Rational[1, 2]]]]], x, List]
+Exponent[Times[Power[Plus[1, Power[Plus[1, x], -1]], Rational[1, 2]], Plus[z, Times[y, Power[Plus[1, Power[Plus[1, x], -1]], Rational[1, 2]]]]], x, List]

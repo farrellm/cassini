@@ -205,7 +205,8 @@ expose the API (the `containers`/`vector` convention).
 | **L4** | |
 | `Cassini.Simplify.Automatic` | Cohen's automatic simplification: `Plus`, `Times`, `Power` to canonical form. |
 | `Cassini.Simplify.Elementary` | Automatic rules for the elementary functions: special values, parity, periodicity, `E^(c·Log[z])` (§4.11). |
-| `Cassini.Simplify.Rational` | Algebraic expansion, `Expand_main_op`, rationalization, numerator and denominator over ASAEs (§4.12). |
+| `Cassini.Simplify.Rational` | Algebraic expansion, `Expand_main_op`, rationalization, numerator and denominator over ASAEs (§4.12); expansion with respect to a pattern and `ExpandAll`'s procedure. |
+| `Cassini.Simplify.Collect` | `Collect`'s procedure and its forms, over `.Rational`'s expansion (§4.12). |
 | `Cassini.Simplify.Trig` | Trigonometric expansion, contraction and `Simplify_trig`, circular and hyperbolic (§4.12). |
 | `Cassini.Simplify.Numeric` | Radical normalization of rational bases and the infinity pass for `Plus`/`Times`/`Power` (§4.15). |
 | `Cassini.Builtins` | Registry assembly — one `KernelState` with every builtin installed, and the attribute-only symbols the evaluator relies on (`Hold` and its relatives, `Sequence`, `Unevaluated`, the pattern heads, the atom heads, and `Symbol["name"]`). |
@@ -500,7 +501,8 @@ every package's suite directories and `cassini-repl/app/`. The rules are by modu
 config covers all three packages. §4.11–§4.12's modules need no rule of their own: `Cassini.Simplify.**` and
 `Cassini.Builtins.**` already place them, and they import only downward within L4
 (`Simplify.Trig` → `.Elementary`, `.Rational`; `.Rational` → `.Elementary`, for its node constructors;
-`.Elementary` → `.Numeric`; `.Numeric` → `.Automatic`; `Builtins.Arithmetic` → `Simplify.Elementary`, for
+`.Collect` → `.Rational`, `.Elementary`; `.Elementary` → `.Numeric`; `.Numeric` → `.Automatic`;
+`Builtins.Arithmetic` → `Simplify.Elementary`, for
 `simplifyPowerE` and `simplifyProductE`). The same holds for
 §4.13–§4.15 and §6.5: `Cassini.Number.Integer` sees no `Expr`, and `Cassini.Solve` is in `A`, where
 rule 3 keeps it off `Expr` and `Cassini.Builtins.Polynomial` converts its results.
@@ -1048,7 +1050,8 @@ substituteAll :: Expr -> [(Expr, Expr)] -> Expr         -- concurrent
 These are the Haskell API and the backing for WL's structural builtins: `Head`, `Part`, `Length` and
 `Apply` in `Cassini.Builtins.Structural` are thin bindings over them. `FreeQ` and `ReplaceAll` are
 **not** thin bindings: in WL their second argument is a *pattern*, and L1 cannot reach the matcher.
-`freeOf` and `substitute` are their fast path when the argument contains no pattern objects; the
+`freeOf` and `substitute` are their fast path when the argument contains no pattern objects, and for
+`FreeQ` no `Flat` head either (§4.5.3); the
 general case goes through the matcher in L4 (`ReplaceAll` lives in `Cassini.Builtins.Pattern`).
 
 `part` returns `Either` because `Part` out of range must produce a message, not a crash (§4.7).
@@ -1759,10 +1762,13 @@ quoted with WL's output in `mathematica.stackexchange.com/q/187537`.
 (`wolfram/Flat/PossibleIssues/4`). `matchRuleOrRun` matches `f[ps] -> r` as
 `f[ps, post__] -> f[r, post]` and then `f[pre__, ps, post___] -> f[pre, r, post]` after the whole
 has failed (`f[ps, rest__]` under `Orderless`), with variables in a private context. A left-hand
-side `f[ps] /; t`, or one in `HoldPattern`, has run forms too, each keeping the condition. The run is
+side `f[ps] /; t`, or one in `HoldPattern`, has run forms too, each keeping the condition; one under a
+name, a `PatternTest` or an `Except` has none yet, though WL applies `s:(a + b) -> g[s]` to
+`a + b + c`. The run is
 never the whole: with nothing around it, it would only repeat the failed match of the whole, on
 every rule the evaluator tries on a `Flat` head. `ReplaceAll`, `ReplaceRepeated` and the
-evaluator's rule tables use it. For definitions the corpus is silent, and Mathics3 applies them to
+evaluator's rule tables use it, and so does `FreeQ`, as in WL 15.0.1: `FreeQ[a + b + c, a + c]` is
+`False`, where `Cases`, `Count` and `MemberQ` do not find `a + c` (regression 0228). For definitions the corpus is silent, and Mathics3 applies them to
 a leading run only. Runs at any position were chosen to agree with `ReplaceAll`.
 
 #### 4.5.4 Commutative matching: the five phases
@@ -2577,6 +2583,150 @@ which is why `.Rational` imports `.Elementary` (§2.6). `Contract_trig` expands 
 `2·(2^(-1/2)·Cos[x] + …)` would build `2·2^(-1/2)·Cos[x]`, which never meets the evaluator's
 `2^(1/2)·Cos[x]`, and a difference that is zero would not contract to 0. `Together` is not among them: it cancels common factors, which
 needs §5.4's GCD.
+
+**`Expand[e, patt]`, `ExpandAll` and `Collect`** are built on the same procedure, `Collect` in a
+module of its own, `Cassini.Simplify.Collect`, since its rules are WL's and not Cohen's.
+Cohen states none of them, so their forms are WL 15.0.1's, read off its answers on 2026-12-18 and
+pinned in `test/Test/Cassini/PolynomialWL.hs`:
+
+- **Expansion with respect to a pattern** (`algebraicExpandIn`) is `Algebraic_expand` with an
+  opacity predicate: a part free of everything the pattern matches is returned as it is and is
+  never distributed over. A sum that is not free is distributed whole, its free terms included.
+  So `Expand[(a + b) (c + x), x]` is `(a + b) c + (a + b) x`, but `Expand[(x + a + b)^2, x]` is
+  fully expanded, and `Expand[(x + (a + b)^2)^2, x]` keeps `(a + b)^4`. A free sum is one factor
+  until the whole product is expanded, so `Expand[(a + b) (1 + x) z, x]` is
+  `(a + b) z + (a + b) x z` (regression 0211). "Free" is structural
+  (`freeOf`), so `Expand[(1 + x)^2, x^2]` leaves the square alone, as WL does; but a sum or product
+  is found in a longer one, so `Expand[(a + b) (c + x y z), x y]` distributes (regression 0196).
+  An empty list, nested or not, leaves nothing alone, so `Expand[e, {}]` is `Expand[e]`
+  (regression 0201). A pattern with blanks stands for the subexpressions it matches in the input,
+  found by the matcher before the pure procedure runs, and the call is repeated on its result until
+  that is settled: `_Plus` matches the `1 + 2 x + x^2` that `(1 + x)^2` became, so
+  `Expand[(1 + x)^2 (1 + y)^2, _Plus]` is fully expanded, as in WL (regression 0212). The test reads a part with its held arguments put back, so `Hold[x]` is
+  found, and is not free of `x` (regression 0183).
+- **Fractional powers** (`expandRootsIn`). `Expand` and `ExpandAll` go past Cohen's procedure, whose
+  result can fail to be expanded where an exponent is a fraction (his (6.43)). A sum to a fraction
+  above 1 gives up its integer part, so `Expand[(1 + x)^(3/2)]` is
+  `Sqrt[1 + x] + x Sqrt[1 + x]`, and a sum that two roots multiply into is expanded again. A power
+  of a sum, and a product with either, are split as a sum is (regression 0203). `Collect` goes past
+  it too, but only for a sum whose powers in the expansion are not all powers of an improper one,
+  which is WL 15.0.1's rule, read off its answers on 2026-12-23: `(1 + x)^(3/2)` stays a coefficient,
+  in `(1 + x)^(3/2) (a + x)` too, and splits beside `Sqrt[1 + x]` (regressions 0202 and 0213). It was
+  wherever Cohen's procedure changed something, which split the root in that product. The trigonometric procedures and the zero test keep `algebraicExpand`
+  (regression 0189).
+- **`ExpandAll`** (`expandAll`) rebuilds bottom up through `nodeE`, heads, function arguments and
+  exponents included, and expands each node it rebuilds with its operands known to be expanded,
+  as `Expand_trig` does. Unlike `Expand`, it expands denominators. A power to a negative integer
+  `-n` is expanded as `1/b^n`. A product is written as Cohen's `Numerator` over his `Denominator`
+  (Definition 6.48), the rational's denominator included, and its expanded numerator is
+  distributed over the expanded denominator. The denominator takes a symbolic exponent's negative
+  terms too, which Cohen's does not: `ExpandAll[E^(a - x)/(1 + z)]` is `E^a/(E^x + E^x z)`
+  (regression 0186). A denominator that expands to no sum is left where it was, so
+  `ExpandAll[E^(-x - y) z]` is unchanged (regression 0194). So `ExpandAll[1/(2 (1 + x))]` is `1/(2 + 2 x)`, and
+  `ExpandAll[(1 + x)^2/(y (1 + y))]` has three terms over `y + y^2`. A lone negative rational power stays:
+  `ExpandAll[(1 + x)^(-3/2)]` is unchanged. An exponent that expanding makes is expanded too:
+  `(x^(1 + n))^2` is `x^(2 (1 + n))` to automatic simplification and `x^(2 + 2 n)` in the answer
+  (regression 0226). `Expand` and `Collect` do the same, but only to a power the input does not have
+  (`distributeNew`, regression 0231): `Expand[x^(2 (1 + n)) y]` is its input. Held arguments stay out of reach, through
+  `outsideHeld`, as for `Expand`.
+- **`Collect[e, {f₁, f₂, …}, h]`** (`collect`) groups by the first form and collects each
+  coefficient by the rest. `h` is applied to the coefficients the last form leaves, including
+  `x^0`'s; with an empty list of forms, the input is returned as it is, without `h`, but a number,
+  which is no form, gives `h` of it (regression 0209). A form `x^k` divides
+  the exponents by `k`, so `x^3` is a group of its own under `x^2`. A product form groups a term
+  only when every base has exactly the form's exponent; a number in it is one more base, so `2 x` groups `2 x y` and not
+  `x` (regression 0188), but the 2 of `2 a` is no power of the form `Sqrt[2]` (regression 0204). A product form gets a symbol in
+  the same way as a sum, below, before anything is expanded, so `(x y + z)^2` has `x^2 y^2` as a
+  group of its own by `x y` (regression 0208); it is not looked for under a root. A form that is
+  a sum to an integer power is one base, found in a longer sum too, as WL finds it: `standIn` puts a
+  symbol for it in the expression and in the other forms before any grouping, and the answer's
+  coefficients get the sum back before `h` (regression 0207). It was one opaque base found only
+  whole until 2026-12-21, which left `a (x + y + z) + b (x + y)` uncollected by `x + y` though
+  `Expand`'s second argument found the sum there. The replacement goes as `ReplaceAll` does, so a sum
+  with all the form's terms is searched no deeper, and `2 x + 2 y + z` has no `x + y`; it enters
+  powers and exponents but no function's arguments and nothing under a root, so by `x + y`,
+  `Sqrt[x + y]` is a coefficient and `1/Sqrt[x + y + z]` stops nothing (regression 0214). The base of any root form is kept as
+  written, so `{x y, Sqrt[x y]}` finds both (regression 0218). A root of a sum, `Sqrt[x + y]`, is
+  found only as a fractional power of just that sum, and has rules of its own (`groupedByRoot`,
+  regression 0219). An expression with no such power outside functions, or a factor of a product
+  without one, is a coefficient as it is, so by `Sqrt[1 + x]`, `a (1 + x) + b (1 + x)` is whole; any
+  other is expanded, over every sum in it. A fractional power gives its whole part to the
+  coefficient, so `a (1 + x)^(3/2)` is `Sqrt[1 + x]` times `a + a x`, and `a/Sqrt[1 + x]` is
+  `Sqrt[1 + x]` times `a/(1 + x)`, unless the numerators of all the sum's fractional exponents and
+  the form's have a common factor: by `(1 + x)^(2/3)`, `(1 + x)^(4/3)` is a group. Until 2026-12-24
+  whole powers of the sum counted as powers of the root, which this section wrongly gave as WL's
+  rule. Only a
+  numeric exponent counts, an integer in a sum included, so `x^(1 + n)` is `x` times `x^n`: `x^n`, `Sin[x]` and `Sqrt[1 + x]` are coefficients. A form that is
+  itself a symbolic power counts the rational multiples of its exponent, so `E^(2 x)` is `E^x`'s
+  second power (regression 0185), and `E^(x + y)` is `E^x` times `E^y` (regression 0192); one whose
+  exponent is a sum counts only itself, so `E^(2 x + 2 y)` is a coefficient of `E^(x + y)`
+  (regression 0195). A power to a symbolic exponent that is another of the forms is found as that
+  form, not split: by `{x, x^(1 + n)}`, `x^(1 + n)` is not `x` times `x^n` (regression 0233). A group
+  whose terms cancel is left out, `h` and all (regression 0190). A power a pattern matches stands
+  for its base, so `_^2` groups by `x` where it matches `x^2` (regression 0191), and a product it
+  matches is a product form (regression 0198). WL takes a product or sum form out of functions'
+  arguments too, so a form with one there is dropped: by `_Times`, `a f[x y] + b f[x y]` has the
+  form `x y` only. A lone base is dropped for any such form, a product or sum for an earlier one or
+  one the same pattern matches (regression 0199). A sum is expanded
+  with respect to the form's bases and its terms grouped, but for a term that is a power of the form
+  times factors with the form in no more than a function's arguments: `(1 + f[x])^2` is a coefficient
+  of `x` whole, while `(1 + E^f[x])^2` is expanded (regression 0217). A product is split into its free factors
+  and the rest; only the rest is expanded and grouped, and the free factors multiply each group's
+  coefficient. That is why `Collect[(a x + b x)/(c + d), x]` is `((a + b) x)/(c + d)`, while the
+  same product inside a sum gives `a/(c + d) + b/(c + d)`. A term with a base in a denominator, at
+  any level of the recursion, makes `Collect` return its input whole. In a denominator means under a negative numeric exponent and outside every
+  function and symbolic exponent: `1/(1 + x)` and `1/Sqrt[1 + x]` stop it, while `1/f[x]`,
+  `1/(1 + E^x)`, `E^-x` and `x^-n` are coefficients, as in WL (regression 0181).
+  A factor of a product is free by the same measure: with the form in no more than a function or a
+  symbolic exponent it is a coefficient whole, so `(1 + E^x)^2 x` has the coefficient `(1 + E^x)^2`
+  by `x`, though a sum with that term is expanded (regression 0220). In the product that is
+  collected a root of anything but the base hides the form too: `x (1 + Sqrt[1 + x])^2` has the
+  coefficient `(1 + Sqrt[1 + x])^2` and `x/Sqrt[1 + x]` has `1/Sqrt[1 + x]`, though in a sum the one
+  is expanded and the other stops the collection (regression 0232). An integer in a symbolic
+  exponent counts as outside it, also where a number multiplies the sum: `x^(2 (1 + n))` is `x^2`
+  times `x^(2 n)` (regression 0221). A sum to such a power gives up a positive integer, so
+  `(1 + x)^(1 + n)` is `(1 + x)^n + x (1 + x)^n`, which `Expand` leaves, and a negative one is a
+  denominator (regression 0222).
+  WL groups factors before it multiplies them, so a power that only expanding makes is still found:
+  `x^(1/2 + n)` is `Sqrt[x]` times `x^n` in the expansion of `(Sqrt[x] + x^n)^2`, though a coefficient
+  where the input has it (regression 0223), and so is the square of `E^(a + b)` (regression 0224). Here
+  the two are told apart by a symbol put for each such power the input has, outside functions, before
+  anything is expanded (`standForPowers`), so `(Sqrt[x] + x^n)^2 + c x^(1/2 + n)` has both
+  (regression 0229). Until 2026-12-25 one such power in the input, even in a function's argument, kept
+  them all whole. The input's own are multiplied together apart from a term's other factors. A
+  fraction in their exponents then gives up its whole part, unless the numerators of all the input's have
+  a common factor: `c x^(3/2 + m) + d x^(1/2 + n)` has `x` times `c x^(1/2 + m)`, and
+  `c x^(3/2 + n) + x` keeps `x^(3/2 + n)` (regression 0230). It is the rule of a sum's improper
+  roots, above. A root of a sum that a pattern matches is a root form, not
+  its base (regression 0225). By a root of a sum, a fraction in a symbolic exponent is a root too:
+  `a (1 + x)^(1/2 + n)` is `Sqrt[1 + x]` times `a (1 + x)^n` (regression 0227).
+  This is not `Exponent`'s rule (§6.5), and the two are not to be merged: for `x` plus `1/f[x]`,
+  `1/(1 + E^x)` or `1/(c + x^n)` WL's `Exponent` stays unevaluated where its `Collect` collects,
+  and for `x + 1/Sqrt[1 + x]` it answers where `Collect` stops.
+  Nine departures are pinned in `PolynomialWL.hs`, one of them `ExpandAll`'s. WL distributes a free sum over a power with the
+  form in its base or exponent, so by `x` the coefficient of `(p + q) E^x + w x` is `E^x p + E^x q`,
+  where this gives `E^x (p + q)`. By `x` it keeps the `(1 + f[x])^2` of `(1 + f[x])^2 (1 + x)^2 + x`
+  whole, where this expands it. By `x^n` it expands `(a + b) (1 + x)^2`, and by `x y` it expands
+  `(1 + Sqrt[x y])^2`, where this keeps both; WL keeps some such sums, by a rule not yet found. By
+  `{x + y, E^x}` it finds `E^x` in `E^(x + y)`, where `standIn` has put `x + y`'s symbol. By
+  `{x + y, Sqrt[x + y]}` it expands the whole part of `a (x + y)^(3/2)` in `a (x + y)^(3/2) + b (x + y)`,
+  where this gives `h[a (x + y)]`. By `x` it splits the `(1 + x)^(1 + n)` beside `(1 + x)^(3/2)`, where
+  this keeps both. By `{y, x}` it takes `x` out of the `c x^(3/2 + m)` of
+  `c x^(3/2 + m) + d y x^(1/2 + n) + y^2`, a coefficient by `y` that is a free product here. And
+  `ExpandAll` by `_Plus` leaves an `x` in both parts of `(a x + b x)^(3/2)/(x^2 (a + x y)^2)`, where
+  the repeated pass of regression 0212 cancels it.
+
+Neither `Collect` nor `ExpandAll` is `Listable` in WL (both are `{Protected}`), and neither is here.
+Each threads its first argument over lists, equations, inequalities, rules and logic heads, as
+`Expand` does (D50), through `Cassini.Builtins.Held.overFirst`, which is `overList` for a builtin
+with further arguments. Only a call with the right number of arguments before its options is
+threaded, so `Collect[{a, b}]` is one `Collect::argbu` and stays as it is, as in WL (regression
+0180). An option (`Modulus`, `Trig`) is not counted as an argument or taken for `Collect`'s form
+(regression 0184), and leaves all three
+unevaluated, as `Modulus` does elsewhere (D56); so does a list of options in the last place
+(regression 0197) or in the form's (regression 0205), though an empty one there after `Collect`'s
+form is no option and no head, and one after `Collect`'s head or `Expand`'s pattern is dropped
+(regression 0210). A number a `Collect` pattern matches is no form.
 
 **Exponential–trigonometric conversion is not here.** `TrigToExp` and `ExpToTrig` need `I` with
 `I^2 → -1` and exact complex arithmetic, which `Number` does not have (§3.1); D19.
@@ -3843,12 +3993,16 @@ rule index and the ladder (§4.2, §4.5) are the rewriting engine and there is n
 - **Order** is the ladder's: within the built-in rung, specificity, then definition order. Rubi
   orders its rules by hand; here the conditions are written to be exclusive where order would
   matter, and the catch-alls (`Int[u_, x_Symbol]` that rewrites `Tan`, `Cot`, `Sec` and `Csc`
-  into sines and cosines, that linearizes by `TrigReduce`, or that expands) are the least specific.
+  into sines and cosines, that linearizes by `TrigReduce`, or that expands) have one blank, so they
+  are tried before any rule with more, such as `Int[v_^m_., x_Symbol]`. Each must therefore leave
+  alone what those rules take: the one that expands does so by `ExpandIntegerPowers`, since
+  `Expand` would split `(a + b x)^(7/3)` into roots (regression 0193).
 - **The side-condition vocabulary** is natives in the same context: `IntegerQ`, `OddQ`, `EvenQ`,
   `IGtQ`, `ILtQ` on integers; `EqQ` and `NeQ` by `isZero` of the difference (§5.6), so `NeQ[m, -1]`
   holds for a symbol `m`; `LinQ` and `PolyQ`, a polynomial of degree 1 and any polynomial in `x`;
   `TrigPowersQ` and `TrigQuotientQ`, which say whether `TrigReduce` or a substitution takes a
-  product of sines and cosines; and `FreeFactors` and `NonfreeFactors`. They are WL's names where
+  product of sines and cosines; `ExpandIntegerPowers`, which is `Expand` without its expansion of
+  roots (§4.12); and `FreeFactors` and `NonfreeFactors`. They are WL's names where
   WL has the predicate, but never WL's symbols: `System`IntegerQ` is not defined, and a
   vocabulary name resolves to its own context whatever the registry later defines.
 - **`Integrate[f, x]` tries tier 2 first**, then evaluates `Int[f, x]`; the answer is the
@@ -4077,7 +4231,7 @@ converts at the boundary, in L4.
 | `GroebnerBasis[polys, vars]` | §6.1 | a list of polynomials; the monomial order is an option naming §5.2's order type. As built at 3d, WL 15.0.1's forms: `MonomialOrder -> Lexicographic` (the default), `DegreeLexicographic` or `DegreeReverseLexicographic`; the variables given, then the expressions' other generalized variables in canonical order, all as variables but the constant symbols, which are coefficients (below); an equation as its difference; `GroebnerBasis[polys, vars, elims]` in lex with `elims` first, keeping the elements free of them, and in a degree order `GroebnerBasis::elmvar` and unevaluated. Each element primitive over ℤ with a positive leading coefficient, ascending by leading monomial. `Modulus -> p` for a prime `p` (0 is none, the sign dropped): monic, residues in `[0, p)`; an input with a denominator divisible by `p` stays unevaluated, as WL's does |
 | `PolynomialReduce[p, basis, vars]` | §6.1 | `{quotients, remainder}`; the surface form of "simplification with side relations" (§10). As built at 3d: with no `vars`, every variable in canonical order but the numeric quantities (`Sqrt[2]`, `Pi`), which are coefficients, as in WL 15.0.1; otherwise the other variables are coefficients in ℚ(params), each written as content × primitive numerator × primitive denominator⁻¹, as WL writes them. `MonomialOrder` as for `GroebnerBasis`; `Modulus -> p` without parameters only |
 | `Resultant[p, q, x]`, `Discriminant[p, x]` | §5.4's `Cassini.Poly.Resultant` | a polynomial in the remaining variables |
-| `Collect`, `Cancel`, `ExpandAll` | §4.12's `Cassini.Simplify.Rational`; `Cancel` needs §5.4 | expressions; `Cancel` removes only the common factors the GCD finds |
+| `Collect`, `Cancel`, `ExpandAll` | §4.12's `Cassini.Simplify.Collect` and `.Rational`; `Cancel` needs §5.4 | expressions; `Cancel` removes only the common factors the GCD finds. `Collect` and `ExpandAll` take WL 15.0.1's forms, which §4.12 states |
 | `Solve[eqns, vars]` | §6.4, in `Cassini.Solve` | `{{x -> a, …}, …}`, one rule list per solution. Degenerate and parametric systems (a coefficient that may be zero) are not split into cases: that needs conditional results (D22) |
 | `Sum`, `Product` | §4.13's iterators; §6.3 when a bound is symbolic | a closed form, or the input unevaluated; Gosper's closed forms are hypergeometric terms, which need `Pochhammer`/`Gamma` (D21); and nothing bounds Gosper's time, which the builtin must (§6.3, "What is left of Step 3's cost") |
 | `Series[f, {x, x0, n}]` | §6.4 | `SeriesData[x, x0, coeffs, nmin, nmax, den]`, printed with `O[x]^n`; `Normal` drops the order term. Arithmetic on two `SeriesData` truncates to the smaller order |
@@ -4133,7 +4287,16 @@ canonical order is positive.
   discriminant of a non-zero constant `c` is `1/c^2`, WL's answer outside the polynomial ring.
 - **`Coefficient`** and **`Exponent`** read the expansion's terms; a denominator containing the form
   leaves `Exponent` unevaluated, and any other factor is a coefficient. `Exponent[0, x, h]` is `h[]`,
-  `-Infinity` for `Max`.
+  `-Infinity` for `Max`. A non-integer power, which expanding leaves, counts its exponent times its
+  base's degree, as in WL 15.0.1: `1/Sqrt[1 + x]` has `-1/2` and `(1 + x^2)^n` has `2 n`. The base is
+  read as it is written, so `Sqrt[(1 + x)^2 - x^2]` has 1, and a reciprocal in it is a coefficient.
+  A symbolic power of the form in such a base (`Sqrt[x + x^n]`) leaves the call unevaluated, since
+  WL's answers there follow no one rule (regression 0182). A form that is itself a symbolic power
+  has degree 0 in such a base: `Exponent[Sqrt[1 + E^x], E^x]` is 0 (regression 0187), and so has a
+  root of it, as in `Sqrt[1 + Sqrt[E^x]]` (regression 0215). A sum that two
+  roots multiply into, the `1 + x` of `(y + Sqrt[1 + x])^3`, counts its degree too (regression 0206).
+  It is expanded first, though no root is split, so that its terms cancel with the others:
+  `Exponent[Sqrt[1 + x] (y Sqrt[1 + x] + z) - x y, x]` is `1/2`, not 1 (regression 0216).
 - **`Variables`** looks inside sums, products, lists and powers: a rational power contributes its
   base's variables, a symbolic one is a variable unless its base is numeric, and a sum in a
   symbolic exponent splits (`b^(2 c + 2 d)` gives `b^c` and `b^d`).
@@ -6115,6 +6278,33 @@ The departures it found are recorded in their sections:
 - the `Groebner` row's extra properties (§7.3);
 - the Singular side behind a variable (§7.5).
 
+#### `Collect`, `ExpandAll` and `Expand[e, patt]` (§4.12)
+
+**Done 2026-12-18.** `Collect[e, x]`, `Collect[e, {x, y}]` and `Collect[e, x, h]`, `ExpandAll[e]`
+and `ExpandAll[e, patt]`, and `Expand`'s second argument, which D48 had listed as unbuilt. All
+three are in `Cassini.Builtins.Polynomial` over `Cassini.Simplify.Rational` and
+`Cassini.Simplify.Collect`, in WL 15.0.1's forms
+(§4.12).
+
+- **Tests.** `test/Test/Cassini/PolynomialWL.hs` gains 158 answers of WL 15.0.1: 112 for `Collect`,
+  19 for `Expand`'s second argument and 27 for `ExpandAll`. Four laws join `Simplify.Trig`'s rows
+  in `test/Test/Cassini/Simplify/Trig.hs`. With nothing opaque, `algebraicExpandIn` is
+  `algebraicExpand`. Expansion with respect to `x`, `expandAll` and `Collect` by `x` and by
+  `{x, y}` each preserve numeric value. 71 more answers for `Collect` by a sum joined on
+  2026-12-21, five of them pinned as departures.
+- **Not `Listable`.** The plan called both builtins `Listable`, but WL gives them `{Protected}`
+  only and threads the first argument itself (§4.12). So `Collect[{…}, {x, y}]` reads `{x, y}` as
+  two forms, not as a second list to thread over.
+- **Messages.** `Collect::argb` and `Collect::argbu` for no argument or one, and
+  `ExpandAll::argt` for none or more than two, with WL's texts.
+- **Corpus.** 21 Wolfram cases join the ratchet: ten of `Collect`'s, four of `ExpandAll`'s, five
+  of `Expand`'s, and one each from the `ExpandNumerator` and `ExpandDenominator` pages. One
+  Expreduce case (`power/ExpandAll/1`) joins it too. Six cases are listed instead. Two pass
+  `Simplify` as `h` where WL's `Simplify` factors (D17). Three use the `Modulus` option (D56).
+  `ExpandAll/Applications/1` compares two `Expand` results that WL leaves unevaluated and this
+  evaluator decides (D54). No ratchet case of any source broke.
+- **D48 answered in part**, for `Expand`'s second argument.
+
 #### Tracks
 
 None of these is on the critical path (§6.4); each has a criterion so that "done" is not a feeling.
@@ -6223,7 +6413,7 @@ answer, not a deletion.
 | D45 | **`cassini-slow` joined 2026-12-04, at 2b:** a step after the random-seed run, under each `intern` setting, of about a minute. **Built 2026-11-17:** `.github/workflows/nightly.yml`, daily and on demand, and on a pull request that changes it (§2.8). Running the suite locally at its count found the `Calculus` row's finite-difference law failing about one run in a thousand on the difference's own truncation error, fixed in the test. **Scheduled 2026-11-11:** built in the fidelity track (§10): a scheduled workflow for the random-seed run, `cassini-corpus` and `cassini-oracle`, with Mathics3 at 10.0.1; `cassini-slow` joins at 2b. The row as it stood: The nightly CI job of §2.8 is not built: no scheduled workflow, no `cassini-slow` stanza, and the oracle and corpus suites run only on a developer machine. A runner would need Mathics3 for the oracle and `corpus/fetch.sh` for the fetched corpora | the scheduled run proving too slow or too flaky to leave on, which makes it a decision again |
 | D46 | Renovate updates the CI's GitHub Actions only (digest-pinned, grouped, minor/patch/digest automerged); toolchain versions and Hackage bounds move by hand (§2.8) | a Hackage major or toolchain release going unnoticed long enough to matter, which would make a dashboard-only Hackage manager worth its noise |
 | D47 | **Opened 2026-11-17, from the PR #27 review.** The depth `$RecursionLimit` bounds counts every evaluation `Evaluate`'s handler runs (§4.3), argument descent included, so a deep but finite expression with no runaway can reach the limit: `Length` of 1022 nested `g[…]` around `f[]` is `TerminatedEvaluation["RecursionLimit"]` at the default 1024. WL 15.0.1 does not count that descent: under `Block[{$RecursionLimit = 20}, …]`, `ToExpression` of 100 nested `k[1 + …]`, of 100 nested `h[…]` with `h[x_] := {x}` firing at every level, and of 200 nested `g[…]` around `1 + 1` all evaluate with no message. What WL does count is not established; nesting of evaluations off the standard chain (§4.3) is the hypothesis to probe first, since the D30 rule already tracks it. A raw atom cannot be the first to reach the limit here: a node evaluates its head (step 2) at the depth its arguments would be, so the head trips first, except under a raw head such as `1[2]`. Not changed with the fidelity track, because a new depth rule moves which evaluation D30 replaces and would re-open regression cases 0010, 0011, 0077 and 0079 | a deep but finite input, from a corpus or a user, hitting `$RecursionLimit` where WL does not; or probes that settle what WL counts |
-| D48 | **Opened 2026-11-18, in the elementary-functions track's corpus triage.** WL features on the elementary pages that no track builds: an elementary function of an infinity (`ArcTan[Infinity] → π/2`, `Exp[-Infinity] → 0`), `ArcTan[x, y]`, `D` to a symbolic order (`D[Sin[x], {x, n}]`) or of a function of a list argument, `Expand`'s second argument, and `b^Log[b, x] → x`. The corpus lists each such case as D48. 2b's triage added `Derivative` of a function defined by SubValues (`egf[n, p]'`) | a corpus measurement (§7.9) putting one of them among the most-wanted missing behaviours, or §4.15's infinity pass landing, which makes the first cheap |
+| D48 | **Answered in part 2026-12-18, for `Expand`'s second argument**, which is built with `Collect` and `ExpandAll` (§4.12, §10); `wolfram/Expand/Scope/AdvancedUses/5`–`7` pass. The rest of the row stands. **Opened 2026-11-18, in the elementary-functions track's corpus triage.** WL features on the elementary pages that no track builds: an elementary function of an infinity (`ArcTan[Infinity] → π/2`, `Exp[-Infinity] → 0`), `ArcTan[x, y]`, `D` to a symbolic order (`D[Sin[x], {x, n}]`) or of a function of a list argument, `Expand`'s second argument, and `b^Log[b, x] → x`. The corpus lists each such case as D48. 2b's triage added `Derivative` of a function defined by SubValues (`egf[n, p]'`) | a corpus measurement (§7.9) putting one of them among the most-wanted missing behaviours, or §4.15's infinity pass landing, which makes the first cheap |
 | D49 | **Opened 2026-11-18, in the elementary-functions track.** §4.15 step 2 splits a fraction's radical, `(2/3)^(1/2) → 2^(1/2)·3^(-1/2)`, and WL 15.0.1 does not: it keeps `Sqrt[2/3]` whole. D39 settled a like question for WL; this one is kept as designed for now, because the canonical form for prime radicands, and the inverse tables' one spelling per value, rest on the split, and nothing yet shows what WL's own rule for a fraction under a radical is | WL's rule read off its answers for a table of fractions under radicals (`Sqrt[2]/Sqrt[3]`, `Sqrt[3/8]`, `(2/3)^(3/2)`), as D39's was; or a corpus or oracle case that the split makes fail |
 | D50 | **Answered 2026-11-25, with the control-flow track:** `overList` threads over `List`, `Equal`, `Unequal`, the four orderings, `Rule`, `And`, `Or` and `Not`, for all four builtins at once, so `Expand[(1 + x)^2 == a]` is `1 + 2 x + x^2 == a` (§4.12). The row as it stood: **Opened 2026-11-18, from the elementary-functions track's review.** WL 15.0.1 threads `Expand`, `TrigExpand`, `TrigReduce` and `Simplify` over equations, inequalities, rules and logic heads as well as lists, none of them `Listable`: `Expand[(1 + x)^2 == a]` is `1 + 2 x + x^2 == a`. Here they thread over a list only, through `Cassini.Builtins.Held.overList` (§4.12), so `Expand[(1 + x)^2 == a]` stays as it is. The three trigonometric ones reach an equation's sides anyway, because Cohen's procedures descend into every head (D51); `Expand` does not | `Equal` and the inequalities landing in the control-flow track (§4.14): widen `overList` to the heads WL threads over, for all four at once |
 | D51 | **Answered in part 2026-11-30, in PR 34's review, for a sine's or cosine's argument:** expansion reads it as written, as WL 15.0.1 does, and does not expand inside it (§4.12). `TrigExpand[Sin[(x + 1)^7]]`, `TrigExpand[Sinh[Cosh[7 Pi]]]` and `TrigExpand[Sin[x + Sin[2 y]]]`'s inner `Sin[2 y]` stay as written in both; a number distributes over a sum and an integer multiple of anything else is a multiple angle, as in WL. Expanding inside multiplied out to millions of terms, and the zero test's layer 3′ made it reachable from `Equal`, where `Sinh[Cosh[13 Pi] + 3/2 Pi] == 0` exhausted memory. Definition 7.4's row and the `expandTrig` law now hold outside the arguments. The rest of the row stays open: expansion still descends into unknown heads and exponent bases, and contraction into everything, arguments included, which costs nothing like the same. The row as it stood: **Opened 2026-11-18, from the elementary-functions track's review.** Cohen's `Expand_trig` and `Contract_trig` descend into every complete subexpression (§7.1 Exercise 8, §4.12), and WL 15.0.1's `TrigExpand` and `TrigReduce` do not descend into a head they do not know or into an exponent's base: `TrigExpand[f[Sin[2 x]]]`, `TrigExpand[E^Sin[2 x]]` and `TrigExpand[Sqrt[Sin[2 x]]]` stay as they are there, and expand here. `Simplify` agrees, giving `f[1]` for `f[Sin[x]^2 + Cos[x]^2]` in both. Kept as designed, because Definitions 7.4 and 7.11 and their property laws are stated over every subexpression | a corpus or oracle case that the descent makes fail, or WL's rule for which heads it enters read off a table of probes |

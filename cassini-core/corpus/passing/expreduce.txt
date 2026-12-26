@@ -652,6 +652,7 @@ expreduce/power/Expand/5
 expreduce/power/Expand/6
 expreduce/power/Expand/7
 expreduce/power/Expand/8
+expreduce/power/ExpandAll/1
 expreduce/power/Exponent/1
 expreduce/power/Exponent/13
 expreduce/power/Exponent/14

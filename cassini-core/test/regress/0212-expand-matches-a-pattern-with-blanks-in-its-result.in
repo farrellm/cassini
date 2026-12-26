@@ -1,0 +1,5 @@
+(* A pattern such as _Plus matches the sum that a power expanded to, which was taken for one free of it, and the product left as (1 + 2 x + x^2) (1 + 2 y + y^2). WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-23. *)
+Expand[Times[Power[Plus[1, x], 2], Power[Plus[1, y], 2]], Blank[Plus]]
+Expand[Times[Power[Plus[1, x], 2], Plus[a, b]], Plus[1, Blank[]]]
+ExpandAll[f[Times[Power[Plus[1, x], 2], Plus[a, b]]], Blank[Plus]]
+Expand[Times[Power[Plus[x, y], 2], Plus[a, b]], Power[Blank[], 2]]

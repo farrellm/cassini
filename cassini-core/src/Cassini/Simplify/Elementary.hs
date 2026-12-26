@@ -44,6 +44,7 @@ module Cassini.Simplify.Elementary
     plus,
     power,
     negateE,
+    negativeTerm,
   )
 where
 
@@ -551,11 +552,13 @@ leadingNegative :: Expr -> Bool
 leadingNegative x = case x of
   Plus (t : _) -> negativeTerm t
   _ -> negativeTerm x
-  where
-    negativeTerm = \case
-      Num n -> n < NInt 0
-      Times (Num n : _ : _) -> n < NInt 0
-      _ -> False
+
+-- | Whether a term is a negative number or has a negative coefficient.
+negativeTerm :: Expr -> Bool
+negativeTerm = \case
+  Num n -> n < NInt 0
+  Times (Num n : _ : _) -> n < NInt 0
+  _ -> False
 
 -- | The argument negated term by term, so that the ◁ order of its terms is
 -- kept and its leading sign flips.

@@ -1,0 +1,5 @@
+(* A product whose denominator expands to no sum keeps its powers as they are, where E^(-x - y) became E^(-(x + y)), which is not expanded. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-20. *)
+ExpandAll[Times[w, Power[E, Plus[Times[-1, x], Times[-1, y]]]]]
+ExpandAll[Times[Power[E, Plus[a, Times[-1, x], Times[-1, y]]], Plus[1, w]]]
+ExpandAll[Times[Power[x, Plus[-1, Times[-1, n]]], Plus[1, y]]]
+ExpandAll[Times[Power[E, Plus[Times[-1, x], Times[-1, y]]], Power[Plus[1, z], -1]]]

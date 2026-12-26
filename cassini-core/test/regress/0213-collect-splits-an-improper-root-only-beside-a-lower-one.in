@@ -1,0 +1,6 @@
+(* (1 + x)^(3/2) is a coefficient whole wherever no lower power of 1 + x makes it more than a power of itself; it was split wherever expanding changed anything. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-23. *)
+Collect[Times[Power[Plus[1, x], Rational[3, 2]], Plus[a, x]], x, h]
+Collect[Plus[Times[a, Power[Plus[1, x], Rational[3, 2]]], Power[Plus[1, x], 2]], x, h]
+Collect[Power[Plus[a, Times[b, Power[Plus[1, x], Rational[3, 2]]]], 2], x, h]
+Collect[Plus[Power[Plus[1, x], Rational[1, 2]], Power[Plus[1, x], Rational[3, 2]]], x, h]
+Collect[Plus[Power[Plus[a, Times[b, Power[Plus[1, x], Rational[1, 2]]]], 2], Power[Plus[2, x], Rational[3, 2]]], x, h]

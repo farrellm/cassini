@@ -29,6 +29,7 @@ module Cassini.Poly.Convert
     toRationalFunction,
     commonPowerNumerator,
     exponentTerms,
+    splitNumber,
     nonZeroAtSample,
     symbolicPower,
     isPolynomialGPE,
@@ -249,12 +250,14 @@ commonPowerNumerator within v = do
 -- >>> exponentTerms (Plus [Int_ 1, Times [Int_ (-2), x]])
 -- [(1 % 1,1),((-2) % 1,x)]
 exponentTerms :: Expr -> [(Rational, Expr)]
-exponentTerms e = map term (case e of Plus ts -> ts; _ -> [e])
-  where
-    term = \case
-      Num n -> (toRational' n, Int_ 1)
-      Times (Num n : rest) -> (toRational' n, mkTimes rest)
-      t -> (1, t)
+exponentTerms e = map splitNumber (case e of Plus ts -> ts; _ -> [e])
+
+-- | A term as its rational coefficient and the rest, 1 for a number.
+splitNumber :: Expr -> (Rational, Expr)
+splitNumber = \case
+  Num n -> (toRational' n, Int_ 1)
+  Times (Num n : rest) -> (toRational' n, mkTimes rest)
+  t -> (1, t)
 
 -- | An expression as a quotient of polynomials in the given variables,
 -- neither reduced nor normalized; 'Nothing' if it is not a rational

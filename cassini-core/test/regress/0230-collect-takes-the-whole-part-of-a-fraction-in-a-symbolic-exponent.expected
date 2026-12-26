@@ -1,0 +1,5 @@
+Out[1]: Plus[h[Times[d, Power[x, Plus[Rational[1, 2], n]]]], Times[h[Times[c, Power[x, Plus[Rational[1, 2], m]]]], x]]
+Out[2]: Plus[h[Times[c, Power[x, Plus[Rational[3, 2], n]]]], Times[h[1], x]]
+Out[3]: Plus[h[Plus[1, Times[2, Power[x, Plus[Rational[3, 2], n]]], Power[x, Plus[3, Times[2, n]]]]], Times[h[c], x]]
+Out[4]: Plus[Times[h[Times[c, Power[x, Plus[Rational[1, 2], n]]]], Power[x, -1]], Times[h[1], x]]
+Out[5]: Plus[h[Plus[1, Times[3, Power[x, Plus[Rational[1, 2], n]]]]], Times[h[Plus[Times[3, Power[x, Times[2, n]]], Power[x, Plus[Rational[1, 2], Times[3, n]]]]], x]]

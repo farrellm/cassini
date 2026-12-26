@@ -1,0 +1,5 @@
+(* An empty list in the options' place leaves Expand and Collect as they are without it, over a list too; ExpandAll counts it as an argument. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-22. *)
+Expand[Power[Plus[1, x], 2], x, List[]]
+Collect[Plus[Times[a, x], Times[b, x]], x, h, List[]]
+Collect[List[Plus[Times[a, x], Times[b, x]], x], x, h, List[]]
+ExpandAll[Power[Plus[1, x], 2], x, List[]]

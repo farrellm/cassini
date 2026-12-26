@@ -1,0 +1,6 @@
+(* x y is found in x y z, and x + y in c + x + y, where the sum was left alone as free of the pattern; x^2 y has no x y. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-20. *)
+Expand[Times[Plus[a, b], Plus[c, Times[x, y, z]]], Times[x, y]]
+ExpandAll[Times[Plus[a, b], Plus[c, Times[x, y, z]]], Times[x, y]]
+Expand[Times[Plus[a, b], Plus[c, x, y, z]], Plus[x, y]]
+Expand[Times[Plus[a, b], Plus[c, f[Times[x, y, z]]]], Times[x, y]]
+Expand[Times[Plus[a, b], Plus[c, Times[Power[x, 2], y]]], Times[x, y]]

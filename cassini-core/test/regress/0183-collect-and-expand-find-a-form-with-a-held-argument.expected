@@ -1,0 +1,5 @@
+Out[1]: Times[Hold[x], Plus[a, b]]
+Out[2]: Times[Hold[x], Plus[a, b]]
+Out[3]: Plus[a, b, Times[2, Hold[x], Plus[a, b]], Times[Power[Hold[x], 2], Plus[a, b]]]
+Out[4]: Plus[a, b, Times[2, Hold[x], Plus[a, b]], Times[Power[Hold[x], 2], Plus[a, b]]]
+Out[5]: Plus[a, b, Times[2, Hold[x], Plus[a, b]], Times[Power[Hold[x], 2], Plus[a, b]]]

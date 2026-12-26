@@ -1,0 +1,8 @@
+Out[1]: List[Rational[-1, 2], 1]
+Out[2]: List[Rational[1, 2]]
+Out[3]: List[Rational[3, 2]]
+Out[4]: List[1]
+Out[5]: List[Rational[3, 2]]
+Out[6]: List[Times[-1, n]]
+Out[7]: List[0]
+Out[8]: Exponent[Plus[Power[f[x], -1], x], x, List]

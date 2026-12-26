@@ -1,0 +1,4 @@
+(* ExpandAll never splits a power of 0 over the negative terms of its exponent: it stays a factor of the numerator, as in WL 15.0.1 (the Wolfram Cloud MCP's $Version), where the other factors are still combined. The split put 0^0 in the numerator of ExpandAll[y 0^-x], which was Indeterminate with Power::indet, and gave ExpandAll[0^-x/(1 + z)] as 1/(0^x + 0^x z). *)
+ExpandAll[Times[y, Power[0, Times[-1, x]]]]
+ExpandAll[Times[Power[0, Times[-1, x]], Power[Plus[1, z], -1]]]
+ExpandAll[Times[Power[0, Times[-1, x]], Power[a, Times[-1, y]], Power[Plus[1, z], -1]]]

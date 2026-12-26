@@ -1,0 +1,5 @@
+Out[1]: 1
+Out[2]: List[0, Rational[1, 2], 1, Rational[3, 2]]
+Out[3]: List[0, Rational[1, 2], 1, Rational[3, 2], 2]
+Out[4]: List[0, 1, 2, 3, 4, 5]
+Out[5]: List[0, 1]
