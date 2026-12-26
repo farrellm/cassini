@@ -2626,7 +2626,8 @@ pinned in `test/Test/Cassini/PolynomialWL.hs`:
   `ExpandAll[(1 + x)^2/(y (1 + y))]` has three terms over `y + y^2`. A lone negative rational power stays:
   `ExpandAll[(1 + x)^(-3/2)]` is unchanged. An exponent that expanding makes is expanded too:
   `(x^(1 + n))^2` is `x^(2 (1 + n))` to automatic simplification and `x^(2 + 2 n)` in the answer
-  (regression 0226). Held arguments stay out of reach, through
+  (regression 0226). `Expand` and `Collect` do the same, but only to a power the input does not have
+  (`distributeNew`, regression 0231): `Expand[x^(2 (1 + n)) y]` is its input. Held arguments stay out of reach, through
   `outsideHeld`, as for `Expand`.
 - **`Collect[e, {f₁, f₂, …}, h]`** (`collect`) groups by the first form and collects each
   coefficient by the rest. `h` is applied to the coefficients the last form leaves, including
@@ -2659,7 +2660,8 @@ pinned in `test/Test/Cassini/PolynomialWL.hs`:
   itself a symbolic power counts the rational multiples of its exponent, so `E^(2 x)` is `E^x`'s
   second power (regression 0185), and `E^(x + y)` is `E^x` times `E^y` (regression 0192); one whose
   exponent is a sum counts only itself, so `E^(2 x + 2 y)` is a coefficient of `E^(x + y)`
-  (regression 0195). A group
+  (regression 0195). A power to a symbolic exponent that is another of the forms is found as that
+  form, not split: by `{x, x^(1 + n)}`, `x^(1 + n)` is not `x` times `x^n` (regression 0233). A group
   whose terms cancel is left out, `h` and all (regression 0190). A power a pattern matches stands
   for its base, so `_^2` groups by `x` where it matches `x^2` (regression 0191), and a product it
   matches is a product form (regression 0198). WL takes a product or sum form out of functions'
@@ -2677,7 +2679,10 @@ pinned in `test/Test/Cassini/PolynomialWL.hs`:
   `1/(1 + E^x)`, `E^-x` and `x^-n` are coefficients, as in WL (regression 0181).
   A factor of a product is free by the same measure: with the form in no more than a function or a
   symbolic exponent it is a coefficient whole, so `(1 + E^x)^2 x` has the coefficient `(1 + E^x)^2`
-  by `x`, though a sum with that term is expanded (regression 0220). An integer in a symbolic
+  by `x`, though a sum with that term is expanded (regression 0220). In the product that is
+  collected a root of anything but the base hides the form too: `x (1 + Sqrt[1 + x])^2` has the
+  coefficient `(1 + Sqrt[1 + x])^2` and `x/Sqrt[1 + x]` has `1/Sqrt[1 + x]`, though in a sum the one
+  is expanded and the other stops the collection (regression 0232). An integer in a symbolic
   exponent counts as outside it, also where a number multiplies the sum: `x^(2 (1 + n))` is `x^2`
   times `x^(2 n)` (regression 0221). A sum to such a power gives up a positive integer, so
   `(1 + x)^(1 + n)` is `(1 + x)^n + x (1 + x)^n`, which `Expand` leaves, and a negative one is a

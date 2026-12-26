@@ -30,6 +30,7 @@ module Cassini.Simplify.Rational
     Symbolic (..),
     settleRoots,
     settleMerged,
+    distributeNew,
     distributedTerms,
     integerPart,
     fractionPart,
@@ -112,9 +113,10 @@ algebraicExpandInFrom opaque known = go
 -- fraction above 1 gives up its integer part, so @(1 + x)^(3/2)@ is
 -- @(1 + x)^(1/2) + x (1 + x)^(1/2)@, and a term that two roots multiplied
 -- into a sum, the @2 (1 + x)@ of @(1 + x)^(1/2) (1 + (1 + x)^(1/2))^2@, is
--- expanded again.
+-- expanded again. A power that expanding makes has the numbers in its
+-- exponent distributed ('distributeNew').
 expandRootsIn :: (Expr -> Bool) -> Expr -> Either Undefined Expr
-expandRootsIn opaque = expandRootsInFrom opaque HashSet.empty
+expandRootsIn opaque u = expandRootsInFrom opaque HashSet.empty u >>= distributeNew u
 
 -- | 'expandRootsIn', taking the subterms in the set as expanded already.
 expandRootsInFrom :: (Expr -> Bool) -> HashSet Expr -> Expr -> Either Undefined Expr
@@ -266,8 +268,22 @@ expandExponents opaque u
   where
     expanded f = maybe (Right f) (\(b, ts) -> plus ts >>= power b) (distributed f)
     distributed f = case f of
-      Power b q | not (opaque f), Just ts <- distributedTerms q, summands q /= ts -> Just (b, ts)
+      Power b q | Just ts <- distributedTerms q, summands q /= ts, not (opaque f) -> Just (b, ts)
       _ -> Nothing
+
+-- | 'expandExponents' for the powers of an expansion that its input, the
+-- first argument, does not have: the @x^(2 (1 + n))@ that @(x^(1 + n) + y)^2@
+-- gives is @x^(2 + 2 n)@, but an input's own is kept, as in WL 15.0.1.
+distributeNew :: Expr -> Expr -> Either Undefined Expr
+distributeNew input = expandExponents (`HashSet.member` own)
+  where
+    -- only built if some power's exponent could be distributed
+    own = powersIn HashSet.empty input
+    powersIn acc u = case u of
+      Power b q -> powersIn (powersIn (HashSet.insert u acc) b) q
+      Plus ts -> foldl' powersIn acc ts
+      Times fs -> foldl' powersIn acc fs
+      _ -> acc
 
 -- | A product as a numerator over the denominator its symbolic exponents'
 -- negative terms make, which Cohen's 'denominator'' does not count and WL's

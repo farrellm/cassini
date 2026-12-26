@@ -763,6 +763,26 @@ answers =
     ("ExpandAll[(x^n+x^(1+n))^3]", "x^(3*n) + 3*x^(1 + 3*n) + 3*x^(2 + 3*n) + x^(3 + 3*n)"),
     ("ExpandAll[1/(y+x^(1+n))^2]", "(x^(2 + 2*n) + 2*x^(1 + n)*y + y^2)^(-1)"),
     ("ExpandAll[x^(2 (1+n)) y,y]", "x^(2*(1 + n))*y"),
+    -- and Expand and Collect do the same, but keep an input's own
+    ("Expand[(y+x^(1+n))^2-x^(2+2 n)]", "2*x^(1 + n)*y + y^2"),
+    ("Expand[(y+x^(1+n))^2-x^(2+2 n),y]", "2*x^(1 + n)*y + y^2"),
+    ("Expand[x^(2 (1+n)) (1+y)]", "x^(2*(1 + n)) + x^(2*(1 + n))*y"),
+    ("Collect[(y+E^(a+b))^2-E^(2 a+2 b),y,h]", "y^2*h[1] + y*h[2*E^(a + b)]"),
+    ("Collect[(y+x^(1+n))^2,y,h]", "y^2*h[1] + y*h[2*x^(1 + n)] + h[x^(2 + 2*n)]"),
+    ("Collect[x^(2 (1+n))+a y,y,h]", "y*h[a] + h[x^(2*(1 + n))]"),
+    -- also where the power multiplied is one Collect keeps whole
+    ("Collect[(y+x^(3/2+n))^3-x^(9/2+3 n)+x,x,h]", "x*h[1] + h[3*x^(3 + 2*n)*y + 3*x^(3/2 + n)*y^2 + y^3]"),
+    ("Collect[(1+x^(3/2+n)+x^(3/2+m))^2,x,h]", "h[1 + 2*x^(3/2 + m) + x^(3 + 2*m) + 2*x^(3/2 + n) + 2*x^(3 + m + n) + x^(3 + 2*n)]"),
+    -- a factor of a product with the form only under a root
+    ("Collect[(1+Sqrt[1+x])^2 (1+x),x,h]", "h[(1 + Sqrt[1 + x])^2] + x*h[(1 + Sqrt[1 + x])^2]"),
+    ("Collect[x (1+1/Sqrt[1+x]),x,h]", "x*h[1 + 1/Sqrt[1 + x]]"),
+    ("Collect[x/(1+Sqrt[x]),x,h]", "x/(1 + Sqrt[x])"),
+    ("Collect[(1+Sqrt[1+E^x])^2 E^x,E^x,h]", "E^x*h[(1 + Sqrt[1 + E^x])^2]"),
+    ("Collect[x (a+1/Sqrt[1+x])+c,x,h]", "c + x*(a + 1/Sqrt[1 + x])"),
+    -- a power that is another form
+    ("Collect[a x^(1+n)+b x,{x,x^(1+n)},h]", "x^(1 + n)*h[a] + x*h[b]"),
+    ("Collect[a x^(1+n)+b x^2,_Power,h]", "x^(1 + n)*h[a] + x^2*h[b]"),
+    ("Collect[x^(1-n)+x^n y,{x^n,y},h]", "x^n*y*h[1] + h[x]/x^n"),
     ("Apart[(3 x^2)/(2 x^2-2)]", "3/2 + 3/(4*(-1 + x)) - 3/(4*(1 + x))")
   ]
 

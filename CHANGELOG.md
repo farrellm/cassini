@@ -4,6 +4,16 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* `Expand` and `Collect` distribute the exponent of a power that expanding makes, as `ExpandAll` does,
+  so `Expand[(y + x^(1 + n))^2 - x^(2 + 2 n)]` is `2 x^(1 + n) y + y^2`, where `x^(2 (1 + n))` was left
+  and did not cancel (DESIGN.md §4.12, regression 0231).
+* `Collect` keeps a factor of a product whole that has the form only under a root, as in WL, so
+  `Collect[x (1 + Sqrt[1 + x])^2, x, h]` is `x h[(1 + Sqrt[1 + x])^2]`, where the square was expanded,
+  and `Collect[x (a + b)/Sqrt[1 + x], x, h]` is `x h[(a + b)/Sqrt[1 + x]]`, where the input came back
+  without `h` (DESIGN.md §4.12, regression 0232).
+* `Collect` finds a symbolic power that is a later form as that form, as in WL, so
+  `Collect[a x^(1 + n) + b x, {x, x^(1 + n)}, h]` is `x^(1 + n) h[a] + x h[b]`, where the first form was
+  taken out of it (DESIGN.md §4.12, regression 0233).
 * `FreeQ` finds a form in a run of a `Flat` head's arguments, as in WL, so `FreeQ[a + b + c, a + c]`
   and `FreeQ[a b c, a _]` are `False`, where they were `True` (DESIGN.md §4.5.3, regression 0228).
 * `Collect` tells a power of the form that the input has from one that expanding makes, as in WL, so

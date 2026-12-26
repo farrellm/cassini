@@ -511,3 +511,12 @@ polynomial 24 D8
 0230-collect-takes-the-whole-part-of-a-fraction-in-a-symbolic-exponent 3 Mathics3
 0230-collect-takes-the-whole-part-of-a-fraction-in-a-symbolic-exponent 4 Mathics3
 0230-collect-takes-the-whole-part-of-a-fraction-in-a-symbolic-exponent 5 Mathics3
+# Mathics3: Collect applies h to the 0 of a group that cancels, expands a
+# factor with the form only under a root, and takes E^x for E^(x + y); WL 15.0.1
+# gives this evaluator's answers (through the Wolfram Cloud MCP, 2026-12-25, as
+# the cases say).
+0231-expand-and-collect-cancel-a-power-expanding-makes 2 Mathics3
+0231-expand-and-collect-cancel-a-power-expanding-makes 3 Mathics3
+0232-collect-keeps-a-factor-with-the-form-only-under-a-root 1 Mathics3
+0232-collect-keeps-a-factor-with-the-form-only-under-a-root 2 Mathics3
+0233-collect-finds-a-later-form-in-a-symbolic-power 2 Mathics3

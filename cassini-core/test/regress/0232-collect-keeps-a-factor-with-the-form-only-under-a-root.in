@@ -1,0 +1,3 @@
+(* A factor with the form only under a root is a coefficient of a product, where it was expanded, or stopped the collection. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-25. *)
+Collect[Times[x, Power[Plus[1, Power[Plus[1, x], Rational[1, 2]]], 2]], x, h]
+Collect[Times[x, Plus[a, b], Power[Plus[1, x], Rational[-1, 2]]], x, h]

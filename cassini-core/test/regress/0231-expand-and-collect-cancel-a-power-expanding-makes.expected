@@ -1,0 +1,3 @@
+Out[1]: Plus[Times[2, Power[x, Plus[1, n]], y], Power[y, 2]]
+Out[2]: Plus[Times[h[Times[2, Power[x, Plus[1, n]]]], y], Times[h[1], Power[y, 2]]]
+Out[3]: Plus[h[Plus[Times[3, Power[x, Plus[3, Times[2, n]]], y], Times[3, Power[x, Plus[Rational[3, 2], n]], Power[y, 2]], Power[y, 3]]], Times[h[1], x]]
