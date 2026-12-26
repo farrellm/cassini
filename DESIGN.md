@@ -1953,7 +1953,9 @@ and `1·x` are **not** ASAEs, while `(x·y)^(1/2)` and `(x^(1/2))^(1/2)` are.
   `x^(2 a + 2 b)` for the square (added 2026-12-25, regression 0234). It goes one level deep and only
   where the exponent is a sum: `(x^(c (a + b)))^2` is `x^(2 c (a + b))`, and an exponent written
   `2 (a + b)` stays, in both. `isASAE` is unchanged, and admits either form. D29's `-1` is not
-  touched: `x^(-(a + b))` as written still stays here.
+  touched: `x^(-(a + b))` as written still stays here. But an integer power of a power distributes a
+  `-1` over a sum in the exponent, before and after multiplying: the square of `x^(a + (c + d)/2)` is
+  `x^(2 a + c + d)`, and `x^(-2 a - (c + d))` would not cancel it.
 
 **And one divergence from WL, kept because it is Cohen's:** `-1` does not distribute over a
 sum (`-(c + d)` stays). WL distributes `-1`, and the corpus shows it; it leaves any other number
@@ -3296,8 +3298,11 @@ builtins and `isZero`:
 - **A power whose exponent is an integer multiple of a symbolic one is a power of one generalized
   variable**: `E^(2 x)` is `(E^x)^2` and `E^(-x)` is `(E^x)^-1`. `(b^e)^k = b^(k e)` holds for every
   principal power, so this is sound for `isZero`, and it is what lets
-  `Cancel[(E^(2 x) + 2 E^x + 1)/(E^x + 1)]` be `1 + E^x`, as in WL and SymPy. A rational multiple is
-  not read this way yet: `x` is not `(x^(1/2))^2` (D55).
+  `Cancel[(E^(2 x) + 2 E^x + 1)/(E^x + 1)]` be `1 + E^x`, as in WL and SymPy. A sum is such a multiple
+  where its terms' coefficients are integers with a common factor, or are all negative: `x^(2 a + 2 b)`
+  is `(x^(a + b))^2` and `x^(-a - b)` is `(x^(a + b))^-1`, the forms §4.6 gives an integer power of
+  `x^(a + b)` (regression 0235). A rational multiple is not read this way yet: `x` is not
+  `(x^(1/2))^2` (D55).
 
 ### 5.2 Representations
 

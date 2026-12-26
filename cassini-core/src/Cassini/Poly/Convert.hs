@@ -166,7 +166,13 @@ variablesBy readable = Multi.vars . Set.toAscList . go
 -- | A power whose exponent is an integer multiple of a symbolic one,
 -- @b^(k e)@, as @(b^e, k)@, for @|k| ≥ 2@ and for @k = −1@: @E^(2 x)@ is
 -- @(E^x)^2@, which holds for every principal power, so @E^(2 x)@ and @E^x@
--- are one generalized variable, as they are to WL's @Cancel@.
+-- are one generalized variable, as they are to WL's @Cancel@. A sum is a
+-- multiple where its terms' coefficients are integers with a common factor,
+-- or are all negative: automatic simplification writes @(x^(a + b))^2@ as
+-- @x^(2 a + 2 b)@ and its inverse as @x^(-a - b)@ (DESIGN.md §4.6).
+--
+-- >>> symbolicPower (Power x (Plus [Int_ (-2), Times [Int_ (-2), y]]))
+-- Just (Power[x, Plus[1, y]],-2)
 symbolicPower :: Expr -> Maybe (Expr, Integer)
 symbolicPower = \case
   Call p [b, Call t (Int_ k : rest)]
@@ -176,7 +182,25 @@ symbolicPower = \case
       k /= 1,
       not (null rest) ->
         Just (Power b (case rest of [e] -> e; _ -> Times rest), k)
+  Power b (Plus ts) -> do
+    let parts = map splitNumber ts
+        cs = map fst parts
+        common = if all ((== 1) . denominator) cs then foldl' gcd 0 (map numerator cs) else 1
+        k = if all (< 0) cs then negate common else common
+    guard (k /= 1)
+    -- a sum left with no coefficient would nest in the exponent's
+    guard (not (any (\(c, m) -> c == fromInteger k && isSum m) parts))
+    Just (Power b (Plus [scaled (c / fromInteger k) m | (c, m) <- parts]), k)
   _ -> Nothing
+  where
+    isSum = \case
+      Plus _ -> True
+      _ -> False
+    scaled c m
+      | m == Int_ 1 = mkRational c
+      | c == 1 = m
+      | Times fs <- m = Times (mkRational c : fs)
+      | otherwise = Times [mkRational c, m]
 
 -- | The generalized variables of an expression read as a rational function
 -- (Cohen §6.5): as 'variables', but the base's for a power with any

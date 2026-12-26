@@ -231,7 +231,7 @@ fraction pick e = pure $ case args e of
           s == sPlus,
           any negative ts ->
             let (neg, pos) = partition negative ts
-             in (if null pos then Nothing else Just (Power b (Plus pos)), Just (Power b (Times [Int_ (-1), Plus neg])))
+             in (if null pos then Nothing else Just (Power b (Plus pos)), Just (Power b (Plus [Times [Int_ (-1), t] | t <- neg])))
       _ -> (Just f, Nothing)
     negative = \case
       Num n -> toRational' n < 0

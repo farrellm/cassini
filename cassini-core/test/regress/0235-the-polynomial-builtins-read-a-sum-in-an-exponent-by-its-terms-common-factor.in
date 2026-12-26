@@ -1,0 +1,8 @@
+(* x^(2 a + 2 b) is (x^(a + b))^2 to the polynomial builtins, and x^(-a - b) its reciprocal, as x^(2 (a + b)) and x^(-(a + b)) are, and Denominator negates a sum in an exponent term by term. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-26. *)
+Factor[Plus[Power[Power[x, Plus[a, b]], 2], Times[2, Power[x, Plus[a, b]]], 1]]
+PolynomialGCD[Plus[Power[Power[x, Plus[1, n]], 2], -1], Plus[Power[x, Plus[1, n]], -1]]
+Cancel[Times[Plus[Power[Power[E, Plus[a, x]], 2], -1], Power[Plus[Power[E, Plus[a, x]], -1], -1]]]
+Factor[Plus[1, Power[Power[x, Plus[a, b]], -1]]]
+Factor[Plus[-1, Power[x, Plus[Times[4, a], Times[2, b]]]]]
+Denominator[Times[y, Power[Power[x, Plus[a, b]], -1]]]
+Denominator[Times[y, Power[Power[x, Plus[a, b]], -2]]]

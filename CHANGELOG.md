@@ -8,6 +8,9 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   `x^(a + b)/x^(a + b)` is 1, where it was `x^(a + b - (a + b))`, and `(x^(a + b))^2` is
   `x^(2 a + 2 b)`, where it was `x^(2 (a + b))` (DESIGN.md §4.6, regression 0234). Nine more Rubi
   problems are solved, whose answers it could not decide.
+* The polynomial builtins read `x^(2 a + 2 b)` as `(x^(a + b))^2` and `x^(-a - b)` as its reciprocal, as
+  in WL, so `Factor[x^(2 a + 2 b) - 1]` is `(x^(a + b) - 1) (x^(a + b) + 1)`, where it was its input; and
+  `Denominator[x^(-a - b)]` is `x^(a + b)`, where it was `x^(-(-a - b))` (DESIGN.md §5.1, regression 0235).
 * `Expand` and `Collect` distribute the exponent of a power that expanding makes, as `ExpandAll` does,
   so `Expand[(y + x^(1 + n))^2 - x^(2 + 2 n)]` is `2 x^(1 + n) y + y^2`, where `x^(2 (1 + n))` was left
   and did not cancel (DESIGN.md §4.12, regression 0231).

@@ -22,7 +22,10 @@
 --   multiplies such constants together, which ASAE-4-2 requires.
 -- * SINTPOW-4 makes the exponent @s·n@ a product. Where @s@ is a sum,
 --   'simplifyIntPower' multiplies it term by term, as WL does, so that
---   @x^(a+b)@ and its inverse, @x^(-a-b)@, cancel.
+--   @x^(a+b)@ and its inverse, @x^(-a-b)@, cancel. A negated sum in @s@ or
+--   in the result is distributed too, as WL has it: the square of
+--   @x^(a+(c+d)/2)@ is @x^(2a+c+d)@, and its inverse square has to be
+--   @x^(-2a-c-d)@, not @x^(-2a-(c+d))@, for the two to cancel.
 --
 -- And one repair, because ASAE-4-3 and ASAE-5-3 require it: SPRDREC-1-3
 -- can collect two powers of a product into the product itself, and the
@@ -178,10 +181,11 @@ simplifyIntPower v n = case v of
   App _ as
     | KPower <- exprKind v,
       [r, s] <- V.toList as -> do
-        p <- case s of
-          -- a sum term by term, as WL does (see the module header)
-          App _ ts | isSum s -> traverse (times n) ts >>= simplifySum
-          _ -> times n s
+        -- a sum term by term, as WL does (see the module header)
+        s' <- negatedTerms s
+        p <- case s' of
+          App _ ts | isSum s' -> traverse (times n) ts >>= simplifySum >>= negatedTerms
+          _ -> times n s'
         case p of
           Int_ m -> simplifyIntPower r m
           _ -> Right (Power r p)
@@ -191,6 +195,14 @@ simplifyIntPower v n = case v of
   _ -> Right (Power v (Int_ n))
   where
     times k u = simplifyProduct (V.fromList [u, Int_ k])
+    -- -(c + d), alone or a term of a sum, as -c - d
+    negatedTerms u = case u of
+      Times [Int_ (-1), App _ ts] | isNegatedSum u -> traverse (times (-1)) ts >>= simplifySum
+      App _ ts | isSum u, any isNegatedSum ts -> traverse negatedTerms ts >>= simplifySum
+      _ -> Right u
+    isNegatedSum = \case
+      Times [Int_ (-1), t] -> isSum t
+      _ -> False
 
 -- | Cohen's @Simplify_product@ (SPRD), on operands already simplified.
 simplifyProduct :: V.Vector Expr -> Either Undefined Expr
