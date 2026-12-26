@@ -121,6 +121,12 @@ simplificationExamples =
       testCase "0^-1 is undefined: division by zero" $ simplify (power (int 0) (int (-1))) @?= Left DivisionByZero,
       testCase "0^0 is undefined" $ simplify (power (int 0) (int 0)) @?= Left ZeroToZero,
       testCase "0^x stays, as in WL (a departure from SPOW-2)" $ simplify (power (int 0) x) @?= Right (power (int 0) x),
+      testCase "an integer multiplies a sum in an exponent term by term: (x^(a+b))^2 → x^(2a+2b) (a departure from SINTPOW-4)" $
+        simplify (power (power x (plus [a, b])) (int 2)) @?= Right (power x (plus [times [int 2, a], times [int 2, b]])),
+      testCase "x^(a+b)·(x^(a+b))^-1 → 1" $
+        simplify (times [power x (plus [a, b]), power (power x (plus [a, b])) (int (-1))]) @?= Right (int 1),
+      testCase "a sum among an exponent's factors stays: (x^(c·(a+b)))^2 → x^(2·(a+b)·c)" $
+        simplify (power (power x (times [c, plus [a, b]])) (int 2)) @?= Right (power x (times [int 2, plus [a, b], c])),
       testCase "a merged radical joins the coefficient: 3·2^(1/2)·2^(1/2) → 6" $
         simplify (times [int 3, power (int 2) half, power (int 2) half]) @?= Right (int 6),
       testCase "powers of a product collect into its factors: c·(a·b)^(1/2)·(a·b)^(1/2) → a·b·c" $

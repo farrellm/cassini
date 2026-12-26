@@ -9,7 +9,7 @@
 -- its Exercise 7, written here as the product ones are, with @term@ and
 -- @const@ in place of @base@ and @exponent@).
 --
--- Two departures, each because WL's semantics require it:
+-- Three departures, each because WL's semantics require it:
 --
 -- * SPOW-2 calls @0^w@ 'Undefined' for every @w@ that is not a positive
 --   number. Here it applies only to numeric @w@, and @0^x@ stays as it is,
@@ -20,6 +20,9 @@
 --   radicals of one base can merge to a constant behind an existing
 --   coefficient (@3·2^(1/2)·2^(1/2)@ gives @[3, 2]@). 'simplifyProduct'
 --   multiplies such constants together, which ASAE-4-2 requires.
+-- * SINTPOW-4 makes the exponent @s·n@ a product. Where @s@ is a sum,
+--   'simplifyIntPower' multiplies it term by term, as WL does, so that
+--   @x^(a+b)@ and its inverse, @x^(-a-b)@, cancel.
 --
 -- And one repair, because ASAE-4-3 and ASAE-5-3 require it: SPRDREC-1-3
 -- can collect two powers of a product into the product itself, and the
@@ -175,7 +178,10 @@ simplifyIntPower v n = case v of
   App _ as
     | KPower <- exprKind v,
       [r, s] <- V.toList as -> do
-        p <- simplifyProduct (V.fromList [s, Int_ n])
+        p <- case s of
+          -- a sum term by term, as WL does (see the module header)
+          App _ ts | isSum s -> traverse (times n) ts >>= simplifySum
+          _ -> times n s
         case p of
           Int_ m -> simplifyIntPower r m
           _ -> Right (Power r p)
@@ -183,6 +189,8 @@ simplifyIntPower v n = case v of
   App _ as | KProduct <- exprKind v -> traverse (`simplifyIntPower` n) as >>= simplifyProduct
   -- SINTPOW-6
   _ -> Right (Power v (Int_ n))
+  where
+    times k u = simplifyProduct (V.fromList [u, Int_ k])
 
 -- | Cohen's @Simplify_product@ (SPRD), on operands already simplified.
 simplifyProduct :: V.Vector Expr -> Either Undefined Expr

@@ -520,3 +520,8 @@ polynomial 24 D8
 0232-collect-keeps-a-factor-with-the-form-only-under-a-root 1 Mathics3
 0232-collect-keeps-a-factor-with-the-form-only-under-a-root 2 Mathics3
 0233-collect-finds-a-later-form-in-a-symbolic-power 2 Mathics3
+# Mathics3 distributes 2 over a sum in an exponent as written, and its Collect
+# groups by no symbolic power; WL 15.0.1 gives this evaluator's answers (through
+# the Wolfram Cloud MCP, 2026-12-25, as the case says).
+0234-an-integer-power-of-a-power-multiplies-a-sum-in-its-exponent-term-by-term 6 Mathics3
+0234-an-integer-power-of-a-power-multiplies-a-sum-in-its-exponent-term-by-term 7 Mathics3
