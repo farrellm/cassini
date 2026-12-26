@@ -6224,10 +6224,11 @@ whose undecided fell from 90 to 9, one in folder 0 (`(a x + b)/(1 + x^2)`, D57) 
 Two of the 83, checked again in WL 15.0.1 by `FullSimplify` of `D` of the answer minus the
 integrand, are 0 there too. The second kind remains.
 
-**From 2026-12-25** the ratchet holds 9,187, and folder 1 has no undecided problem. Its last nine were
+**From 2026-12-25** the ratchet holds 9,188, and folder 1 has no undecided problem. Its last nine were
 symbolic powers such as `x^m (a + b x^(2 + 2 m))^3`, whose answers had exponents such as
 `1 + m + 2 (2 + 2 m)`, which did not cancel against the integrand's. SINTPOW-4's departure (§4.6)
-writes `5 + 5 m`.
+writes `5 + 5 m`. One more, in folder 4, is `∫ Sec[c + d x]^2 Sin[c + d x]^2 (a + a Sin[c + d x])^2`,
+which takes about five seconds, so only some runs solved it before the ratchet's limit applied to it.
 
 The Wolfram documentation corpus (§7.9), extracted from 14.1, gains ten cases: the integration
 examples of `Sin`, `Cos`, `Tan`, `Exp` and `Log`, `Integrate`'s first basic example, and four

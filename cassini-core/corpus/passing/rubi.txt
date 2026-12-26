@@ -7354,6 +7354,7 @@ rubi/4_Trig_functions/4.1_Sine/4.1.2.2_(g_cos)^p_(a+b_sin)^m_(c+d_sin)^n/755
 rubi/4_Trig_functions/4.1_Sine/4.1.2.2_(g_cos)^p_(a+b_sin)^m_(c+d_sin)^n/756
 rubi/4_Trig_functions/4.1_Sine/4.1.2.2_(g_cos)^p_(a+b_sin)^m_(c+d_sin)^n/757
 rubi/4_Trig_functions/4.1_Sine/4.1.2.2_(g_cos)^p_(a+b_sin)^m_(c+d_sin)^n/758
+rubi/4_Trig_functions/4.1_Sine/4.1.2.2_(g_cos)^p_(a+b_sin)^m_(c+d_sin)^n/760
 rubi/4_Trig_functions/4.1_Sine/4.1.2.2_(g_cos)^p_(a+b_sin)^m_(c+d_sin)^n/761
 rubi/4_Trig_functions/4.1_Sine/4.1.2.2_(g_cos)^p_(a+b_sin)^m_(c+d_sin)^n/762
 rubi/4_Trig_functions/4.1_Sine/4.1.2.2_(g_cos)^p_(a+b_sin)^m_(c+d_sin)^n/763
