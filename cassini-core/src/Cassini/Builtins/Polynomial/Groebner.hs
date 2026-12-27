@@ -67,7 +67,7 @@ import Cassini.Core.Symbol (sList, sRule, sRuleDelayed, systemSymbol)
 import Cassini.Eval.Kernel (Kernel)
 import Cassini.Groebner (divideChecked, groebnerBasisChecked)
 import Cassini.Number.Integer (isProbablePrime)
-import Cassini.Poly.Convert (exponentTerms, fromPolynomial, toPolynomial, variables)
+import Cassini.Poly.Convert (exponentTerms, fromPolynomial, symbolicRoot, toPolynomial, variables)
 import Cassini.Poly.Fraction (Frac)
 import Cassini.Poly.Fraction qualified as Frac
 import Cassini.Poly.GCD (rationalContent, rationalGcd)
@@ -147,14 +147,18 @@ difference = \case
   e -> e
 
 -- | The variables a list names, each a generalized variable of itself:
--- @x@ or @Sin[x]@, not @x^2@ or @3@. A negative power of @x^(a + b)@ is one
--- too, as in WL 15.0.1: @x^(-2 a - 2 b)@, though alone it is read as the
--- square of @x^(-a - b)@.
+-- @x@ or @Sin[x]@, not @x^2@ or @3@. Any power whose exponent is a sum is one
+-- too, as in WL 15.0.1: @x^(2 a + 2 b)@ and @x^(-2 a - 2 b)@, though not named
+-- they are read as the squares of @x^(a + b)@ and @x^(-a - b)@.
 variableList :: Expr -> Maybe [Expr]
 variableList e = do
   let vs = listElements e
-  guard (all (\v -> varList (variables v) == [v] || isDenominator v && not (tiedReciprocal v)) vs)
+  guard (all (\v -> varList (variables v) == [v] || hasSumExponent v) vs)
   pure vs
+  where
+    hasSumExponent = \case
+      Power _ (Plus _) -> True
+      _ -> False
 
 -- | The generalized variables of the expressions that are neither given nor
 -- what a given one is a power of, in canonical order.
@@ -311,7 +315,7 @@ basis :: Options -> [Expr] -> [Expr] -> [Expr] -> Maybe Expr
 basis opts ps given eliminated = withOrder opts.oOrder $ \(_ :: Proxy ord) -> do
   let named = eliminated <> given
       others = othersOf named ps
-  guard (basisReadable eliminated ps)
+  guard (basisReadable eliminated ps && not (besideItsBase named))
   let layout = Multi.vars (named <> others)
       eliminating :: (Field k, Eq k) => [Multi Expr ord k] -> Maybe [Multi Expr ord k]
       eliminating = fmap (filter (all (`notElem` eliminated) . Multi.occurring)) . groebnerBasisChecked layout
@@ -335,6 +339,12 @@ basisReadable eliminated ps =
     && not (relatedPowers (eliminated <> ps))
     && not (hasList ps)
 
+-- | Whether a named variable is a multiple, such as @x^(2 a + 2 b)@, beside
+-- another power of its base: read as independent they would lose the
+-- relation, as 'relatedPowers' has it for the polynomials' own variables.
+besideItsBase :: [Expr] -> Bool
+besideItsBase named = or [related v w | v <- named, maybe False ((> 1) . snd) (symbolicRoot v), w <- named, w /= v]
+
 -- | The basis over ℚ of the constant symbols, which WL 15.0.1 takes to be
 -- independent: @{Degree x - 1, Pi x - 180}@ is @{1}@ there. Its written
 -- form depends on the path its computation took, so that @{Pi x - Pi, 1 - x}@
@@ -349,7 +359,7 @@ constantBasis opts ps given eliminated constants = withOrder opts.oOrder $ \(_ :
   let named = eliminated <> given <> filter (`notElem` constants) (othersOf (eliminated <> given) ps)
       free = all (`notElem` eliminated) . Multi.occurring
   -- with no variable WL returns the constants as they are: {Pi} is {Pi}
-  guard (isNothing opts.oModulus && basisReadable eliminated ps && not (null named))
+  guard (isNothing opts.oModulus && basisReadable eliminated ps && not (besideItsBase named) && not (null named))
   guard (all (`notElem` constants) named)
   polys :: [Multi Expr ord Q] <- traverse (toPolynomial (Multi.vars (named <> constants))) ps
   guard (not (any (parameterTooLarge constants) polys))

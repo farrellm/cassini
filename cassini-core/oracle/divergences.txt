@@ -527,3 +527,8 @@ polynomial 24 D8
 # gives this evaluator's answer (through the Wolfram Cloud MCP, 2026-12-26, as
 # the case says).
 0239-coefficient-exponent-and-collect-find-a-form-written-as-a-multiple-of-a-sum 4 Mathics3
+# Mathics3's Collect finds no form that is a product with a symbolic power in
+# it; WL 15.0.1 gives this evaluator's answers (through the Wolfram Cloud MCP,
+# 2026-12-27, as the case says).
+0246-collect-finds-a-product-form-with-a-multiple-of-a-sum-in-an-exponent 1 Mathics3
+0246-collect-finds-a-product-form-with-a-multiple-of-a-sum-in-an-exponent 3 Mathics3

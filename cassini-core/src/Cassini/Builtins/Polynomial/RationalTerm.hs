@@ -384,7 +384,7 @@ cancel e = case e of
   Call p _ | p == sPower -> pure e
   _ ->
     let r0 = snd (readTerm False vs e)
-     in case cancelFactors r0 of
+     in case cancelFactors r0 >>= cancelReciprocals of
           Right r | not (untouched r0 r) -> pure (writeRat r)
           Right _ -> pure e
           Left _ -> (Sum 1, e)
@@ -399,6 +399,22 @@ cancel e = case e of
       Power b (Int_ _) -> b
       f | Just (v, _) <- symbolicRoot f -> v
       f -> f
+    -- readTerm puts a factor x^(-a - b) below the line, as x^(a + b); where a
+    -- sum has it as a variable of its own, it is above the line, and cancels
+    -- with that sum
+    cancelReciprocals r
+      | null moved = Right r
+      | otherwise = cancelFactors r' <&> \c -> if untouched r' c then r else c
+      where
+        (moved, rDen') = partitionWith asReciprocal r.rDen
+        r' = r {rNum = r.rNum <> moved, rDen = rDen'}
+    asReciprocal (f, k) = case symbolicReciprocal f.fExpr of
+      Just v | v `elem` reciprocals -> Left (Factor v (toPolynomial vs v) False, k)
+      _ -> Right (f, k)
+    symbolicReciprocal = \case
+      Power _ (Num _) -> Nothing
+      v@(Power _ _) -> Just (reciprocalPower v)
+      _ -> Nothing
 
 -- | The terms of a sum over one denominator: the least common multiple of
 -- their denominators, over a coprime basis of the denominators' factors;

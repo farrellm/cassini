@@ -4294,7 +4294,9 @@ canonical order is positive.
   (`(3 (1 + x))/2`), and `-1` times a single sum is written as the negated sum, as WL's evaluator
   writes it, since this one keeps `-(1 + x)` (D29). A sum in it is not put over one denominator, so
   the reciprocal of a symbolic power there is a variable of its own, where §5.1 reads it through its
-  base: `Cancel[(x^(-a - b) y + y)/(x^(-a - b) + 1)]` is `y` (regression 0238).
+  base: `Cancel[(x^(-a - b) y + y)/(x^(-a - b) + 1)]` is `y` (regression 0238). A factor that is such a
+  reciprocal is read through its base first, and what is left of it then as that variable, so that it
+  cancels with the sum: `Cancel[x^(-a - b) y/(x^(-a - b) y + x^(-a - b) z)]` is `y/(y + z)` (regression 0245).
 - **`Together`** puts a sum over the least common multiple of its terms' denominators, written over a
   coprime basis of their factors by GCD refinement, never by factoring:
   `Together[a/(x^2 - 1) + b/(x - 1)]` has the denominator `(-1 + x) (1 + x)`. The numerator is
@@ -4305,7 +4307,8 @@ canonical order is positive.
   discriminant of a non-zero constant `c` is `1/c^2`, WL's answer outside the polynomial ring.
 - **A form that is a symbolic power** is compared, by `Coefficient`, `Exponent` and `Collect`, with the
   numbers in its exponent distributed: `x^(2 (a + b))` finds the `x^(2 a + 2 b)` that `(x^(a + b))^2`
-  is (§4.6), and `Collect` writes it so, as in WL 15.0.1 (regression 0239).
+  is (§4.6), and `Collect` writes it so, as in WL 15.0.1 (regression 0239). A product form of `Collect`'s is
+  found only as it is written, exponents too (regression 0246).
 - **`Coefficient`** and **`Exponent`** read the expansion's terms; a denominator containing the form
   leaves `Exponent` unevaluated, and any other factor is a coefficient. A symbolic power, `E^(-x)`, is
   such a denominator only as a whole term: `Exponent[x^2 E^(-x), x]` is 2 (regression 0242). `Exponent[0, x, h]` is `h[]`,
@@ -4431,7 +4434,9 @@ WL has that they do not, each left unevaluated:
   `GroebnerBasis[{x^(-a - b) + y, x^(-2 a - 2 b) - 2}]` is `{-2 + y^2, x^(-a - b) + y}`, where WL
   15.0.1 keeps the two as independent variables, `{-2 + x^(-2 a - 2 b), x^(-a - b) + y}`. The
   relation is an identity, `(x^s)^2 = x^(2 s)`, so WL's form only misses `y^2 = 2`, and reading them
-  apart would take an exception to the reading `Factor` needs (regression 0244). WL's
+  apart would take an exception to the reading `Factor` needs (regression 0244). A multiple that is
+  named is a variable of its own, `x^(2 a + 2 b)` too, as in WL (regression 0247), but `GroebnerBasis`
+  reads none named beside `x^(a + b)`, whose square it is. WL's
   `PolynomialReduce` reads a reciprocal that is not among the
   variables given, and whose base no other variable is a power of, as a coefficient of its own,
   and so does this: `PolynomialReduce[1/x + y, {y - 1}, {y}]` is `{{1}, 1 + x^(-1)}`. Without

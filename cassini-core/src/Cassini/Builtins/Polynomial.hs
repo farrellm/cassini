@@ -239,9 +239,14 @@ collectRule e = case args e of
     -- a form with a held argument, as Hold[x] has, is still found in it
     collectShielded h fs = \case
       Call _ (x : bs) -> do
-        forms <- zipWithM (\form b -> traverse (\(u, (_, k)) -> (,k) <$> distributedFor u u) (zip (args b) form)) fs bs
+        forms <- zipWithM (\form b -> distributedForm (zip (args b) (map snd form))) fs bs
         collect h forms x
       u -> Right u
+    -- a product is found only as it is written, so its bases stay so:
+    -- Collect[x^(2 (a + b)) y, x^(2 (a + b)) y, h] is x^(2 (a + b)) y h[1]
+    distributedForm = \case
+      [(u, k)] -> (\v -> [(v, k)]) <$> distributedFor u u
+      form -> Right form
 
 -- | The forms a @Collect@ variable stands for, those of each element of a
 -- list apart.

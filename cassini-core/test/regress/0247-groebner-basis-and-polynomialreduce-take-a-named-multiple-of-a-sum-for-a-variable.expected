@@ -1,0 +1,5 @@
+Out[1]: List[Plus[-2, y], Plus[-2, Power[x, Plus[Times[2, a], Times[2, b]]]]]
+Out[2]: List[Plus[-2, y]]
+Out[3]: List[List[y], y]
+Out[4]: List[List[Power[x, Plus[Times[2, a], Times[2, b]]]], Plus[1, Power[x, Plus[Times[2, a], Times[2, b]]]]]
+Out[5]: GroebnerBasis[List[Plus[Power[x, Plus[Times[2, a], Times[2, b]]], Times[-1, y]], Plus[Power[x, Plus[a, b]], Times[-1, z]]], List[y, z], List[Power[x, Plus[Times[2, a], Times[2, b]]], Power[x, Plus[a, b]]]]

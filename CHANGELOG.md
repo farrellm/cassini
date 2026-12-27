@@ -4,6 +4,15 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* `GroebnerBasis` and `PolynomialReduce` still take `x^(2 a + 2 b)` for a variable where it is named, as in WL, now
+  that it is read as the square of `x^(a + b)`: `GroebnerBasis[{x^(2 a + 2 b) - y, y - 2}, {x^(2 a + 2 b), y}]` is
+  `{-2 + y, -2 + x^(2 a + 2 b)}` (DESIGN.md §6.5, regression 0247).
+* `Cancel` still cancels a factor `x^(-a - b)` with a sum that has it in every term, as in WL, now that it reads
+  the factor as a reciprocal, and cancels `E^(-x)` so too: `Cancel[E^-x y/(E^-x y + E^-x z)]` is `y/(y + z)`,
+  where it was its input (DESIGN.md §6.5, regression 0245).
+* `Collect` still finds a form that is a product with `x^(2 (a + b))` in it as it is written, as in WL, so
+  `Collect[x^(2 (a + b)) z + x^c, x^(2 (a + b)) z, h]` is `x^(2 (a + b)) z h[1] + h[x^c]`
+  (DESIGN.md §6.5, regression 0246).
 * `GroebnerBasis` reads `x^(-2 a - 2 b)` as the square of `x^(-a - b)`, which WL does not, so
   `GroebnerBasis[{x^(-a - b) + y, x^(-2 a - 2 b) - 2}]` is `{-2 + y^2, x^(-a - b) + y}`
   (DESIGN.md §6.5, regression 0244).

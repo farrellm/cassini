@@ -1,0 +1,6 @@
+(* x^(2 a + 2 b) named as a variable is one, though not named it is the square of x^(a + b). WL 15.0.1 gives each answer here but the last, checked through the Wolfram Cloud MCP on 2026-12-27. The last names x^(a + b) too, where WL reads the two as independent and gives {}; this leaves it unevaluated, since y is z^2. *)
+GroebnerBasis[List[Plus[Power[x, Plus[Times[2, a], Times[2, b]]], Times[-1, y]], Plus[y, -2]], List[Power[x, Plus[Times[2, a], Times[2, b]]], y]]
+GroebnerBasis[List[Plus[Power[x, Plus[Times[2, a], Times[2, b]]], Times[-1, y]], Plus[y, -2]], List[y], List[Power[x, Plus[Times[2, a], Times[2, b]]]]]
+PolynomialReduce[Times[Power[x, Plus[Times[2, a], Times[2, b]]], y], List[Plus[Power[x, Plus[Times[2, a], Times[2, b]]], -1]], List[Power[x, Plus[Times[2, a], Times[2, b]]]]]
+PolynomialReduce[Plus[Times[Power[x, Plus[Times[2, a], Times[2, b]]], y], 1], List[Plus[y, -1]], List[Power[x, Plus[Times[2, a], Times[2, b]]], y]]
+GroebnerBasis[List[Plus[Power[x, Plus[Times[2, a], Times[2, b]]], Times[-1, y]], Plus[Power[x, Plus[a, b]], Times[-1, z]]], List[y, z], List[Power[x, Plus[Times[2, a], Times[2, b]]], Power[x, Plus[a, b]]]]
