@@ -39,8 +39,8 @@
 --
 -- An input that is no polynomial in its generalized variables leaves the
 -- call unevaluated, and so does one with a reciprocal among them, such as
--- @1/x@ or @E^(-x)@, except in @GroebnerBasis@ a power whose exponent is a
--- sum ('basisReadable'), and except as a coefficient in @PolynomialReduce@ that no
+-- @1/x@ or @E^(-x)@, except a power whose exponent is a
+-- sum ('tiedReciprocal'), and except as a coefficient in @PolynomialReduce@ that no
 -- other variable is a power of the base of, which WL 15.0.1 reads as a
 -- coefficient of its own: @PolynomialReduce[1/x + y, {y - 1}, {y}]@ is
 -- @{{1}, 1 + x^(-1)}@. @GroebnerBasis@ refuses a power with a fractional
@@ -147,17 +147,19 @@ difference = \case
   e -> e
 
 -- | The variables a list names, each a generalized variable of itself:
--- @x@ or @Sin[x]@, not @x^2@ or @3@.
+-- @x@ or @Sin[x]@, not @x^2@ or @3@. A negative power of @x^(a + b)@ is one
+-- too, as in WL 15.0.1: @x^(-2 a - 2 b)@, though alone it is read as the
+-- square of @x^(-a - b)@.
 variableList :: Expr -> Maybe [Expr]
 variableList e = do
   let vs = listElements e
-  guard (all (\v -> varList (variables v) == [v]) vs)
+  guard (all (\v -> varList (variables v) == [v] || isDenominator v && not (tiedReciprocal v)) vs)
   pure vs
 
--- | The generalized variables of the expressions that are not given, in
--- canonical order.
+-- | The generalized variables of the expressions that are neither given nor
+-- what a given one is a power of, in canonical order.
 othersOf :: [Expr] -> [Expr] -> [Expr]
-othersOf given es = Set.toAscList (Set.fromList (concatMap (varList . variables) es) Set.\\ Set.fromList given)
+othersOf given es = Set.toAscList (Set.fromList (concatMap (varList . variables) es) Set.\\ Set.fromList (given <> concatMap (varList . variables) given))
 
 -- | Whether each reciprocal among the expressions' generalized variables,
 -- such as @x^-1@ or @E^(-x)@, can be read as a coefficient of its own: only
@@ -171,13 +173,25 @@ othersOf given es = Set.toAscList (Set.fromList (concatMap (varList . variables)
 -- shows in the basis only at times: @GroebnerBasis[{1/x + y}, {y}]@ is
 -- @{x^(-1) + y}@, and @GroebnerBasis[{1/x + y, y^2 - 2}, {y}]@ is
 -- @{-1 + 2 x^2, x^(-1) - 2 x, 2 x + y}@ (through the Wolfram Cloud MCP on
--- 2026-12-17). So 'basis' reads none but those 'basisReadable' says.
+-- 2026-12-17). So 'basis' reads none but those 'basisReadable' says. A power
+-- whose exponent is a sum is no such reciprocal ('tiedReciprocal').
 loneReciprocals :: Maybe [Expr] -> [Expr] -> Bool
-loneReciprocals given es = all lone (filter isDenominator found)
+loneReciprocals given es = all lone (filter tiedReciprocal found)
   where
     named = fromMaybe [] given
     found = ordNub (named <> concatMap (varList . variables) es)
     lone r = isJust given && r `notElem` named && not (any (\v -> v /= r && related r v) found)
+
+-- | Whether a generalized variable is a reciprocal that WL 15.0.1 ties to its
+-- base's positive power: @1/x@ or @E^(-x)@, but not a power whose exponent is
+-- a sum, such as @x^(-a - b)@ or @E^(1 - x)@, which is a variable like any
+-- other: @PolynomialReduce[x^(-a - b) + x^(a + b), {y - 1}]@ is
+-- @{{0}, x^(-a - b) + x^(a + b)}@ there (through the Wolfram Cloud MCP on
+-- 2026-12-27).
+tiedReciprocal :: Expr -> Bool
+tiedReciprocal = \case
+  Power _ (Plus _) -> False
+  v -> isDenominator v
 
 -- | The first expression with a generalized variable WL calls no
 -- polynomial, with @::poly@: an equation, an inequation, a conjunction or a
@@ -314,16 +328,12 @@ basis opts ps given eliminated = withOrder opts.oOrder $ \(_ :: Proxy ord) -> do
 -- 2026-12-26).
 basisReadable :: [Expr] -> [Expr] -> Bool
 basisReadable eliminated ps =
-  not (any (any reciprocal . varList . variables) ps)
+  not (any (any tiedReciprocal . varList . variables) ps)
     && not (any (any fractionalPower . varList . variables) ps)
     -- the eliminated variables too: E^x eliminated from E^(1 + x) - y takes
     -- E^(1 + x) with it, in WL
     && not (relatedPowers (eliminated <> ps))
     && not (hasList ps)
-  where
-    reciprocal = \case
-      Power _ (Plus _) -> False
-      v -> isDenominator v
 
 -- | The basis over ℚ of the constant symbols, which WL 15.0.1 takes to be
 -- independent: @{Degree x - 1, Pi x - 180}@ is @{1}@ there. Its written

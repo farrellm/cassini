@@ -4,6 +4,16 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* `GroebnerBasis` reads `x^(-2 a - 2 b)` as the square of `x^(-a - b)`, which WL does not, so
+  `GroebnerBasis[{x^(-a - b) + y, x^(-2 a - 2 b) - 2}]` is `{-2 + y^2, x^(-a - b) + y}`
+  (DESIGN.md §6.5, regression 0244).
+* The polynomial builtins read `x^(2 (-a - b))` as a power of `x^(a + b)`, as they read `x^(-2 a - 2 b)`,
+  so `Factor[x^(2 (-a - b)) + 2 x^(-a - b) + 1]` is `x^(-2 a - 2 b) (1 + x^(a + b))^2`, as in WL
+  (DESIGN.md §5.1, regression 0241).
+* `Exponent` reads a power such as `E^(1 - x)` as a coefficient where it is not a whole term, as in WL, so
+  `Exponent[x^2 E^(1 - x), x]` and `Exponent[x^2 E^(-x), x]` are 2 (DESIGN.md §6.5, regression 0242).
+* `PolynomialReduce` still reads `x^(-a - b)` as a variable, as `GroebnerBasis` does and as in WL, so
+  `PolynomialReduce[x^(-a - b) + y, {y - 1}]` is `{{1}, 1 + x^(-a - b)}` (DESIGN.md §6.5, regression 0243).
 * `Cancel` cancels a sum with the reciprocal of a symbolic power in it, as in WL, so
   `Cancel[(E^-x y + y)/(E^-x + 1)]` is `y`, where it was its input (DESIGN.md §6.5, regression 0238).
 * `Coefficient`, `Exponent` and `Collect` find a form written as a multiple of a sum, as in WL, so

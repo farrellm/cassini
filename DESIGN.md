@@ -3303,7 +3303,8 @@ builtins and `isZero`:
   where its terms' coefficients are integers with a common factor, or its first term that is not a
   number has a negative one, which picks one of `x^(a - b)` and its inverse `x^(-a + b)` for the
   variable (regression 0237): `x^(2 a + 2 b)` is `(x^(a + b))^2` and `x^(-a - b)` is
-  `(x^(a + b))^-1`, the forms §4.6 gives an integer power of `x^(a + b)` (regression 0235). A rational
+  `(x^(a + b))^-1`, the forms §4.6 gives an integer power of `x^(a + b)` (regression 0235). The
+  reading is taken as far as it goes, so `x^(2 (-a - b))` is `(x^(a + b))^-2` too (regression 0241). A rational
   multiple is not read this way yet: `x` is not `(x^(1/2))^2` (D55).
 
 ### 5.2 Representations
@@ -4306,7 +4307,8 @@ canonical order is positive.
   numbers in its exponent distributed: `x^(2 (a + b))` finds the `x^(2 a + 2 b)` that `(x^(a + b))^2`
   is (§4.6), and `Collect` writes it so, as in WL 15.0.1 (regression 0239).
 - **`Coefficient`** and **`Exponent`** read the expansion's terms; a denominator containing the form
-  leaves `Exponent` unevaluated, and any other factor is a coefficient. `Exponent[0, x, h]` is `h[]`,
+  leaves `Exponent` unevaluated, and any other factor is a coefficient. A symbolic power, `E^(-x)`, is
+  such a denominator only as a whole term: `Exponent[x^2 E^(-x), x]` is 2 (regression 0242). `Exponent[0, x, h]` is `h[]`,
   `-Infinity` for `Max`. A non-integer power, which expanding leaves, counts its exponent times its
   base's degree, as in WL 15.0.1: `1/Sqrt[1 + x]` has `-1/2` and `(1 + x^2)^n` has `2 n`. The base is
   read as it is written, so `Sqrt[(1 + x)^2 - x^2]` has 1, and a reciprocal in it is a coefficient.
@@ -4423,7 +4425,14 @@ WL has that they do not, each left unevaluated:
   only at times (`GroebnerBasis[{1/x + y}, {y}]` is `{x^(-1) + y}`, and
   `GroebnerBasis[{1/x + y, y^2 - 2}, {y}]` is `{-1 + 2 x^2, x^(-1) - 2 x, 2 x + y}`), so
   `GroebnerBasis` reads none, but for a power whose exponent is a sum, `x^(-a - b)`, which WL's
-  does not tie to `x^(a + b)` (regression 0240, 2026-12-26). Its `PolynomialReduce` reads a reciprocal that is not among the
+  does not tie to `x^(a + b)` (regression 0240, 2026-12-26), nor does its `PolynomialReduce`
+  (regression 0243). Two negative powers of one `x^(a + b)` are related here and not in WL, by
+  decision (2026-12-27): `x^(-2 a - 2 b)` is the square of `x^(-a - b)` (§5.1), so
+  `GroebnerBasis[{x^(-a - b) + y, x^(-2 a - 2 b) - 2}]` is `{-2 + y^2, x^(-a - b) + y}`, where WL
+  15.0.1 keeps the two as independent variables, `{-2 + x^(-2 a - 2 b), x^(-a - b) + y}`. The
+  relation is an identity, `(x^s)^2 = x^(2 s)`, so WL's form only misses `y^2 = 2`, and reading them
+  apart would take an exception to the reading `Factor` needs (regression 0244). WL's
+  `PolynomialReduce` reads a reciprocal that is not among the
   variables given, and whose base no other variable is a power of, as a coefficient of its own,
   and so does this: `PolynomialReduce[1/x + y, {y - 1}, {y}]` is `{{1}, 1 + x^(-1)}`. Without
   variables given WL relates it there too, and this reads none (2026-12-17).

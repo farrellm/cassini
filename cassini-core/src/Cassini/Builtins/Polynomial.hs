@@ -44,7 +44,7 @@ import Cassini.Eval.Kernel (Kernel)
 import Cassini.Number (toRational')
 import Cassini.Pattern (isPatternFree, viewPattern)
 import Cassini.Pattern.Match (match, observeFirst)
-import Cassini.Poly.Convert (fromPolynomial, rationalVariables, symbolicPower, toPolynomial, variables)
+import Cassini.Poly.Convert (fromPolynomial, rationalVariables, symbolicRoot, toPolynomial, variables)
 import Cassini.Poly.GCD (denseDegreeLimit, rationalContent, rationalGcd, withinDenseLimit)
 import Cassini.Poly.Multi (Vars, varList)
 import Cassini.Poly.Multi qualified as Multi
@@ -391,7 +391,7 @@ mixedGCD vs f e = do
     asPower = \case
       Num _ -> Nothing
       Power b (Int_ k) -> Just (b, k)
-      x | Just (v, k) <- symbolicPower x, k < 0 -> Just (v, k)
+      x | Just (v, k) <- symbolicRoot x, k < 0 -> Just (v, k)
       x -> Just (x, 1)
     -- a base's GCDs with what is left of q, up to k of them; all k at once
     -- when q is 0, which each would leave 0
@@ -596,7 +596,9 @@ coefficientRule call = case args call of
 -- power has degree 0 there: @Exponent[Sqrt[1 + E^x], E^x]@ is 0. Any other factor counts as a
 -- coefficient, as in WL (@Exponent[1 + x^x^x, x^x, List]@ is @{0}@), except
 -- a denominator that contains the form, which leaves the call unevaluated,
--- as WL's @Exponent[(1 + x^2)/(1 + x), x]@ is. An option, WL's @Modulus@, leaves it
+-- as WL's @Exponent[(1 + x^2)/(1 + x), x]@ is. A symbolic power is such a
+-- denominator only as a whole term: @Exponent[E^(-x) + x, x]@ is unevaluated
+-- and @Exponent[x^2 E^(-x), x]@ is 2, as in WL 15.0.1. An option, WL's @Modulus@, leaves it
 -- unevaluated, where it was taken for @h@.
 exponentRule :: [Expr] -> Maybe Expr
 exponentRule = \case
@@ -619,12 +621,13 @@ exponentRule = \case
       Call p _ | p == sPlus || p == sTimes -> Nothing
       _ -> Just (basePower form)
     termExponent base k t = do
-      (symbolic, numeric) <- foldrM (classify base) ([], 0) (factorsOf t)
+      let fs = factorsOf t
+      (symbolic, numeric) <- foldrM (classify base (length fs == 1)) ([], 0) fs
       let n = mkRational (numeric / k)
       Just $ case symbolic of
         [] -> n
         ss -> Plus (n : [Times [mkRational (recip k), s] | s <- ss])
-    classify base f (ss, n) = case f of
+    classify base alone f (ss, n) = case f of
       _ | f == base -> Just (ss, n + 1)
       Power b (Num e) | b == base -> Just (ss, n + toRational' e)
       Power b s | b == base -> Just (s : ss, n)
@@ -636,7 +639,8 @@ exponentRule = \case
       Power b s ->
         degreeIn base b >>= \d -> case freeOf s base of
           True -> Just (if d == 0 then ss else Times [mkRational d, s] : ss, n)
-          False -> guard (d == 0) *> coefficient
+          -- E^(-x) is a denominator only as a whole term
+          False -> guard (d == 0) *> if alone then coefficient else Just (ss, n)
       _ -> coefficient
       where
         coefficient = (ss, n) <$ guard (not (isDenominator f && not (freeOf f base)))

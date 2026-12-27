@@ -1,3 +1,4 @@
+{-# LANGUAGE MultiWayIf #-}
 {-# LANGUAGE PatternSynonyms #-}
 
 -- | The bridge between 'Expr' and polynomials (DESIGN.md §5.1): the only
@@ -32,6 +33,7 @@ module Cassini.Poly.Convert
     splitNumber,
     nonZeroAtSample,
     symbolicPower,
+    symbolicRoot,
     reciprocalPower,
     isPolynomialGPE,
     degreeGPE,
@@ -127,7 +129,9 @@ readRational t = go
             -- inverted first, so a target with no inverses fails before it
             -- builds the power
             if n >= 0 then t.tPower r n else (\i -> t.tPower i (negate n)) =<< t.tInverse r
-          _ | Just (v, k) <- symbolicPower e -> go (Power v (Int_ k)) <|> throughReciprocal v k
+          _
+            | Just (v, k) <- symbolicRoot e ->
+                go (Power v (Int_ k)) <|> throughReciprocal v k
           _ -> Nothing
     -- where the target has no inverses, but the reciprocal is a variable
     throughReciprocal v k = do
@@ -150,7 +154,8 @@ fromPolynomial p = mkPlus (map term (Multi.toTerms p))
 -- | The generalized variables of the polynomial an expression expands to,
 -- in 'Cassini.Core.Order.compareCanonical' order: nothing for a rational,
 -- the union over the operands of a sum or a product, the base's for a
--- positive integer power, and the expression itself otherwise.
+-- positive integer power, @x^(-a - b)@ for a negative power of @x^(a + b)@,
+-- and the expression itself otherwise.
 --
 -- >>> varList (variables (Plus [Times [x, Plus [y, Int_ 1]], Power sinx (Int_ 2)]))
 -- [Sin[x],x,y]
@@ -166,7 +171,13 @@ variablesBy readable = Multi.vars . Set.toAscList . go
       Num _ -> Set.empty
       Call p ts | p == sPlus || p == sTimes -> Set.unions (map go ts)
       Power b (Int_ n) | readable n -> go b
-      _ | Just (v, k) <- symbolicPower u, readable k -> Set.singleton v
+      _
+        | Just (v, k) <- symbolicRoot u ->
+            if
+              | readable k -> Set.singleton v
+              -- x^(-2 a - 2 b) and x^(2 (-a - b)) are squares of x^(-a - b)
+              | Power _ (Plus _) <- v -> Set.singleton (reciprocalPower v)
+              | otherwise -> Set.singleton u
       _ -> Set.singleton u
 
 -- | A power whose exponent is an integer multiple of a symbolic one,
@@ -208,6 +219,16 @@ symbolicPower = \case
     isSum = \case
       Plus _ -> True
       _ -> False
+
+-- | 'symbolicPower' taken as far as it goes, where the power it leaves is a
+-- multiple itself: @x^(2 (1 - y))@ is the square of @x^(1 - y)@, which is the
+-- reciprocal of @x^(-1 + y)@, so it is that one's power −2, as
+-- @x^(2 - 2 y)@ is.
+--
+-- >>> symbolicRoot (Power sinx (Times [Int_ 2, Plus [Int_ 1, Times [Int_ (-1), y]]]))
+-- Just (Power[Sin[x], Plus[-1, y]],-2)
+symbolicRoot :: Expr -> Maybe (Expr, Integer)
+symbolicRoot u = symbolicPower u <&> \(v, k) -> maybe (v, k) (second (* k)) (symbolicRoot v)
 
 -- | A power to a symbolic exponent with every term of the exponent negated,
 -- as automatic simplification writes its reciprocal; anything else as it is.

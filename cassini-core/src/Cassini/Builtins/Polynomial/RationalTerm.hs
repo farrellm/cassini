@@ -59,7 +59,7 @@ import Cassini.Core.Expr (Expr, mkRational, mkTimes, pattern App, pattern Call, 
 import Cassini.Core.Symbol (sList, sPower, sRule, sRuleDelayed, systemSymbol)
 import Cassini.Eval.Kernel (Kernel, lookupAttributes)
 import Cassini.Number (toRational')
-import Cassini.Poly.Convert (fromPolynomial, rationalVariables, reciprocalPower, symbolicPower, toPolynomial, variables)
+import Cassini.Poly.Convert (fromPolynomial, rationalVariables, reciprocalPower, symbolicRoot, toPolynomial, variables)
 import Cassini.Poly.GCD (dispatch, gcdFits, gcdRational, rationalContent)
 import Cassini.Poly.Multi (Lex, Multi, Vars)
 import Cassini.Poly.Multi qualified as Multi
@@ -149,7 +149,7 @@ isSum = \case
 isDenominator :: Expr -> Bool
 isDenominator = \case
   Power _ (Num e) -> toRational' e < 0
-  d -> maybe False ((< 0) . snd) (symbolicPower d)
+  d -> maybe False ((< 0) . snd) (symbolicRoot d)
 
 -- | Whether an argument is an option, @lhs -> rhs@ or @lhs :> rhs@.
 isRule :: Expr -> Bool
@@ -216,7 +216,7 @@ readTerm deep vs u = foldlM add (Rat 1 [] []) (factorsOf u)
     add r f = case f of
       Num n -> pure r {rCoeff = r.rCoeff * Q (toRational' n)}
       Power b (Int_ k) -> times r . raise f k <$> base b
-      _ | Just (v, k) <- symbolicPower f, k < 0 -> times r . raise f k <$> base v
+      _ | Just (v, k) <- symbolicRoot f, k < 0 -> times r . raise f k <$> base v
       _ -> times r <$> base f
     -- past the budget the power is kept as written, an opaque factor:
     -- Cancel[(2 + 2 x)^(10^12)] is itself, as in WL, not 2^(10^12) (1 + x)^(10^12)
@@ -394,10 +394,10 @@ cancel e = case e of
     -- no polynomial in x^(a + b), and x^(-2 a - 2 b) is the square
     -- of that variable
     vs = Multi.vars (Set.toAscList (Set.fromList (Multi.varList (rationalVariables e) <> reciprocals)))
-    reciprocals = [reciprocalPower v | f <- factorsOf e, u <- Multi.varList (variables (baseOf f)), Just (v, _) <- [symbolicPower u]]
+    reciprocals = [reciprocalPower v | f <- factorsOf e, u <- Multi.varList (variables (baseOf f)), Just (v, _) <- [symbolicRoot u]]
     baseOf = \case
       Power b (Int_ _) -> b
-      f | Just (v, _) <- symbolicPower f -> v
+      f | Just (v, _) <- symbolicRoot f -> v
       f -> f
 
 -- | The terms of a sum over one denominator: the least common multiple of
