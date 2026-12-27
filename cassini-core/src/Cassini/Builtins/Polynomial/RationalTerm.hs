@@ -59,7 +59,7 @@ import Cassini.Core.Expr (Expr, mkRational, mkTimes, pattern App, pattern Call, 
 import Cassini.Core.Symbol (sList, sPower, sRule, sRuleDelayed, systemSymbol)
 import Cassini.Eval.Kernel (Kernel, lookupAttributes)
 import Cassini.Number (toRational')
-import Cassini.Poly.Convert (fromPolynomial, rationalVariables, symbolicPower, toPolynomial)
+import Cassini.Poly.Convert (fromPolynomial, rationalVariables, reciprocalPower, symbolicPower, toPolynomial, variables)
 import Cassini.Poly.GCD (dispatch, gcdFits, gcdRational, rationalContent)
 import Cassini.Poly.Multi (Lex, Multi, Vars)
 import Cassini.Poly.Multi qualified as Multi
@@ -383,11 +383,22 @@ cancel e = case e of
   -- Cancel[(2 + 2 x)^5] is itself, Cancel[(2 + 2 x)^5 y] is 32 (1 + x)^5 y
   Call p _ | p == sPower -> pure e
   _ ->
-    let r0 = snd (readTerm False (rationalVariables e) e)
+    let r0 = snd (readTerm False vs e)
      in case cancelFactors r0 of
           Right r | not (untouched r0 r) -> pure (writeRat r)
           Right _ -> pure e
           Left _ -> (Sum 1, e)
+  where
+    -- A sum here is not put over one denominator, so the reciprocal of a
+    -- symbolic power in one, x^(-a - b), is a variable of its own: the sum is
+    -- no polynomial in x^(a + b), and x^(-2 a - 2 b) is the square
+    -- of that variable
+    vs = Multi.vars (Set.toAscList (Set.fromList (Multi.varList (rationalVariables e) <> reciprocals)))
+    reciprocals = [reciprocalPower v | f <- factorsOf e, u <- Multi.varList (variables (baseOf f)), Just (v, _) <- [symbolicPower u]]
+    baseOf = \case
+      Power b (Int_ _) -> b
+      f | Just (v, _) <- symbolicPower f -> v
+      f -> f
 
 -- | The terms of a sum over one denominator: the least common multiple of
 -- their denominators, over a coprime basis of the denominators' factors;

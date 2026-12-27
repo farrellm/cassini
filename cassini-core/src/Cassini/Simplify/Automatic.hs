@@ -25,7 +25,9 @@
 --   @x^(a+b)@ and its inverse, @x^(-a-b)@, cancel. A negated sum in @s@ or
 --   in the result is distributed too, as WL has it: the square of
 --   @x^(a+(c+d)/2)@ is @x^(2a+c+d)@, and its inverse square has to be
---   @x^(-2a-c-d)@, not @x^(-2a-(c+d))@, for the two to cancel.
+--   @x^(-2a-c-d)@, not @x^(-2a-(c+d))@, for the two to cancel. The
+--   same holds where @s@ is a multiple of a sum: the inverse square of
+--   @x^((a+b)/2)@ is @x^(-a-b)@.
 --
 -- And one repair, because ASAE-4-3 and ASAE-5-3 require it: SPRDREC-1-3
 -- can collect two powers of a product into the product itself, and the
@@ -183,9 +185,10 @@ simplifyIntPower v n = case v of
       [r, s] <- V.toList as -> do
         -- a sum term by term, as WL does (see the module header)
         s' <- negatedTerms s
-        p <- case s' of
-          App _ ts | isSum s' -> traverse (times n) ts >>= simplifySum >>= negatedTerms
-          _ -> times n s'
+        p <-
+          negatedTerms =<< case s' of
+            App _ ts | isSum s' -> traverse (times n) ts >>= simplifySum
+            _ -> times n s'
         case p of
           Int_ m -> simplifyIntPower r m
           _ -> Right (Power r p)

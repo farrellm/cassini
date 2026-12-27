@@ -52,7 +52,7 @@ import Cassini.Poly.Resultant (discriminantIn, resultantIn, resultantLarge)
 import Cassini.Simplify.Automatic (Undefined, isConstant)
 import Cassini.Simplify.Collect (Form, basePower, collect, formOf, matchedForm, reachable)
 import Cassini.Simplify.Elementary (everyNode)
-import Cassini.Simplify.Rational (algebraicExpand, expandAll, expandRootsIn, settleMerged)
+import Cassini.Simplify.Rational (algebraicExpand, expandAll, expandExponents, expandRootsIn, settleMerged)
 import Cassini.Structure (Kind (KProduct, KSum), exprKind, freeOf, freeOfPart)
 import Data.Foldable (foldrM)
 import Data.HashSet qualified as HashSet
@@ -238,7 +238,9 @@ collectRule e = case args e of
     -- the forms' bases go through 'outsideHeld' with the expression, so that
     -- a form with a held argument, as Hold[x] has, is still found in it
     collectShielded h fs = \case
-      Call _ (x : bs) -> collect h (zipWith (\form b -> zip (args b) (map snd form)) fs bs) x
+      Call _ (x : bs) -> do
+        forms <- zipWithM (\form b -> traverse (\(u, (_, k)) -> (,k) <$> distributedFor u u) (zip (args b) form)) fs bs
+        collect h forms x
       u -> Right u
 
 -- | The forms a @Collect@ variable stands for, those of each element of a
@@ -521,10 +523,6 @@ discriminantRule = \case
 
 -- * Coefficient and Exponent
 
--- | The terms of the expansion; 'Nothing' if expanding is undefined.
-expandedTerms :: Expr -> Maybe [Expr]
-expandedTerms = termsOf . algebraicExpand
-
 -- | An expansion's terms; 'Nothing' if it is undefined.
 termsOf :: Either Undefined Expr -> Maybe [Expr]
 termsOf = \case
@@ -532,6 +530,21 @@ termsOf = \case
   Right (Plus ts) -> Just ts
   Right (Int_ 0) -> Just []
   Right t -> Just [t]
+
+-- | An expansion or a form as @Coefficient@, @Exponent@ and @Collect@ compare
+-- the two for this form: where a factor of it is a symbolic power, with the
+-- numbers in exponents distributed. Automatic simplification writes
+-- @(x^(a + b))^2@ as @x^(2 a + 2 b)@ and leaves @x^(2 (a + b))@ as written
+-- (DESIGN.md §4.6), and WL reads the two as one power.
+distributedFor :: Expr -> Expr -> Either Undefined Expr
+distributedFor form
+  | any isSymbolicPower (factorsOf form) = expandExponents (const False)
+  | otherwise = Right
+  where
+    isSymbolicPower = \case
+      Power _ (Num _) -> False
+      Power _ _ -> True
+      _ -> False
 
 -- | A form as bases with rational exponents: @x^2 y@ is @x ↦ 2, y ↦ 1@.
 formExponents :: Expr -> [(Expr, Rational)]
@@ -565,9 +578,9 @@ coefficientRule call = case args call of
   _ -> pure Nothing
   where
     coefficientOf e form n = do
-      ts <- expandedTerms e
-      let exps = formExponents form
-          wanted = Map.fromList [(b, k * n) | (b, k) <- exps, k * n /= 0]
+      ts <- termsOf (algebraicExpand e >>= distributedFor form)
+      exps <- formExponents <$> rightToMaybe (distributedFor form form)
+      let wanted = Map.fromList [(b, k * n) | (b, k) <- exps, k * n /= 0]
           bases = map fst exps
           matching = [rest | t <- ts, let (es, rest) = splitTerm bases t, Map.filter (/= 0) (Map.fromListWith (+) es) == wanted]
       Just $ case matching of
@@ -594,12 +607,12 @@ exponentRule = \case
     exponentOf e form h
       | e == Int_ 0 = Just (if h == Sym (systemSymbol "Max") then infinity (-1) else App h mempty)
       | otherwise = do
-          (base, k) <- formBase form
+          (base, k) <- formBase =<< rightToMaybe (distributedFor form form)
           -- a sum that two roots multiplied into is expanded, so that its terms
           -- cancel with the others; where that leaves a denominator with the
           -- form in it, the sum is read whole, as in WL
           let expanded = algebraicExpand e
-              exponentsIn r = termsOf r >>= traverse (termExponent base k)
+              exponentsIn r = termsOf (r >>= distributedFor form) >>= traverse (termExponent base k)
           exps <- exponentsIn (expanded >>= settleMerged) <|> exponentsIn expanded
           Just (App h (fromList (ordNub (sort exps))))
     formBase form = case form of

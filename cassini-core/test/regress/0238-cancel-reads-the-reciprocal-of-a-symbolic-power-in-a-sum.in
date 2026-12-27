@@ -1,0 +1,3 @@
+(* Cancel does not put a sum over one denominator, so x^(-a - b) in one is a variable of its own, and 1 + x^(-a - b) is a polynomial that can cancel, though the other polynomial builtins read x^(-a - b) as the reciprocal of x^(a + b). WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-26. *)
+Cancel[Times[Plus[Times[Power[x, Plus[Times[-1, a], Times[-1, b]]], y], y], Power[Plus[Power[x, Plus[Times[-1, a], Times[-1, b]]], 1], -1]]]
+Cancel[Times[Plus[Times[Power[x, Plus[1, Times[-1, n]]], y], y], Power[Plus[Power[x, Plus[1, Times[-1, n]]], 1], -1]]]

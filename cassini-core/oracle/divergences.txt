@@ -523,3 +523,7 @@ polynomial 24 D8
 # Mathics3's Collect groups by no symbolic power; WL 15.0.1 gives this
 # evaluator's answer (through the Wolfram Cloud MCP, 2026-12-25, as the case says).
 0234-an-integer-power-of-a-power-multiplies-a-sum-in-its-exponent-term-by-term 7 Mathics3
+# Mathics3's Exponent does not take x^(2 (a + b)) for x^(2 a + 2 b); WL 15.0.1
+# gives this evaluator's answer (through the Wolfram Cloud MCP, 2026-12-26, as
+# the case says).
+0239-coefficient-exponent-and-collect-find-a-form-written-as-a-multiple-of-a-sum 4 Mathics3

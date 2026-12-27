@@ -4,6 +4,17 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* `Cancel` cancels a sum with the reciprocal of a symbolic power in it, as in WL, so
+  `Cancel[(E^-x y + y)/(E^-x + 1)]` is `y`, where it was its input (DESIGN.md §6.5, regression 0238).
+* `Coefficient`, `Exponent` and `Collect` find a form written as a multiple of a sum, as in WL, so
+  `Coefficient[(x^(a + b))^2 y, x^(2 (a + b))]` is `y`, not 0 (DESIGN.md §6.5, regression 0239).
+* `GroebnerBasis` still reads a lone `x^(-a - b)` as a variable, as in WL, now that the polynomial
+  builtins read it as a reciprocal (DESIGN.md §6.5, regression 0240).
+* The polynomial builtins read `E^(-x + y)` as the reciprocal of `E^(x - y)`, as they read `E^(-(x - y))`,
+  so `Together[1/(1 + E^(x - y)) + 1/(1 + 1/E^(x - y))]` is 1, as in WL (DESIGN.md §5.1, regression 0237).
+* An integer power of a power distributes the `-1` left over a sum in its exponent where the exponent is
+  a multiple of the sum, as in WL, so `(x^((a + b)/2))^2 (x^((a + b)/2))^-2` is 1, where it was
+  `x^(a + b - (a + b))` (DESIGN.md §4.6, regression 0236).
 * An integer power of a power multiplies a sum in its exponent term by term, as in WL, so
   `x^(a + b)/x^(a + b)` is 1, where it was `x^(a + b - (a + b))`, and `(x^(a + b))^2` is
   `x^(2 a + 2 b)`, where it was `x^(2 (a + b))` (DESIGN.md §4.6, regression 0234). Nine more Rubi

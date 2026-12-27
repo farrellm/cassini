@@ -39,7 +39,8 @@
 --
 -- An input that is no polynomial in its generalized variables leaves the
 -- call unevaluated, and so does one with a reciprocal among them, such as
--- @1/x@ or @E^(-x)@, except as a coefficient in @PolynomialReduce@ that no
+-- @1/x@ or @E^(-x)@, except in @GroebnerBasis@ a power whose exponent is a
+-- sum ('basisReadable'), and except as a coefficient in @PolynomialReduce@ that no
 -- other variable is a power of the base of, which WL 15.0.1 reads as a
 -- coefficient of its own: @PolynomialReduce[1/x + y, {y - 1}, {y}]@ is
 -- @{{1}, 1 + x^(-1)}@. @GroebnerBasis@ refuses a power with a fractional
@@ -61,7 +62,7 @@ import Cassini.Algebra.Rational (Q (..))
 import Cassini.Attributes (Attribute (..))
 import Cassini.Builtins.Define (Definition, args, define, down, isList, listElements, sym)
 import Cassini.Builtins.Polynomial.RationalTerm (Outcome, Refusal (..), answer, gcdQ, integerParts, isDenominator, isOptions, numericQuantity, orNot)
-import Cassini.Core.Expr (Expr, apply, mkPlus, mkRational, mkTimes, pattern Call, pattern Int_, pattern Power, pattern Sym)
+import Cassini.Core.Expr (Expr, apply, mkPlus, mkRational, mkTimes, pattern Call, pattern Int_, pattern Plus, pattern Power, pattern Sym)
 import Cassini.Core.Symbol (sList, sRule, sRuleDelayed, systemSymbol)
 import Cassini.Eval.Kernel (Kernel)
 import Cassini.Groebner (divideChecked, groebnerBasisChecked)
@@ -170,7 +171,7 @@ othersOf given es = Set.toAscList (Set.fromList (concatMap (varList . variables)
 -- shows in the basis only at times: @GroebnerBasis[{1/x + y}, {y}]@ is
 -- @{x^(-1) + y}@, and @GroebnerBasis[{1/x + y, y^2 - 2}, {y}]@ is
 -- @{-1 + 2 x^2, x^(-1) - 2 x, 2 x + y}@ (through the Wolfram Cloud MCP on
--- 2026-12-17). So 'basis' reads none, by passing 'Nothing'.
+-- 2026-12-17). So 'basis' reads none but those 'basisReadable' says.
 loneReciprocals :: Maybe [Expr] -> [Expr] -> Bool
 loneReciprocals given es = all lone (filter isDenominator found)
   where
@@ -306,15 +307,23 @@ basis opts ps given eliminated = withOrder opts.oOrder $ \(_ :: Proxy ord) -> do
     Just m -> withPrime m $ \(_ :: Proxy p) -> map (fromPolynomial . residues) <$> (eliminating =<< traverse (modular @p) polys)
 
 -- | Whether 'basis' can read the polynomials, with these variables to
--- eliminate.
+-- eliminate. It reads no reciprocal ('loneReciprocals') but a power whose
+-- exponent is a sum, such as @x^(-a - b)@, which WL 15.0.1's basis does not
+-- tie to @x^(a + b)@: @GroebnerBasis[{x^(-a - b) y - 1, y - 2}]@ is
+-- @{-1 + 2 x^(-a - b), -2 + y}@ (through the Wolfram Cloud MCP on
+-- 2026-12-26).
 basisReadable :: [Expr] -> [Expr] -> Bool
 basisReadable eliminated ps =
-  loneReciprocals Nothing ps
+  not (any (any reciprocal . varList . variables) ps)
     && not (any (any fractionalPower . varList . variables) ps)
     -- the eliminated variables too: E^x eliminated from E^(1 + x) - y takes
     -- E^(1 + x) with it, in WL
     && not (relatedPowers (eliminated <> ps))
     && not (hasList ps)
+  where
+    reciprocal = \case
+      Power _ (Plus _) -> False
+      v -> isDenominator v
 
 -- | The basis over ℚ of the constant symbols, which WL 15.0.1 takes to be
 -- independent: @{Degree x - 1, Pi x - 180}@ is @{1}@ there. Its written

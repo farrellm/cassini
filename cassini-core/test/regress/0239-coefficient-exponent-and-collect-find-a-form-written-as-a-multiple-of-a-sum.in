@@ -1,0 +1,6 @@
+(* A form x^(2 (a + b)) is the x^(2 a + 2 b) that (x^(a + b))^2 evaluates to, and x^(-(a + b)) the x^(-a - b) that 1/x^(a + b) does, so Coefficient, Exponent and Collect find the one by the other. Coefficient answered 0. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-26. *)
+Coefficient[Times[y, Power[Power[x, Plus[a, b]], 2]], Power[x, Times[2, Plus[a, b]]]]
+Coefficient[Times[y, Power[Power[x, Plus[a, b]], -1]], Power[x, Times[-1, Plus[a, b]]]]
+Coefficient[Times[y, Power[x, Times[2, Plus[a, b]]]], Power[x, Plus[Times[2, a], Times[2, b]]]]
+Exponent[Times[y, Power[Power[x, Plus[a, b]], 2]], Power[x, Times[2, Plus[a, b]]]]
+Collect[Plus[Times[y, Power[Power[x, Plus[a, b]], 2]], Times[z, Power[Power[x, Plus[a, b]], 2]]], Power[x, Times[2, Plus[a, b]]], h]

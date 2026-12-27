@@ -30,6 +30,7 @@ module Cassini.Simplify.Rational
     Symbolic (..),
     settleRoots,
     settleMerged,
+    expandExponents,
     distributeNew,
     distributedTerms,
     integerPart,

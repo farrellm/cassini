@@ -32,6 +32,7 @@ module Cassini.Poly.Convert
     splitNumber,
     nonZeroAtSample,
     symbolicPower,
+    reciprocalPower,
     isPolynomialGPE,
     degreeGPE,
     coefficientGPE,
@@ -126,8 +127,13 @@ readRational t = go
             -- inverted first, so a target with no inverses fails before it
             -- builds the power
             if n >= 0 then t.tPower r n else (\i -> t.tPower i (negate n)) =<< t.tInverse r
-          _ | Just (v, k) <- symbolicPower e -> go (Power v (Int_ k))
+          _ | Just (v, k) <- symbolicPower e -> go (Power v (Int_ k)) <|> throughReciprocal v k
           _ -> Nothing
+    -- where the target has no inverses, but the reciprocal is a variable
+    throughReciprocal v k = do
+      guard (k < 0)
+      r <- t.tVariable (reciprocalPower v)
+      t.tPower r (negate k)
 
 -- | The polynomial as an expression: a sum of products of a rational and
 -- powers of the variables, unevaluated. The evaluator puts it in normal
@@ -168,11 +174,17 @@ variablesBy readable = Multi.vars . Set.toAscList . go
 -- @(E^x)^2@, which holds for every principal power, so @E^(2 x)@ and @E^x@
 -- are one generalized variable, as they are to WL's @Cancel@. A sum is a
 -- multiple where its terms' coefficients are integers with a common factor,
--- or are all negative: automatic simplification writes @(x^(a + b))^2@ as
--- @x^(2 a + 2 b)@ and its inverse as @x^(-a - b)@ (DESIGN.md §4.6).
+-- or its first term that is not a number has a negative one: automatic
+-- simplification writes @(x^(a + b))^2@ as @x^(2 a + 2 b)@ and its inverse as
+-- @x^(-a - b)@ (DESIGN.md §4.6). One sign is enough to choose between
+-- @x^(a - b)@ and its inverse @x^(-a + b)@, which are one variable too.
 --
 -- >>> symbolicPower (Power x (Plus [Int_ (-2), Times [Int_ (-2), y]]))
 -- Just (Power[x, Plus[1, y]],-2)
+-- >>> symbolicPower (Power sinx (Plus [Times [Int_ (-1), x], y]))
+-- Just (Power[Sin[x], Plus[x, Times[-1, y]]],-1)
+-- >>> symbolicPower (Power sinx (Plus [x, Times [Int_ (-1), y]]))
+-- Nothing
 symbolicPower :: Expr -> Maybe (Expr, Integer)
 symbolicPower = \case
   Call p [b, Call t (Int_ k : rest)]
@@ -186,7 +198,7 @@ symbolicPower = \case
     let parts = map splitNumber ts
         cs = map fst parts
         common = if all ((== 1) . denominator) cs then foldl' gcd 0 (map numerator cs) else 1
-        k = if all (< 0) cs then negate common else common
+        k = if maybe False ((< 0) . fst) (find ((/= Int_ 1) . snd) parts) then negate common else common
     guard (k /= 1)
     -- a sum left with no coefficient would nest in the exponent's
     guard (not (any (\(c, m) -> c == fromInteger k && isSum m) parts))
@@ -196,11 +208,25 @@ symbolicPower = \case
     isSum = \case
       Plus _ -> True
       _ -> False
-    scaled c m
-      | m == Int_ 1 = mkRational c
-      | c == 1 = m
-      | Times fs <- m = Times (mkRational c : fs)
-      | otherwise = Times [mkRational c, m]
+
+-- | A power to a symbolic exponent with every term of the exponent negated,
+-- as automatic simplification writes its reciprocal; anything else as it is.
+--
+-- >>> reciprocalPower (Power x (Plus [Int_ 1, Times [Int_ (-1), y]]))
+-- Power[x, Plus[-1, y]]
+reciprocalPower :: Expr -> Expr
+reciprocalPower = \case
+  Power b e -> Power b (mkPlus [scaled (negate c) m | (c, m) <- exponentTerms e])
+  u -> u
+
+-- | A rational times a term with no number in it, or 1, in normal form: the
+-- inverse of 'splitNumber'.
+scaled :: Rational -> Expr -> Expr
+scaled c m
+  | m == Int_ 1 = mkRational c
+  | c == 1 = m
+  | Times fs <- m = Times (mkRational c : fs)
+  | otherwise = Times [mkRational c, m]
 
 -- | The generalized variables of an expression read as a rational function
 -- (Cohen §6.5): as 'variables', but the base's for a power with any

@@ -1955,7 +1955,8 @@ and `1·x` are **not** ASAEs, while `(x·y)^(1/2)` and `(x^(1/2))^(1/2)` are.
   `2 (a + b)` stays, in both. `isASAE` is unchanged, and admits either form. D29's `-1` is not
   touched: `x^(-(a + b))` as written still stays here. But an integer power of a power distributes a
   `-1` over a sum in the exponent, before and after multiplying: the square of `x^(a + (c + d)/2)` is
-  `x^(2 a + c + d)`, and `x^(-2 a - (c + d))` would not cancel it.
+  `x^(2 a + c + d)`, and `x^(-2 a - (c + d))` would not cancel it. So it does where the exponent is
+  a multiple of a sum: `(x^((a + b)/2))^(-2)` is `x^(-a - b)` (regression 0236).
 
 **And one divergence from WL, kept because it is Cohen's:** `-1` does not distribute over a
 sum (`-(c + d)` stays). WL distributes `-1`, and the corpus shows it; it leaves any other number
@@ -3299,10 +3300,11 @@ builtins and `isZero`:
   variable**: `E^(2 x)` is `(E^x)^2` and `E^(-x)` is `(E^x)^-1`. `(b^e)^k = b^(k e)` holds for every
   principal power, so this is sound for `isZero`, and it is what lets
   `Cancel[(E^(2 x) + 2 E^x + 1)/(E^x + 1)]` be `1 + E^x`, as in WL and SymPy. A sum is such a multiple
-  where its terms' coefficients are integers with a common factor, or are all negative: `x^(2 a + 2 b)`
-  is `(x^(a + b))^2` and `x^(-a - b)` is `(x^(a + b))^-1`, the forms §4.6 gives an integer power of
-  `x^(a + b)` (regression 0235). A rational multiple is not read this way yet: `x` is not
-  `(x^(1/2))^2` (D55).
+  where its terms' coefficients are integers with a common factor, or its first term that is not a
+  number has a negative one, which picks one of `x^(a - b)` and its inverse `x^(-a + b)` for the
+  variable (regression 0237): `x^(2 a + 2 b)` is `(x^(a + b))^2` and `x^(-a - b)` is
+  `(x^(a + b))^-1`, the forms §4.6 gives an integer power of `x^(a + b)` (regression 0235). A rational
+  multiple is not read this way yet: `x` is not `(x^(1/2))^2` (D55).
 
 ### 5.2 Representations
 
@@ -4289,7 +4291,9 @@ canonical order is positive.
   factor that took part in a cancellation or a sum whose content is not ±1: `Cancel[1/((x - 1) (x + 1))]` is unchanged, and
   `Cancel[(2 - 2 x)/(1 + x)]` is `-2 (-1 + x)/(1 + x)`. The content stays a factor
   (`(3 (1 + x))/2`), and `-1` times a single sum is written as the negated sum, as WL's evaluator
-  writes it, since this one keeps `-(1 + x)` (D29).
+  writes it, since this one keeps `-(1 + x)` (D29). A sum in it is not put over one denominator, so
+  the reciprocal of a symbolic power there is a variable of its own, where §5.1 reads it through its
+  base: `Cancel[(x^(-a - b) y + y)/(x^(-a - b) + 1)]` is `y` (regression 0238).
 - **`Together`** puts a sum over the least common multiple of its terms' denominators, written over a
   coprime basis of their factors by GCD refinement, never by factoring:
   `Together[a/(x^2 - 1) + b/(x - 1)]` has the denominator `(-1 + x) (1 + x)`. The numerator is
@@ -4298,6 +4302,9 @@ canonical order is positive.
   combine keeps the factors it was written with.
 - **`Resultant`** and **`Discriminant`** are expanded polynomials in the remaining variables. A
   discriminant of a non-zero constant `c` is `1/c^2`, WL's answer outside the polynomial ring.
+- **A form that is a symbolic power** is compared, by `Coefficient`, `Exponent` and `Collect`, with the
+  numbers in its exponent distributed: `x^(2 (a + b))` finds the `x^(2 a + 2 b)` that `(x^(a + b))^2`
+  is (§4.6), and `Collect` writes it so, as in WL 15.0.1 (regression 0239).
 - **`Coefficient`** and **`Exponent`** read the expansion's terms; a denominator containing the form
   leaves `Exponent` unevaluated, and any other factor is a coefficient. `Exponent[0, x, h]` is `h[]`,
   `-Infinity` for `Max`. A non-integer power, which expanding leaves, counts its exponent times its
@@ -4415,7 +4422,8 @@ WL has that they do not, each left unevaluated:
   ties a reciprocal to its base with variables given too, though the relation shows in the basis
   only at times (`GroebnerBasis[{1/x + y}, {y}]` is `{x^(-1) + y}`, and
   `GroebnerBasis[{1/x + y, y^2 - 2}, {y}]` is `{-1 + 2 x^2, x^(-1) - 2 x, 2 x + y}`), so
-  `GroebnerBasis` reads none. Its `PolynomialReduce` reads a reciprocal that is not among the
+  `GroebnerBasis` reads none, but for a power whose exponent is a sum, `x^(-a - b)`, which WL's
+  does not tie to `x^(a + b)` (regression 0240, 2026-12-26). Its `PolynomialReduce` reads a reciprocal that is not among the
   variables given, and whose base no other variable is a power of, as a coefficient of its own,
   and so does this: `PolynomialReduce[1/x + y, {y - 1}, {y}]` is `{{1}, 1 + x^(-1)}`. Without
   variables given WL relates it there too, and this reads none (2026-12-17).
