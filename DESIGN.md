@@ -6216,6 +6216,11 @@ whose undecided fell from 90 to 9, one in folder 0 (`(a x + b)/(1 + x^2)`, D57) 
 Two of the 83, checked again in WL 15.0.1 by `FullSimplify` of `D` of the answer minus the
 integrand, are 0 there too. The second kind remains.
 
+**On 2026-12-27** the ratchet gained 25 problems, 3 in folder 1 and 22 in folder 4, that were solved
+on some runs and not on others: they take from three to nine seconds, nearly all of it in the check
+and not in `Integrate`, and one outside the ratchet has five. The 23 more that take from ten to
+twenty are left out, since the grace limit would not cover them on a slower run.
+
 The Wolfram documentation corpus (§7.9), extracted from 14.1, gains ten cases: the integration
 examples of `Sin`, `Cos`, `Tan`, `Exp` and `Log`, `Integrate`'s first basic example, and four
 more of `Integrate`'s, each equal to the documented output. No ratchet case of any source broke.
