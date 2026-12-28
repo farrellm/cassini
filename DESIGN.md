@@ -6271,6 +6271,11 @@ The Wolfram documentation corpus (§7.9), extracted from 14.1, gains ten cases: 
 examples of `Sin`, `Cos`, `Tan`, `Exp` and `Log`, `Integrate`'s first basic example, and four
 more of `Integrate`'s, each equal to the documented output. No ratchet case of any source broke.
 
+**On 2026-12-27** the Rubi ratchet gained 25 problems, 3 in folder 1 and 22 in folder 4, solved close
+to the time limit, so that only some runs counted them: they take from three to nine seconds, nearly
+all of it in the check and not in `Integrate`, and one outside the ratchet has five. The 23 more that take from ten to
+twenty are left out, since the grace limit would not cover them on a slower run.
+
 - **Tests.** `cassini-test` checks that every rule reads, three answers against WL 15.0.1, and one
   integrand per family by `D ∘ ∫ ≡ id`; `test/Test/Cassini/Zero.hs` covers the two new layers.
 - **No bug fixed, so no regression case**: the run found no failed problem, and the rules and
