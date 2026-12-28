@@ -3304,7 +3304,8 @@ builtins and `isZero`:
   number has a negative one, which picks one of `x^(a - b)` and its inverse `x^(-a + b)` for the
   variable (regression 0237): `x^(2 a + 2 b)` is `(x^(a + b))^2` and `x^(-a - b)` is
   `(x^(a + b))^-1`, the forms §4.6 gives an integer power of `x^(a + b)` (regression 0235). The
-  reading is taken as far as it goes, so `x^(2 (-a - b))` is `(x^(a + b))^-2` too (regression 0241). A rational
+  reading is taken as far as it goes, so `x^(2 (-a - b))` is `(x^(a + b))^-2` too (regression 0241).
+  A sum left with the coefficient ±1 is written out: `x^(2 a + 2 (b + c))` is `(x^(a + b + c))^2` (regression 0250). A rational
   multiple is not read this way yet: `x` is not `(x^(1/2))^2` (D55).
 
 ### 5.2 Representations
@@ -4297,6 +4298,7 @@ canonical order is positive.
   base: `Cancel[(x^(-a - b) y + y)/(x^(-a - b) + 1)]` is `y` (regression 0238). A factor that is such a
   reciprocal is read through its base first, and what is left of it then as that variable, so that it
   cancels with the sum: `Cancel[x^(-a - b) y/(x^(-a - b) y + x^(-a - b) z)]` is `y/(y + z)` (regression 0245).
+  A factor `x^(a + b)` is read as that variable's reciprocal in the same way (regression 0252).
 - **`Together`** puts a sum over the least common multiple of its terms' denominators, written over a
   coprime basis of their factors by GCD refinement, never by factoring:
   `Together[a/(x^2 - 1) + b/(x - 1)]` has the denominator `(-1 + x) (1 + x)`. The numerator is
@@ -4306,7 +4308,8 @@ canonical order is positive.
   signs is read as a quotient, `E^(a - b)` as `E^a/E^b`, by `Factor` and `FactorSquareFree` too, as in
   WL 15.0.1: `Together[y + E^(a - b)]` is `(E^a + E^b y)/E^b` (`readSplit`, regression 0249, 2026-12-28).
   §5.1's reading takes one of `E^(a - b)` and its inverse for the variable by the order of the names,
-  so the answer's form depended on them. A negative term with a fraction, `x^((a - b)/2)`, still gives no
+  so the answer's form depended on them. A power of 0 or of
+  an infinity is not split, nor one of a number past `contentPowerBits` (regressions 0251 and 0253). A negative term with a fraction, `x^((a - b)/2)`, still gives no
   denominator, for D55's reason.
 - **`Resultant`** and **`Discriminant`** are expanded polynomials in the remaining variables. A
   discriminant of a non-zero constant `c` is `1/c^2`, WL's answer outside the polynomial ring.

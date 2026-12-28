@@ -60,7 +60,7 @@ import Cassini.Core.Expr (Expr, mkRational, mkTimes, pattern App, pattern Call, 
 import Cassini.Core.Symbol (sList, sPower, sRule, sRuleDelayed, systemSymbol)
 import Cassini.Eval.Kernel (Kernel, lookupAttributes)
 import Cassini.Number (toRational')
-import Cassini.Poly.Convert (fromPolynomial, rationalVariables, reciprocalPower, splitPower, symbolicRoot, toPolynomial, variables)
+import Cassini.Poly.Convert (exponentTerms, fromPolynomial, rationalVariables, reciprocalPower, splitPower, symbolicRoot, toPolynomial, variables)
 import Cassini.Poly.GCD (dispatch, gcdFits, gcdRational, rationalContent)
 import Cassini.Poly.Multi (Lex, Multi, Vars)
 import Cassini.Poly.Multi qualified as Multi
@@ -271,12 +271,29 @@ readSplit e = readCancelled (rationalVariables e') e'
       Plus ts -> any mixed ts
       Times fs -> any mixed fs
       Power b (Int_ _) -> mixed b
-      u -> isJust (splitPower u)
+      u -> isJust (splitWithin u)
     split = \case
       Plus ts -> Plus (map split ts)
       Times fs -> Times (concatMap (factorsOf . split) fs)
       Power b (Int_ k) -> Power (split b) (Int_ k)
-      u -> maybe u (\(p, q) -> Times [p, q]) (splitPower u)
+      u -> maybe u (\(p, q) -> Times [p, q]) (splitWithin u)
+    -- past the budget a number in the base would be raised to the exponent's:
+    -- 2^(n - 10^10) is kept as written, not 2^n/2^(10^10)
+    splitWithin u = do
+      guard (numericBits u <= fromInteger contentPowerBits)
+      splitPower u
+    numericBits = \case
+      Power b q -> sum (map baseBits (factorsOf b)) * sum (map numberIn (exponentTerms q))
+      _ -> 0
+    -- 'splitPower' distributes a number over a sum
+    numberIn = \case
+      (c, Int_ 1) -> abs c
+      (c, m@(Plus _)) -> abs c * sum (map numberIn (exponentTerms m))
+      _ -> 0
+    baseBits = \case
+      Num n -> fromInteger (qBits (Q (toRational' n)))
+      Power (Num n) (Num q) -> fromInteger (qBits (Q (toRational' n))) * abs (toRational' q)
+      _ -> 0
 
 -- | The factors' polynomials with their exponents; 'Nothing' if one is not a
 -- polynomial.
@@ -428,18 +445,20 @@ cancel e = case e of
       f -> f
     -- readTerm puts a factor x^(-a - b) below the line, as x^(a + b); where a
     -- sum has it as a variable of its own, it is above the line, and cancels
-    -- with that sum
+    -- with that sum. A factor x^(a + b) is then below the line, as 1/x^(-a - b)
     cancelReciprocals r
-      | null moved = Right r
+      | null up && null down = Right r
       | otherwise = cancelFactors r' <&> \c -> if untouched r' c then r else c
       where
-        (moved, rDen') = partitionWith asReciprocal r.rDen
-        r' = r {rNum = r.rNum <> moved, rDen = rDen'}
+        (up, rDen') = partitionWith asReciprocal r.rDen
+        (down, rNum') = partitionWith asReciprocal r.rNum
+        r' = r {rNum = rNum' <> up, rDen = rDen' <> down}
     asReciprocal (f, k)
-      | v `elem` reciprocals = Left (Factor v (toPolynomial vs v) False, k)
+      | v `elem` reciprocals = Left (Factor v (toPolynomial vs v) False, k * j)
       | otherwise = Right (f, k)
       where
-        v = reciprocalPower f.fExpr
+        (root, j) = fromMaybe (f.fExpr, 1) (symbolicRoot f.fExpr)
+        v = reciprocalPower root
 
 -- | The terms of a sum over one denominator: the least common multiple of
 -- their denominators, over a coprime basis of the denominators' factors;

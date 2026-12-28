@@ -1,0 +1,2 @@
+Out[1]: Plus[y, z]
+Out[2]: Times[Power[w, -1], Plus[y, z]]

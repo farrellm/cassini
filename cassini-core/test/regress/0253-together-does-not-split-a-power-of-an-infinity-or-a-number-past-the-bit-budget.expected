@@ -1,0 +1,3 @@
+Out[1]: Plus[Power[DirectedInfinity[1], Plus[-1, n]], y]
+Out[2]: Plus[Power[2, Plus[-10000000000, n]], y]
+Out[3]: Plus[Power[2, Plus[-20000000000, Times[2, m]]], y]

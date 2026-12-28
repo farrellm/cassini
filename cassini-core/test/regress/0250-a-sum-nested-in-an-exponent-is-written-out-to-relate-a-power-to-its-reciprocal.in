@@ -1,0 +1,5 @@
+(* A sum left in an exponent once a common factor is taken out, as in E^(2 a + 2 (b + c)), is written out, so the power, its square and its reciprocal are powers of one variable. WL 15.0.1 gives each answer here, the third as E^(-a - b) (E^(a + b) + E^c), checked through the Wolfram Cloud MCP on 2026-12-28. *)
+Together[Plus[Power[Plus[1, Power[E, Plus[Times[2, a], Times[2, Plus[b, c]]]]], -1], Power[Plus[1, Power[Power[E, Plus[Times[2, a], Times[2, Plus[b, c]]]], -1]], -1]]]
+Cancel[Times[Plus[Power[Power[E, Plus[Times[2, a], Times[2, Plus[b, c]]]], 2], -1], Power[Plus[Power[E, Plus[Times[2, a], Times[2, Plus[b, c]]]], -1], -1]]]
+Cancel[Times[Plus[Power[Power[E, Plus[c, Times[-1, Plus[a, b]]]], 2], -1], Power[Plus[Power[E, Plus[c, Times[-1, Plus[a, b]]]], -1], -1]]]
+Factor[Plus[Power[Power[E, Plus[Times[2, a], Times[2, Plus[b, c]]]], 2], -1]]

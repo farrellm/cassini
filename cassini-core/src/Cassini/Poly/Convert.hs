@@ -42,7 +42,7 @@ module Cassini.Poly.Convert
 where
 
 import Cassini.Algebra.Rational (Q (..))
-import Cassini.Core.Expr (Expr, mkApp, mkPlus, mkRational, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Sym, pattern Times)
+import Cassini.Core.Expr (Expr, infinityBearing, mkApp, mkPlus, mkRational, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Sym, pattern Times)
 import Cassini.Core.Symbol (sPlus, sPower, sTimes, symbol)
 import Cassini.Number (toRational')
 import Cassini.Number.Integer (powMod)
@@ -187,7 +187,10 @@ variablesBy readable = Multi.vars . Set.toAscList . go
 -- or its first term that is not a number has a negative one: automatic
 -- simplification writes @(x^(a + b))^2@ as @x^(2 a + 2 b)@ and its inverse as
 -- @x^(-a - b)@ (DESIGN.md §4.6). One sign is enough to choose between
--- @x^(a - b)@ and its inverse @x^(-a + b)@, which are one variable too.
+-- @x^(a - b)@ and its inverse @x^(-a + b)@, which are one variable too. A
+-- sum left in the exponent with the coefficient ±1 is written out, with the
+-- power 1 if there is no other: @x^(2 a + 2 (b + c))@ is @(x^(a + b + c))^2@,
+-- and @x^(a - (b + c))@ is @x^(a - b - c)@, as its powers have it.
 --
 -- >>> symbolicPower (Power x (Plus [Int_ (-2), Times [Int_ (-2), y]]))
 -- Just (Power[x, Plus[1, y]],-2)
@@ -208,12 +211,31 @@ symbolicPower = \case
     let parts = exponentTerms e
         cs = map fst parts
         common = if all ((== 1) . denominator) cs then foldl' gcd 0 (map numerator cs) else 1
-        k = if maybe False ((< 0) . fst) (find ((/= Int_ 1) . snd) parts) then negate common else common
-    guard (k /= 1)
-    -- a sum left with no coefficient would nest in the exponent's
-    guard (not (any (\case (c, Plus _) -> c == fromInteger k; _ -> False) parts))
-    Just (Power b (Plus [scaled (c / fromInteger k) m | (c, m) <- parts]), k)
+        divided = map (first (/ fromInteger common)) parts
+        nested = any isNested divided
+        terms = if nested then spliced divided else divided
+    (lead, _) <- find ((/= Int_ 1) . snd) terms
+    let sign = if lead < 0 then -1 else 1
+        k = sign * common
+    guard (k /= 1 || nested)
+    Just (Power b (mkPlus [scaled (fromInteger sign * c) m | (c, m) <- terms]), k)
   _ -> Nothing
+
+-- | Whether an exponent's term is a sum or its negation, which the
+-- evaluator distributes in a power of the power (DESIGN.md §4.6).
+isNested :: (Rational, Expr) -> Bool
+isNested = \case
+  (c, Plus _) -> abs c == 1
+  _ -> False
+
+-- | An exponent's terms with each sum in them to the coefficient ±1 written
+-- out, like terms collected, in canonical order.
+spliced :: [(Rational, Expr)] -> [(Rational, Expr)]
+spliced ts = map splitNumber (sort [scaled c m | (m, c) <- Map.toList (Map.fromListWith (+) (concatMap written ts)), c /= 0])
+  where
+    written t@(c, m)
+      | isNested t = concatMap (written . first (c *)) (exponentTerms m)
+      | otherwise = [(m, c)]
 
 -- | 'symbolicPower' taken as far as it goes, where the power it leaves is a
 -- multiple itself: @x^(2 (1 - y))@ is the square of @x^(1 - y)@, which is the
@@ -251,7 +273,8 @@ splitPower = \case
           Times [Num k, s@(Plus _)] -> map (first (* toRational' k)) (exponentTerms s)
           _ -> exponentTerms e
         (negative, positive) = partition ((< 0) . fst) ts
-    guard (not (null negative) && not (null positive))
+    -- 0^(-1 + n) is defined where 0^(-1) is not, and 1/Infinity is 0
+    guard (b /= Int_ 0 && not (infinityBearing b) && not (null negative) && not (null positive))
     -- a sum left with no coefficient would nest in the exponent's
     guard (not (any (\case (1, Plus _) -> True; _ -> False) ts))
     let to = Power b . mkPlus . map (uncurry scaled)

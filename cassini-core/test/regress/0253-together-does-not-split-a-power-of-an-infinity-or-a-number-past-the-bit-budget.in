@@ -1,0 +1,4 @@
+(* Infinity^(-1 + n) split as a quotient would make the sum 0, and 2^(-10^10 + n) would compute 2^(10^10), so both are kept as written. A deliberate difference from WL: WL 15.0.1 gives Indeterminate for the first and does not answer the second in 20 seconds, checked through the Wolfram Cloud MCP on 2026-12-28. *)
+Together[Plus[y, Power[Infinity, Plus[n, -1]]]]
+Together[Plus[y, Power[2, Plus[n, -10000000000]]]]
+Factor[Plus[y, Power[2, Times[-2, Plus[10000000000, Times[-1, m]]]]]]

@@ -4,6 +4,14 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* `Together` and `Factor` leave `Infinity^(-1 + n)` in a sum, whose split made the sum 0, and a power such as
+  `2^(-10^10 + n)`, whose split computed `2^(10^10)` (DESIGN.md §6.5, regression 0253).
+* `Cancel` cancels a factor `x^(a + b)` with a sum that has `x^(-a - b)` in every term, as in WL, so
+  `Cancel[(x^(-a - b) y + x^(-a - b) z)/x^(-a - b)]` is `y + z` (DESIGN.md §6.5, regression 0252).
+* `Together` leaves `0^(-1 + n)` in a sum as it is, as in WL, where splitting it divided by zero
+  (DESIGN.md §6.5, regression 0251).
+* The polynomial builtins write out a sum nested in an exponent with the coefficient ±1, so they relate
+  `E^(2 a + 2 (b + c))` to its square and its reciprocal, as in WL (DESIGN.md §5.1, regression 0250).
 * `Together`, `Factor` and `FactorSquareFree` read `E^(a - b)` in a sum as `E^a/E^b`, as in WL, so
   `Together[y + E^(a - b)]` is `(E^a + E^b y)/E^b` whatever the names are, where it was its input and
   `Together[y + E^(b - a)]` was `E^(-a + b) (1 + E^(a - b) y)` (DESIGN.md §6.5, regression 0249).
