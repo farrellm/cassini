@@ -408,13 +408,11 @@ cancel e = case e of
       where
         (moved, rDen') = partitionWith asReciprocal r.rDen
         r' = r {rNum = r.rNum <> moved, rDen = rDen'}
-    asReciprocal (f, k) = case symbolicReciprocal f.fExpr of
-      Just v | v `elem` reciprocals -> Left (Factor v (toPolynomial vs v) False, k)
-      _ -> Right (f, k)
-    symbolicReciprocal = \case
-      Power _ (Num _) -> Nothing
-      v@(Power _ _) -> Just (reciprocalPower v)
-      _ -> Nothing
+    asReciprocal (f, k)
+      | v `elem` reciprocals = Left (Factor v (toPolynomial vs v) False, k)
+      | otherwise = Right (f, k)
+      where
+        v = reciprocalPower f.fExpr
 
 -- | The terms of a sum over one denominator: the least common multiple of
 -- their denominators, over a coprime basis of the denominators' factors;

@@ -9,6 +9,7 @@ module Cassini.Simplify.Collect
   ( Form,
     formOf,
     basePower,
+    symbolicMultiple,
     matchedForm,
     reachable,
     collect,

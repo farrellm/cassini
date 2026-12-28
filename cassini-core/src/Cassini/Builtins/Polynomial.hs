@@ -50,7 +50,7 @@ import Cassini.Poly.Multi (Vars, varList)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Resultant (discriminantIn, resultantIn, resultantLarge)
 import Cassini.Simplify.Automatic (Undefined, isConstant)
-import Cassini.Simplify.Collect (Form, basePower, collect, formOf, matchedForm, reachable)
+import Cassini.Simplify.Collect (Form, basePower, collect, formOf, matchedForm, reachable, symbolicMultiple)
 import Cassini.Simplify.Elementary (everyNode)
 import Cassini.Simplify.Rational (algebraicExpand, expandAll, expandExponents, expandRootsIn, settleMerged)
 import Cassini.Structure (Kind (KProduct, KSum), exprKind, freeOf, freeOfPart)
@@ -543,13 +543,8 @@ termsOf = \case
 -- (DESIGN.md §4.6), and WL reads the two as one power.
 distributedFor :: Expr -> Expr -> Either Undefined Expr
 distributedFor form
-  | any isSymbolicPower (factorsOf form) = expandExponents (const False)
+  | any (isJust . symbolicMultiple) (factorsOf form) = expandExponents (const False)
   | otherwise = Right
-  where
-    isSymbolicPower = \case
-      Power _ (Num _) -> False
-      Power _ _ -> True
-      _ -> False
 
 -- | A form as bases with rational exponents: @x^2 y@ is @x ↦ 2, y ↦ 1@.
 formExponents :: Expr -> [(Expr, Rational)]
@@ -645,7 +640,7 @@ exponentRule = \case
         degreeIn base b >>= \d -> case freeOf s base of
           True -> Just (if d == 0 then ss else Times [mkRational d, s] : ss, n)
           -- E^(-x) is a denominator only as a whole term
-          False -> guard (d == 0) *> if alone then coefficient else Just (ss, n)
+          False -> (ss, n) <$ guard (d == 0 && not (alone && isDenominator f))
       _ -> coefficient
       where
         coefficient = (ss, n) <$ guard (not (isDenominator f && not (freeOf f base)))

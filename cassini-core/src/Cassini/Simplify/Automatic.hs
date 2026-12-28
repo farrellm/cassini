@@ -184,11 +184,7 @@ simplifyIntPower v n = case v of
     | KPower <- exprKind v,
       [r, s] <- V.toList as -> do
         -- a sum term by term, as WL does (see the module header)
-        s' <- negatedTerms s
-        p <-
-          negatedTerms =<< case s' of
-            App _ ts | isSum s' -> traverse (times n) ts >>= simplifySum
-            _ -> times n s'
+        p <- negatedTerms s >>= timesTerms n >>= negatedTerms
         case p of
           Int_ m -> simplifyIntPower r m
           _ -> Right (Power r p)
@@ -198,9 +194,12 @@ simplifyIntPower v n = case v of
   _ -> Right (Power v (Int_ n))
   where
     times k u = simplifyProduct (V.fromList [u, Int_ k])
+    timesTerms k u = case u of
+      App _ ts | isSum u -> traverse (times k) ts >>= simplifySum
+      _ -> times k u
     -- -(c + d), alone or a term of a sum, as -c - d
     negatedTerms u = case u of
-      Times [Int_ (-1), App _ ts] | isNegatedSum u -> traverse (times (-1)) ts >>= simplifySum
+      Times [Int_ (-1), t] | isSum t -> timesTerms (-1) t
       App _ ts | isSum u, any isNegatedSum ts -> traverse negatedTerms ts >>= simplifySum
       _ -> Right u
     isNegatedSum = \case

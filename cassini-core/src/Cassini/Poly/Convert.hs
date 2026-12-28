@@ -1,4 +1,3 @@
-{-# LANGUAGE MultiWayIf #-}
 {-# LANGUAGE PatternSynonyms #-}
 
 -- | The bridge between 'Expr' and polynomials (DESIGN.md §5.1): the only
@@ -32,9 +31,9 @@ module Cassini.Poly.Convert
     exponentTerms,
     splitNumber,
     nonZeroAtSample,
-    symbolicPower,
     symbolicRoot,
     reciprocalPower,
+    hasSumExponent,
     isPolynomialGPE,
     degreeGPE,
     coefficientGPE,
@@ -113,7 +112,7 @@ data Target r = Target
 -- by @Plus@, @Times@ and integer @Power@, a negative power being the
 -- inverse of the positive one, and a power whose exponent is an integer
 -- multiple of a symbolic one read as a power of one variable
--- ('symbolicPower'). 'Nothing' for anything else, or where the target
+-- ('symbolicRoot'). 'Nothing' for anything else, or where the target
 -- fails.
 readRational :: Target r -> Expr -> Maybe r
 readRational t = go
@@ -171,14 +170,12 @@ variablesBy readable = Multi.vars . Set.toAscList . go
       Num _ -> Set.empty
       Call p ts | p == sPlus || p == sTimes -> Set.unions (map go ts)
       Power b (Int_ n) | readable n -> go b
-      _
-        | Just (v, k) <- symbolicRoot u ->
-            if
-              | readable k -> Set.singleton v
-              -- x^(-2 a - 2 b) and x^(2 (-a - b)) are squares of x^(-a - b)
-              | Power _ (Plus _) <- v -> Set.singleton (reciprocalPower v)
-              | otherwise -> Set.singleton u
-      _ -> Set.singleton u
+      _ -> Set.singleton $ case symbolicRoot u of
+        Just (v, k)
+          | readable k -> v
+          -- x^(-2 a - 2 b) and x^(2 (-a - b)) are squares of x^(-a - b)
+          | hasSumExponent v -> reciprocalPower v
+        _ -> u
 
 -- | A power whose exponent is an integer multiple of a symbolic one,
 -- @b^(k e)@, as @(b^e, k)@, for @|k| ≥ 2@ and for @k = −1@: @E^(2 x)@ is
@@ -205,20 +202,16 @@ symbolicPower = \case
       k /= 1,
       not (null rest) ->
         Just (Power b (case rest of [e] -> e; _ -> Times rest), k)
-  Power b (Plus ts) -> do
-    let parts = map splitNumber ts
+  Power b e@(Plus _) -> do
+    let parts = exponentTerms e
         cs = map fst parts
         common = if all ((== 1) . denominator) cs then foldl' gcd 0 (map numerator cs) else 1
         k = if maybe False ((< 0) . fst) (find ((/= Int_ 1) . snd) parts) then negate common else common
     guard (k /= 1)
     -- a sum left with no coefficient would nest in the exponent's
-    guard (not (any (\(c, m) -> c == fromInteger k && isSum m) parts))
+    guard (not (any (\case (c, Plus _) -> c == fromInteger k; _ -> False) parts))
     Just (Power b (Plus [scaled (c / fromInteger k) m | (c, m) <- parts]), k)
   _ -> Nothing
-  where
-    isSum = \case
-      Plus _ -> True
-      _ -> False
 
 -- | 'symbolicPower' taken as far as it goes, where the power it leaves is a
 -- multiple itself: @x^(2 (1 - y))@ is the square of @x^(1 - y)@, which is the
@@ -239,6 +232,14 @@ reciprocalPower :: Expr -> Expr
 reciprocalPower = \case
   Power b e -> Power b (mkPlus [scaled (negate c) m | (c, m) <- exponentTerms e])
   u -> u
+
+-- | Whether an expression is a power whose exponent is a sum, such as
+-- @x^(-a - b)@: its reciprocal is a variable of its own, not tied to
+-- @x^(a + b)@, where no inverse is read.
+hasSumExponent :: Expr -> Bool
+hasSumExponent = \case
+  Power _ (Plus _) -> True
+  _ -> False
 
 -- | A rational times a term with no number in it, or 1, in normal form: the
 -- inverse of 'splitNumber'.
