@@ -1,0 +1,3 @@
+(* A factor x^(a + b) is the reciprocal of the x^(-a - b) in each term of a sum, and cancels with it. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-28. *)
+Cancel[Times[Plus[Times[Power[x, Plus[Times[-1, a], Times[-1, b]]], y], Times[Power[x, Plus[Times[-1, a], Times[-1, b]]], z]], Power[Power[x, Plus[Times[-1, a], Times[-1, b]]], -1]]]
+Cancel[Times[Plus[Times[Power[E, Times[-1, x]], y], Times[Power[E, Times[-1, x]], z]], Power[E, x], Power[w, -1]]]

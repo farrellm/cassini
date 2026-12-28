@@ -43,6 +43,7 @@ C1 complex numbers (D20) ──► C3 Solve, polynomial ──► (D57 radicals 
 C2 Solve, linear ──────────► C3
 D1 Series library+builtin ─► D2 Series, elementary ─► D3 Limit ─► D4 definite integrals
 P1 multivariate Hensel lifting (D56) ─────────────────────────────── (independent)
+P2 one reading of a symbolic power (§5.1) ─────────────────────────── (independent)
 K1 settled-subterm marker, recursion depth (D14, D47) ─────────────── (independent)
 L1 Dot/Inner/Outer/Transpose (D36, D44) ─► L2 Det/Inverse/LinearSolve ─► C2 Solve, linear
 L2 + C1 + C3 ─► L4 eigenvalues
@@ -55,7 +56,7 @@ R1 towers ─► R2 primitive ─► R3 hyperexponential ─► R4 hypertangent 
 ```
 
 The suggested order follows §10's own rule for Stage 3: cheapest first, and each PR after the one
-whose machinery it reuses. Within that, the order is **A → B1 → C → D → S1 → E → R**, with P1, K1 and L3 wherever there is
+whose machinery it reuses. Within that, the order is **A → B1 → C → D → S1 → E → R**, with P1, P2, K1 and L3 wherever there is
 room. L1 and L2 come before C2, since C2's elimination is L2's. F1 runs
 alongside everything else, and B2 can go anywhere after 3d. The phases do not block each other
 except where an arrow says so, so two people can take two letters at once.
@@ -394,6 +395,23 @@ examples of the chapters it covers.
 - **Also:** C3 (solving systems) and E2 (parameters) both factor in several variables, so they
   benefit from this.
 - **Size:** large.
+
+### P2. One reading of a symbolic power (§5.1)
+
+- **Waits for:** nothing. Found in PR #48's review.
+- **Why:** `Cassini.Poly.Convert` reads a power through its exponent in two steps. `symbolicPower`
+  takes out one integer, and `symbolicRoot` repeats it until nothing is left. A number times a sum is
+  not distributed first, so one power is read two ways: `Factor[(x^(1/2 + n))^2 - 1]` is
+  `-1 + x^(1 + 2 n)`, and `Factor[x^(2 (1/2 + n)) - 1]` is `(-1 + x^(1/2 + n)) (1 + x^(1/2 + n))`.
+  WL 15.0.1 gives `-1 + x^(1 + 2 n)` for both.
+- **Scope:** make `exponentTerms` distribute a number over a sum, and have `symbolicRoot` take the
+  signed integer content of those terms once, in place of `symbolicPower` and the repetition.
+  `reciprocalPower`, `splitPower`, and `Groebner`'s `related` and `fractionalPower` then read the same
+  terms. A rational multiple stays D55's.
+- **Done when:** both inputs above give WL's answer, in a new regression case; 0235, 0237, 0241 and
+  0243–0249 still pass; and no ratchet case breaks.
+- **Risk:** `isZero` reads powers through this too, so the full Rubi run has to come before the merge.
+- **Size:** small.
 
 ## Phase K — the evaluator
 

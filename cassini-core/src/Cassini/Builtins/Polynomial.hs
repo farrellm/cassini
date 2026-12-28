@@ -37,22 +37,22 @@ import Cassini.Algebra.Rational (Q (..))
 import Cassini.Attributes (Attribute (..))
 import Cassini.Builtins.Define (Definition, args, define, down, infinity, message, sym)
 import Cassini.Builtins.Held (overFirst, overList, procedure, procedureWith)
-import Cassini.Builtins.Polynomial.RationalTerm (Factor (..), Outcome, P, Rat (..), Refusal (..), answer, cancel, combinable, contentPowerBits, coprimeBasis, express, factorsOf, gcdQ, integerParts, isDenominator, isOptions, isRule, isSum, lrgexp, numericQuantity, orNot, polyFactor, polyFactors, qBits, readCancelled, readTerm, untouched, writeRat)
+import Cassini.Builtins.Polynomial.RationalTerm (Factor (..), Outcome, P, Rat (..), Refusal (..), answer, cancel, combinable, contentPowerBits, coprimeBasis, express, factorsOf, gcdQ, integerParts, isDenominator, isOptions, isRule, isSum, lrgexp, numericQuantity, orNot, polyFactor, polyFactors, qBits, readSplit, readTerm, untouched, writeRat)
 import Cassini.Core.Expr (Expr, apply, mkApp, mkRational, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Str, pattern Sym, pattern Times)
 import Cassini.Core.Symbol (sList, sPlus, sTimes, systemSymbol)
 import Cassini.Eval.Kernel (Kernel)
 import Cassini.Number (toRational')
 import Cassini.Pattern (isPatternFree, viewPattern)
 import Cassini.Pattern.Match (match, observeFirst)
-import Cassini.Poly.Convert (fromPolynomial, rationalVariables, symbolicPower, toPolynomial, variables)
+import Cassini.Poly.Convert (fromPolynomial, rationalVariables, symbolicRoot, toPolynomial, variables)
 import Cassini.Poly.GCD (denseDegreeLimit, rationalContent, rationalGcd, withinDenseLimit)
 import Cassini.Poly.Multi (Vars, varList)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Resultant (discriminantIn, resultantIn, resultantLarge)
 import Cassini.Simplify.Automatic (Undefined, isConstant)
-import Cassini.Simplify.Collect (Form, basePower, collect, formOf, matchedForm, reachable)
+import Cassini.Simplify.Collect (Form, basePower, collect, formOf, matchedForm, reachable, symbolicMultiple)
 import Cassini.Simplify.Elementary (everyNode)
-import Cassini.Simplify.Rational (algebraicExpand, expandAll, expandRootsIn, settleMerged)
+import Cassini.Simplify.Rational (algebraicExpand, expandAll, expandExponents, expandRootsIn, settleMerged)
 import Cassini.Structure (Kind (KProduct, KSum), exprKind, freeOf, freeOfPart)
 import Data.Foldable (foldrM)
 import Data.HashSet qualified as HashSet
@@ -238,8 +238,15 @@ collectRule e = case args e of
     -- the forms' bases go through 'outsideHeld' with the expression, so that
     -- a form with a held argument, as Hold[x] has, is still found in it
     collectShielded h fs = \case
-      Call _ (x : bs) -> collect h (zipWith (\form b -> zip (args b) (map snd form)) fs bs) x
+      Call _ (x : bs) -> do
+        forms <- zipWithM (\form b -> distributedForm (zip (args b) (map snd form))) fs bs
+        collect h forms x
       u -> Right u
+    -- a product is found only as it is written, so its bases stay so:
+    -- Collect[x^(2 (a + b)) y, x^(2 (a + b)) y, h] is x^(2 (a + b)) y h[1]
+    distributedForm = \case
+      [(u, k)] -> (\v -> [(v, k)]) <$> distributedFor u u
+      form -> Right form
 
 -- | The forms a @Collect@ variable stands for, those of each element of a
 -- list apart.
@@ -389,7 +396,7 @@ mixedGCD vs f e = do
     asPower = \case
       Num _ -> Nothing
       Power b (Int_ k) -> Just (b, k)
-      x | Just (v, k) <- symbolicPower x, k < 0 -> Just (v, k)
+      x | Just (v, k) <- symbolicRoot x, k < 0 -> Just (v, k)
       x -> Just (x, 1)
     -- a base's GCDs with what is left of q, up to k of them; all k at once
     -- when q is 0, which each would leave 0
@@ -521,10 +528,6 @@ discriminantRule = \case
 
 -- * Coefficient and Exponent
 
--- | The terms of the expansion; 'Nothing' if expanding is undefined.
-expandedTerms :: Expr -> Maybe [Expr]
-expandedTerms = termsOf . algebraicExpand
-
 -- | An expansion's terms; 'Nothing' if it is undefined.
 termsOf :: Either Undefined Expr -> Maybe [Expr]
 termsOf = \case
@@ -532,6 +535,16 @@ termsOf = \case
   Right (Plus ts) -> Just ts
   Right (Int_ 0) -> Just []
   Right t -> Just [t]
+
+-- | An expansion or a form as @Coefficient@, @Exponent@ and @Collect@ compare
+-- the two for this form: where a factor of it is a symbolic power, with the
+-- numbers in exponents distributed. Automatic simplification writes
+-- @(x^(a + b))^2@ as @x^(2 a + 2 b)@ and leaves @x^(2 (a + b))@ as written
+-- (DESIGN.md §4.6), and WL reads the two as one power.
+distributedFor :: Expr -> Expr -> Either Undefined Expr
+distributedFor form
+  | any (isJust . symbolicMultiple) (factorsOf form) = expandExponents (const False)
+  | otherwise = Right
 
 -- | A form as bases with rational exponents: @x^2 y@ is @x ↦ 2, y ↦ 1@.
 formExponents :: Expr -> [(Expr, Rational)]
@@ -565,9 +578,9 @@ coefficientRule call = case args call of
   _ -> pure Nothing
   where
     coefficientOf e form n = do
-      ts <- expandedTerms e
-      let exps = formExponents form
-          wanted = Map.fromList [(b, k * n) | (b, k) <- exps, k * n /= 0]
+      ts <- termsOf (algebraicExpand e >>= distributedFor form)
+      exps <- formExponents <$> rightToMaybe (distributedFor form form)
+      let wanted = Map.fromList [(b, k * n) | (b, k) <- exps, k * n /= 0]
           bases = map fst exps
           matching = [rest | t <- ts, let (es, rest) = splitTerm bases t, Map.filter (/= 0) (Map.fromListWith (+) es) == wanted]
       Just $ case matching of
@@ -583,7 +596,10 @@ coefficientRule call = case args call of
 -- power has degree 0 there: @Exponent[Sqrt[1 + E^x], E^x]@ is 0. Any other factor counts as a
 -- coefficient, as in WL (@Exponent[1 + x^x^x, x^x, List]@ is @{0}@), except
 -- a denominator that contains the form, which leaves the call unevaluated,
--- as WL's @Exponent[(1 + x^2)/(1 + x), x]@ is. An option, WL's @Modulus@, leaves it
+-- as WL's @Exponent[(1 + x^2)/(1 + x), x]@ is. So does a
+-- power with the form in its exponent, whatever its sign, where it is a
+-- whole term and the form is no symbolic power itself: @Exponent[E^x + x, x]@
+-- is unevaluated and @Exponent[x^2 E^x, x]@ is 2, as in WL 15.0.1. An option, WL's @Modulus@, leaves it
 -- unevaluated, where it was taken for @h@.
 exponentRule :: [Expr] -> Maybe Expr
 exponentRule = \case
@@ -594,24 +610,25 @@ exponentRule = \case
     exponentOf e form h
       | e == Int_ 0 = Just (if h == Sym (systemSymbol "Max") then infinity (-1) else App h mempty)
       | otherwise = do
-          (base, k) <- formBase form
+          (base, k) <- formBase =<< rightToMaybe (distributedFor form form)
           -- a sum that two roots multiplied into is expanded, so that its terms
           -- cancel with the others; where that leaves a denominator with the
           -- form in it, the sum is read whole, as in WL
           let expanded = algebraicExpand e
-              exponentsIn r = termsOf r >>= traverse (termExponent base k)
+              exponentsIn r = termsOf (r >>= distributedFor form) >>= traverse (termExponent base k)
           exps <- exponentsIn (expanded >>= settleMerged) <|> exponentsIn expanded
           Just (App h (fromList (ordNub (sort exps))))
     formBase form = case form of
       Call p _ | p == sPlus || p == sTimes -> Nothing
       _ -> Just (basePower form)
     termExponent base k t = do
-      (symbolic, numeric) <- foldrM (classify base) ([], 0) (factorsOf t)
+      let fs = factorsOf t
+      (symbolic, numeric) <- foldrM (classify base (length fs == 1)) ([], 0) fs
       let n = mkRational (numeric / k)
       Just $ case symbolic of
         [] -> n
         ss -> Plus (n : [Times [mkRational (recip k), s] | s <- ss])
-    classify base f (ss, n) = case f of
+    classify base alone f (ss, n) = case f of
       _ | f == base -> Just (ss, n + 1)
       Power b (Num e) | b == base -> Just (ss, n + toRational' e)
       Power b s | b == base -> Just (s : ss, n)
@@ -623,7 +640,8 @@ exponentRule = \case
       Power b s ->
         degreeIn base b >>= \d -> case freeOf s base of
           True -> Just (if d == 0 then ss else Times [mkRational d, s] : ss, n)
-          False -> guard (d == 0) *> coefficient
+          -- E^x is a coefficient, but not as a whole term
+          False -> (ss, n) <$ guard (d == 0 && (not alone || isJust (symbolicMultiple base)))
       _ -> coefficient
       where
         coefficient = (ss, n) <$ guard (not (isDenominator f && not (freeOf f base)))
@@ -715,7 +733,7 @@ variablesRule e = case args e of
 -- With it, whether a GCD was past the dense limit, which leaves the input as
 -- it is.
 together :: Expr -> (Sum Int, Expr)
-together e = case readCancelled (rationalVariables e) e of
+together e = case readSplit e of
   Right (r0, r) | isSum e || not (untouched r0 r) -> pure (writeRat r)
   Right _ -> pure e
   Left LargeExponent -> (Sum 1, e)

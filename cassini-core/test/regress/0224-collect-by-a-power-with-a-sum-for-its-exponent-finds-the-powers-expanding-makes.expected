@@ -1,3 +1,3 @@
-Out[1]: Plus[Times[Power[E, Times[2, Plus[a, b]]], h[1]], Times[Power[E, Plus[a, b]], h[Times[2, y]]], h[Power[y, 2]]]
-Out[2]: Plus[Times[Power[E, Times[2, Plus[a, b]]], h[1]], h[Times[y, z]], Times[Power[E, Plus[a, b]], h[Plus[y, z]]]]
+Out[1]: Plus[Times[Power[E, Plus[Times[2, a], Times[2, b]]], h[1]], Times[Power[E, Plus[a, b]], h[Times[2, y]]], h[Power[y, 2]]]
+Out[2]: Plus[Times[Power[E, Plus[Times[2, a], Times[2, b]]], h[1]], h[Times[y, z]], Times[Power[E, Plus[a, b]], h[Plus[y, z]]]]
 Out[3]: Plus[Times[Power[E, Plus[a, b]], h[1]], h[Times[Power[E, Plus[Times[2, a], Times[2, b]]], c]]]

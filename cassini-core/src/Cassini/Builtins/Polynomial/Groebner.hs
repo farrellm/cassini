@@ -39,7 +39,8 @@
 --
 -- An input that is no polynomial in its generalized variables leaves the
 -- call unevaluated, and so does one with a reciprocal among them, such as
--- @1/x@ or @E^(-x)@, except as a coefficient in @PolynomialReduce@ that no
+-- @1/x@ or @E^(-x)@, except a power whose exponent is a
+-- sum ('tiedReciprocal'), and except as a coefficient in @PolynomialReduce@ that no
 -- other variable is a power of the base of, which WL 15.0.1 reads as a
 -- coefficient of its own: @PolynomialReduce[1/x + y, {y - 1}, {y}]@ is
 -- @{{1}, 1 + x^(-1)}@. @GroebnerBasis@ refuses a power with a fractional
@@ -66,7 +67,7 @@ import Cassini.Core.Symbol (sList, sRule, sRuleDelayed, systemSymbol)
 import Cassini.Eval.Kernel (Kernel)
 import Cassini.Groebner (divideChecked, groebnerBasisChecked)
 import Cassini.Number.Integer (isProbablePrime)
-import Cassini.Poly.Convert (exponentTerms, fromPolynomial, toPolynomial, variables)
+import Cassini.Poly.Convert (exponentTerms, fromPolynomial, hasSumExponent, symbolicRoot, toPolynomial, variables)
 import Cassini.Poly.Fraction (Frac)
 import Cassini.Poly.Fraction qualified as Frac
 import Cassini.Poly.GCD (rationalContent, rationalGcd)
@@ -146,17 +147,23 @@ difference = \case
   e -> e
 
 -- | The variables a list names, each a generalized variable of itself:
--- @x@ or @Sin[x]@, not @x^2@ or @3@.
+-- @x@ or @Sin[x]@, not @x^2@ or @3@. Any power whose exponent is a sum is one
+-- too, as in WL 15.0.1: @x^(2 a + 2 b)@ and @x^(-2 a - 2 b)@, though not named
+-- they are read as the squares of @x^(a + b)@ and @x^(-a - b)@.
 variableList :: Expr -> Maybe [Expr]
 variableList e = do
   let vs = listElements e
-  guard (all (\v -> varList (variables v) == [v]) vs)
+  guard (all (\v -> varList (variables v) == [v] || hasSumExponent v) vs)
   pure vs
 
--- | The generalized variables of the expressions that are not given, in
--- canonical order.
+-- | The generalized variables of the expressions that are neither given nor
+-- what a given one is a power of, in canonical order.
 othersOf :: [Expr] -> [Expr] -> [Expr]
-othersOf given es = Set.toAscList (Set.fromList (concatMap (varList . variables) es) Set.\\ Set.fromList given)
+othersOf given es = Set.toAscList (Set.fromList (variablesOf es) Set.\\ Set.fromList (given <> variablesOf given))
+
+-- | The generalized variables of each expression in turn.
+variablesOf :: [Expr] -> [Expr]
+variablesOf = concatMap (varList . variables)
 
 -- | Whether each reciprocal among the expressions' generalized variables,
 -- such as @x^-1@ or @E^(-x)@, can be read as a coefficient of its own: only
@@ -170,13 +177,25 @@ othersOf given es = Set.toAscList (Set.fromList (concatMap (varList . variables)
 -- shows in the basis only at times: @GroebnerBasis[{1/x + y}, {y}]@ is
 -- @{x^(-1) + y}@, and @GroebnerBasis[{1/x + y, y^2 - 2}, {y}]@ is
 -- @{-1 + 2 x^2, x^(-1) - 2 x, 2 x + y}@ (through the Wolfram Cloud MCP on
--- 2026-12-17). So 'basis' reads none, by passing 'Nothing'.
+-- 2026-12-17). So 'basis' reads none. A power whose exponent is a sum is no
+-- such reciprocal ('tiedReciprocal').
 loneReciprocals :: Maybe [Expr] -> [Expr] -> Bool
-loneReciprocals given es = all lone (filter isDenominator found)
+loneReciprocals given es = all lone (filter tiedReciprocal found)
   where
     named = fromMaybe [] given
-    found = ordNub (named <> concatMap (varList . variables) es)
+    found = ordNub (named <> variablesOf es)
     lone r = isJust given && r `notElem` named && not (any (\v -> v /= r && related r v) found)
+
+-- | Whether a generalized variable is a reciprocal that WL 15.0.1 ties to its
+-- base's positive power: @1/x@ or @E^(-x)@, but not a power whose exponent is
+-- a sum, such as @x^(-a - b)@ or @E^(1 - x)@, which is a variable like any
+-- other: @PolynomialReduce[x^(-a - b) + x^(a + b), {y - 1}]@ is
+-- @{{0}, x^(-a - b) + x^(a + b)}@ there, and
+-- @GroebnerBasis[{x^(-a - b) y - 1, y - 2}]@ is
+-- @{-1 + 2 x^(-a - b), -2 + y}@ (through the Wolfram Cloud MCP on 2026-12-27
+-- and 2026-12-26).
+tiedReciprocal :: Expr -> Bool
+tiedReciprocal v = not (hasSumExponent v) && isDenominator v
 
 -- | The first expression with a generalized variable WL calls no
 -- polynomial, with @::poly@: an equation, an inequation, a conjunction or a
@@ -219,7 +238,7 @@ fractionalPower = \case
 -- they lose that relation, so that @GroebnerBasis[{E^x - 2, E^(-x) - 1}]@,
 -- whose ideal is the whole ring in WL, would have a basis of two.
 relatedPowers :: [Expr] -> Bool
-relatedPowers es = or [related a b | a : rest <- tails (ordNub (concatMap (varList . variables) es)), b <- rest]
+relatedPowers es = or [related a b | a : rest <- tails (ordNub (variablesOf es)), b <- rest]
 
 -- | Whether two generalized variables are powers of one base through a
 -- common monomial of their exponents, as 'exponentTerms' splits them, which
@@ -296,7 +315,7 @@ basis :: Options -> [Expr] -> [Expr] -> [Expr] -> Maybe Expr
 basis opts ps given eliminated = withOrder opts.oOrder $ \(_ :: Proxy ord) -> do
   let named = eliminated <> given
       others = othersOf named ps
-  guard (basisReadable eliminated ps)
+  guard (basisReadable eliminated named ps)
   let layout = Multi.vars (named <> others)
       eliminating :: (Field k, Eq k) => [Multi Expr ord k] -> Maybe [Multi Expr ord k]
       eliminating = fmap (filter (all (`notElem` eliminated) . Multi.occurring)) . groebnerBasisChecked layout
@@ -306,15 +325,22 @@ basis opts ps given eliminated = withOrder opts.oOrder $ \(_ :: Proxy ord) -> do
     Just m -> withPrime m $ \(_ :: Proxy p) -> map (fromPolynomial . residues) <$> (eliminating =<< traverse (modular @p) polys)
 
 -- | Whether 'basis' can read the polynomials, with these variables to
--- eliminate.
-basisReadable :: [Expr] -> [Expr] -> Bool
-basisReadable eliminated ps =
-  loneReciprocals Nothing ps
-    && not (any (any fractionalPower . varList . variables) ps)
+-- eliminate, and these named, the eliminated among them. It reads no
+-- 'tiedReciprocal'.
+basisReadable :: [Expr] -> [Expr] -> [Expr] -> Bool
+basisReadable eliminated named ps =
+  not (any (\v -> tiedReciprocal v || fractionalPower v) (variablesOf ps))
     -- the eliminated variables too: E^x eliminated from E^(1 + x) - y takes
     -- E^(1 + x) with it, in WL
     && not (relatedPowers (eliminated <> ps))
     && not (hasList ps)
+    && not (besideItsBase named)
+
+-- | Whether a named variable is a multiple, such as @x^(2 a + 2 b)@, beside
+-- another power of its base: read as independent they would lose the
+-- relation, as 'relatedPowers' has it for the polynomials' own variables.
+besideItsBase :: [Expr] -> Bool
+besideItsBase named = or [related v w | v <- named, maybe False ((> 1) . snd) (symbolicRoot v), w <- named, w /= v]
 
 -- | The basis over ℚ of the constant symbols, which WL 15.0.1 takes to be
 -- independent: @{Degree x - 1, Pi x - 180}@ is @{1}@ there. Its written
@@ -330,7 +356,7 @@ constantBasis opts ps given eliminated constants = withOrder opts.oOrder $ \(_ :
   let named = eliminated <> given <> filter (`notElem` constants) (othersOf (eliminated <> given) ps)
       free = all (`notElem` eliminated) . Multi.occurring
   -- with no variable WL returns the constants as they are: {Pi} is {Pi}
-  guard (isNothing opts.oModulus && basisReadable eliminated ps && not (null named))
+  guard (isNothing opts.oModulus && basisReadable eliminated named ps && not (null named))
   guard (all (`notElem` constants) named)
   polys :: [Multi Expr ord Q] <- traverse (toPolynomial (Multi.vars (named <> constants))) ps
   guard (not (any (parameterTooLarge constants) polys))

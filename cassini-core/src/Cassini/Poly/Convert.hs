@@ -31,7 +31,10 @@ module Cassini.Poly.Convert
     exponentTerms,
     splitNumber,
     nonZeroAtSample,
-    symbolicPower,
+    symbolicRoot,
+    reciprocalPower,
+    splitPower,
+    hasSumExponent,
     isPolynomialGPE,
     degreeGPE,
     coefficientGPE,
@@ -39,13 +42,14 @@ module Cassini.Poly.Convert
 where
 
 import Cassini.Algebra.Rational (Q (..))
-import Cassini.Core.Expr (Expr, mkApp, mkPlus, mkRational, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Sym, pattern Times)
+import Cassini.Core.Expr (Expr, infinityBearing, mkApp, mkPlus, mkRational, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Sym, pattern Times)
 import Cassini.Core.Symbol (sPlus, sPower, sTimes, symbol)
 import Cassini.Number (toRational')
 import Cassini.Number.Integer (powMod)
 import Cassini.Poly.Multi (Lex, MonomialOrder, Multi, Vars)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Structure (freeOf)
+import Data.List (partition)
 import Data.Map.Strict qualified as Map
 import Data.Semiring qualified as S
 import Data.Set qualified as Set
@@ -110,7 +114,7 @@ data Target r = Target
 -- by @Plus@, @Times@ and integer @Power@, a negative power being the
 -- inverse of the positive one, and a power whose exponent is an integer
 -- multiple of a symbolic one read as a power of one variable
--- ('symbolicPower'). 'Nothing' for anything else, or where the target
+-- ('symbolicRoot'). 'Nothing' for anything else, or where the target
 -- fails.
 readRational :: Target r -> Expr -> Maybe r
 readRational t = go
@@ -126,8 +130,15 @@ readRational t = go
             -- inverted first, so a target with no inverses fails before it
             -- builds the power
             if n >= 0 then t.tPower r n else (\i -> t.tPower i (negate n)) =<< t.tInverse r
-          _ | Just (v, k) <- symbolicPower e -> go (Power v (Int_ k))
+          _
+            | Just (v, k) <- symbolicRoot e ->
+                go (Power v (Int_ k)) <|> throughReciprocal v k
           _ -> Nothing
+    -- where the target has no inverses, but the reciprocal is a variable
+    throughReciprocal v k = do
+      guard (k < 0)
+      r <- t.tVariable (reciprocalPower v)
+      t.tPower r (negate k)
 
 -- | The polynomial as an expression: a sum of products of a rational and
 -- powers of the variables, unevaluated. The evaluator puts it in normal
@@ -144,7 +155,8 @@ fromPolynomial p = mkPlus (map term (Multi.toTerms p))
 -- | The generalized variables of the polynomial an expression expands to,
 -- in 'Cassini.Core.Order.compareCanonical' order: nothing for a rational,
 -- the union over the operands of a sum or a product, the base's for a
--- positive integer power, and the expression itself otherwise.
+-- positive integer power, @x^(-a - b)@ for a negative power of @x^(a + b)@,
+-- and the expression itself otherwise.
 --
 -- >>> varList (variables (Plus [Times [x, Plus [y, Int_ 1]], Power sinx (Int_ 2)]))
 -- [Sin[x],x,y]
@@ -160,13 +172,32 @@ variablesBy readable = Multi.vars . Set.toAscList . go
       Num _ -> Set.empty
       Call p ts | p == sPlus || p == sTimes -> Set.unions (map go ts)
       Power b (Int_ n) | readable n -> go b
-      _ | Just (v, k) <- symbolicPower u, readable k -> Set.singleton v
-      _ -> Set.singleton u
+      _ -> Set.singleton $ case symbolicRoot u of
+        Just (v, k)
+          | readable k -> v
+          -- x^(-2 a - 2 b) and x^(2 (-a - b)) are squares of x^(-a - b)
+          | hasSumExponent v -> reciprocalPower v
+        _ -> u
 
 -- | A power whose exponent is an integer multiple of a symbolic one,
 -- @b^(k e)@, as @(b^e, k)@, for @|k| ≥ 2@ and for @k = −1@: @E^(2 x)@ is
 -- @(E^x)^2@, which holds for every principal power, so @E^(2 x)@ and @E^x@
--- are one generalized variable, as they are to WL's @Cancel@.
+-- are one generalized variable, as they are to WL's @Cancel@. A sum is a
+-- multiple where its terms' coefficients are integers with a common factor,
+-- or its first term that is not a number has a negative one: automatic
+-- simplification writes @(x^(a + b))^2@ as @x^(2 a + 2 b)@ and its inverse as
+-- @x^(-a - b)@ (DESIGN.md §4.6). One sign is enough to choose between
+-- @x^(a - b)@ and its inverse @x^(-a + b)@, which are one variable too. A
+-- sum left in the exponent with the coefficient ±1 is written out, with the
+-- power 1 if there is no other: @x^(2 a + 2 (b + c))@ is @(x^(a + b + c))^2@,
+-- and @x^(a - (b + c))@ is @x^(a - b - c)@, as its powers have it.
+--
+-- >>> symbolicPower (Power x (Plus [Int_ (-2), Times [Int_ (-2), y]]))
+-- Just (Power[x, Plus[1, y]],-2)
+-- >>> symbolicPower (Power sinx (Plus [Times [Int_ (-1), x], y]))
+-- Just (Power[Sin[x], Plus[x, Times[-1, y]]],-1)
+-- >>> symbolicPower (Power sinx (Plus [x, Times [Int_ (-1), y]]))
+-- Nothing
 symbolicPower :: Expr -> Maybe (Expr, Integer)
 symbolicPower = \case
   Call p [b, Call t (Int_ k : rest)]
@@ -176,7 +207,96 @@ symbolicPower = \case
       k /= 1,
       not (null rest) ->
         Just (Power b (case rest of [e] -> e; _ -> Times rest), k)
+  Power b e@(Plus _) -> do
+    let parts = exponentTerms e
+        cs = map fst parts
+        common = if all ((== 1) . denominator) cs then foldl' gcd 0 (map numerator cs) else 1
+        divided = map (first (/ fromInteger common)) parts
+        nested = any isNested divided
+        terms = if nested then spliced divided else divided
+    (lead, _) <- find ((/= Int_ 1) . snd) terms
+    let sign = if lead < 0 then -1 else 1
+        k = sign * common
+    guard (k /= 1 || nested)
+    Just (Power b (mkPlus [scaled (fromInteger sign * c) m | (c, m) <- terms]), k)
   _ -> Nothing
+
+-- | Whether an exponent's term is a sum or its negation, which the
+-- evaluator distributes in a power of the power (DESIGN.md §4.6).
+isNested :: (Rational, Expr) -> Bool
+isNested = \case
+  (c, Plus _) -> abs c == 1
+  _ -> False
+
+-- | An exponent's terms with each sum in them to the coefficient ±1 written
+-- out, like terms collected, in canonical order.
+spliced :: [(Rational, Expr)] -> [(Rational, Expr)]
+spliced ts = map splitNumber (sort [scaled c m | (m, c) <- Map.toList (Map.fromListWith (+) (concatMap written ts)), c /= 0])
+  where
+    written t@(c, m)
+      | isNested t = concatMap (written . first (c *)) (exponentTerms m)
+      | otherwise = [(m, c)]
+
+-- | 'symbolicPower' taken as far as it goes, where the power it leaves is a
+-- multiple itself: @x^(2 (1 - y))@ is the square of @x^(1 - y)@, which is the
+-- reciprocal of @x^(-1 + y)@, so it is that one's power −2, as
+-- @x^(2 - 2 y)@ is.
+--
+-- >>> symbolicRoot (Power sinx (Times [Int_ 2, Plus [Int_ 1, Times [Int_ (-1), y]]]))
+-- Just (Power[Sin[x], Plus[-1, y]],-2)
+symbolicRoot :: Expr -> Maybe (Expr, Integer)
+symbolicRoot u = symbolicPower u <&> \(v, k) -> maybe (v, k) (second (* k)) (symbolicRoot v)
+
+-- | A power to a symbolic exponent with every term of the exponent negated,
+-- as automatic simplification writes its reciprocal; anything else as it is.
+--
+-- >>> reciprocalPower (Power x (Plus [Int_ 1, Times [Int_ (-1), y]]))
+-- Power[x, Plus[-1, y]]
+reciprocalPower :: Expr -> Expr
+reciprocalPower = \case
+  Power b e -> Power b (mkPlus [scaled (negate c) m | (c, m) <- exponentTerms e])
+  u -> u
+
+-- | A power whose exponent has terms of both signs, as the power to the
+-- positive ones and the power to the negative ones: @x^(a - b)@ is @x^a@
+-- and @x^(-b)@. A number times a sum is read distributed. 'Nothing' for
+-- anything else.
+--
+-- >>> splitPower (Power sinx (Plus [Int_ (-1), x, Times [Int_ (-2), y]]))
+-- Just (Power[Sin[x], x],Power[Sin[x], Plus[-1, Times[-2, y]]])
+-- >>> splitPower (Power sinx (Times [Int_ (-2), Plus [x, Times [Int_ (-1), y]]]))
+-- Just (Power[Sin[x], Times[2, y]],Power[Sin[x], Times[-2, x]])
+splitPower :: Expr -> Maybe (Expr, Expr)
+splitPower = \case
+  Power b e -> do
+    let ts = case e of
+          Times [Num k, s@(Plus _)] -> map (first (* toRational' k)) (exponentTerms s)
+          _ -> exponentTerms e
+        (negative, positive) = partition ((< 0) . fst) ts
+    -- 0^(-1 + n) is defined where 0^(-1) is not, and 1/Infinity is 0
+    guard (b /= Int_ 0 && not (infinityBearing b) && not (null negative) && not (null positive))
+    -- a sum left with no coefficient would nest in the exponent's
+    guard (not (any (\case (1, Plus _) -> True; _ -> False) ts))
+    let to = Power b . mkPlus . map (uncurry scaled)
+    Just (to positive, to negative)
+  _ -> Nothing
+
+-- | Whether an expression is a power whose exponent is a sum, such as
+-- @x^(-a - b)@: its reciprocal is a variable of its own, not tied to
+-- @x^(a + b)@, where no inverse is read.
+hasSumExponent :: Expr -> Bool
+hasSumExponent = \case
+  Power _ (Plus _) -> True
+  _ -> False
+
+-- | A rational times a term with no number in it, or 1, in normal form: the
+-- inverse of 'splitNumber'.
+scaled :: Rational -> Expr -> Expr
+scaled c m
+  | m == Int_ 1 = mkRational c
+  | c == 1 = m
+  | Times fs <- m = Times (mkRational c : fs)
+  | otherwise = Times [mkRational c, m]
 
 -- | The generalized variables of an expression read as a rational function
 -- (Cohen §6.5): as 'variables', but the base's for a power with any

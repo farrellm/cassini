@@ -4,6 +4,57 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* `Together` and `Factor` leave `Infinity^(-1 + n)` in a sum, whose split made the sum 0, and a power such as
+  `2^(-10^10 + n)`, whose split computed `2^(10^10)` (DESIGN.md §6.5, regression 0253).
+* `Cancel` cancels a factor `x^(a + b)` with a sum that has `x^(-a - b)` in every term, as in WL, so
+  `Cancel[(x^(-a - b) y + x^(-a - b) z)/x^(-a - b)]` is `y + z` (DESIGN.md §6.5, regression 0252).
+* `Together` leaves `0^(-1 + n)` in a sum as it is, as in WL, where splitting it divided by zero
+  (DESIGN.md §6.5, regression 0251).
+* The polynomial builtins write out a sum nested in an exponent with the coefficient ±1, so they relate
+  `E^(2 a + 2 (b + c))` to its square and its reciprocal, as in WL (DESIGN.md §5.1, regression 0250).
+* `Together`, `Factor` and `FactorSquareFree` read `E^(a - b)` in a sum as `E^a/E^b`, as in WL, so
+  `Together[y + E^(a - b)]` is `(E^a + E^b y)/E^b` whatever the names are, where it was its input and
+  `Together[y + E^(b - a)]` was `E^(-a + b) (1 + E^(a - b) y)` (DESIGN.md §6.5, regression 0249).
+* `Exponent` is unevaluated where a whole term is a power with the form in its exponent, as in WL:
+  `Exponent[E^(a - x) + x, x]` and `Exponent[E^x + x, x]` were 1, though `Exponent[E^(z - x) + x, x]`
+  was unevaluated (DESIGN.md §6.5, regression 0248).
+* `GroebnerBasis` and `PolynomialReduce` still take `x^(2 a + 2 b)` for a variable where it is named, as in WL, now
+  that it is read as the square of `x^(a + b)`: `GroebnerBasis[{x^(2 a + 2 b) - y, y - 2}, {x^(2 a + 2 b), y}]` is
+  `{-2 + y, -2 + x^(2 a + 2 b)}` (DESIGN.md §6.5, regression 0247).
+* `Cancel` still cancels a factor `x^(-a - b)` with a sum that has it in every term, as in WL, now that it reads
+  the factor as a reciprocal, and cancels `E^(-x)` so too: `Cancel[E^-x y/(E^-x y + E^-x z)]` is `y/(y + z)`,
+  where it was its input (DESIGN.md §6.5, regression 0245).
+* `Collect` still finds a form that is a product with `x^(2 (a + b))` in it as it is written, as in WL, so
+  `Collect[x^(2 (a + b)) z + x^c, x^(2 (a + b)) z, h]` is `x^(2 (a + b)) z h[1] + h[x^c]`
+  (DESIGN.md §6.5, regression 0246).
+* `GroebnerBasis` reads `x^(-2 a - 2 b)` as the square of `x^(-a - b)`, which WL does not, so
+  `GroebnerBasis[{x^(-a - b) + y, x^(-2 a - 2 b) - 2}]` is `{-2 + y^2, x^(-a - b) + y}`
+  (DESIGN.md §6.5, regression 0244).
+* The polynomial builtins read `x^(2 (-a - b))` as a power of `x^(a + b)`, as they read `x^(-2 a - 2 b)`,
+  so `Factor[x^(2 (-a - b)) + 2 x^(-a - b) + 1]` is `x^(-2 a - 2 b) (1 + x^(a + b))^2`, as in WL
+  (DESIGN.md §5.1, regression 0241).
+* `Exponent` reads a power such as `E^(1 - x)` as a coefficient where it is not a whole term, as in WL, so
+  `Exponent[x^2 E^(1 - x), x]` and `Exponent[x^2 E^(-x), x]` are 2 (DESIGN.md §6.5, regression 0242).
+* `PolynomialReduce` still reads `x^(-a - b)` as a variable, as `GroebnerBasis` does and as in WL, so
+  `PolynomialReduce[x^(-a - b) + y, {y - 1}]` is `{{1}, 1 + x^(-a - b)}` (DESIGN.md §6.5, regression 0243).
+* `Cancel` cancels a sum with the reciprocal of a symbolic power in it, as in WL, so
+  `Cancel[(E^-x y + y)/(E^-x + 1)]` is `y`, where it was its input (DESIGN.md §6.5, regression 0238).
+* `Coefficient`, `Exponent` and `Collect` find a form written as a multiple of a sum, as in WL, so
+  `Coefficient[(x^(a + b))^2 y, x^(2 (a + b))]` is `y`, not 0 (DESIGN.md §6.5, regression 0239).
+* `GroebnerBasis` still reads a lone `x^(-a - b)` as a variable, as in WL, now that the polynomial
+  builtins read it as a reciprocal (DESIGN.md §6.5, regression 0240).
+* The polynomial builtins read `E^(-x + y)` as the reciprocal of `E^(x - y)`, as they read `E^(-(x - y))`,
+  so `Together[1/(1 + E^(x - y)) + 1/(1 + 1/E^(x - y))]` is 1, as in WL (DESIGN.md §5.1, regression 0237).
+* An integer power of a power distributes the `-1` left over a sum in its exponent where the exponent is
+  a multiple of the sum, as in WL, so `(x^((a + b)/2))^2 (x^((a + b)/2))^-2` is 1, where it was
+  `x^(a + b - (a + b))` (DESIGN.md §4.6, regression 0236).
+* An integer power of a power multiplies a sum in its exponent term by term, as in WL, so
+  `x^(a + b)/x^(a + b)` is 1, where it was `x^(a + b - (a + b))`, and `(x^(a + b))^2` is
+  `x^(2 a + 2 b)`, where it was `x^(2 (a + b))` (DESIGN.md §4.6, regression 0234). Nine more Rubi
+  problems are solved, whose answers it could not decide.
+* The polynomial builtins read `x^(2 a + 2 b)` as `(x^(a + b))^2` and `x^(-a - b)` as its reciprocal, as
+  in WL, so `Factor[x^(2 a + 2 b) - 1]` is `(x^(a + b) - 1) (x^(a + b) + 1)`, where it was its input; and
+  `Denominator[x^(-a - b)]` is `x^(a + b)`, where it was `x^(-(-a - b))` (DESIGN.md §5.1, regression 0235).
 * `Expand` and `Collect` distribute the exponent of a power that expanding makes, as `ExpandAll` does,
   so `Expand[(y + x^(1 + n))^2 - x^(2 + 2 n)]` is `2 x^(1 + n) y + y^2`, where `x^(2 (1 + n))` was left
   and did not cancel (DESIGN.md §4.12, regression 0231).
@@ -24,7 +75,7 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 * `Collect` finds a power of the form that expanding merged into another, as in WL, so
   `Collect[(Sqrt[x] + x^n)^2, x, h]` is `x h[1] + Sqrt[x] h[2 x^n] + h[x^(2 n)]`, where `x^(1/2 + n)`
   stayed in a coefficient, and `Collect[(y + E^(a + b))^2, E^(a + b), h]` has a group for
-  `E^(2 (a + b))`; and by a pattern it takes a root of a sum for a form, so
+  `E^(2 a + 2 b)`; and by a pattern it takes a root of a sum for a form, so
   `Collect[a (1 + x)^(3/2) + b (1 + x)^(3/2), _Power, h]` is `(1 + x)^(3/2) h[a + b]`, where nothing was
   collected (DESIGN.md §4.12, regressions 0223 to 0225).
 * `Collect` by a root of a sum finds it in a symbolic exponent, as in WL, so

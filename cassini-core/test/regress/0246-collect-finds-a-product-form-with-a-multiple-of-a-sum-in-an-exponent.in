@@ -1,0 +1,4 @@
+(* Collect finds a form that is a product only as it is written, so x^(2 (a + b)) z in one is the input's x^(2 (a + b)) z and not its x^(2 a + 2 b) z. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-27. *)
+Collect[Plus[Times[Power[x, Times[2, Plus[a, b]]], z], Power[x, c]], Times[Power[x, Times[2, Plus[a, b]]], z], h]
+Collect[Plus[Times[Power[x, Times[2, Plus[a, b]]], z, w], Times[Power[x, Times[2, Plus[a, b]]], z, v]], Times[Power[x, Times[2, Plus[a, b]]], z]]
+Collect[Plus[Times[Power[x, Plus[Times[2, a], Times[2, b]]], z, w], Times[Power[x, Times[2, Plus[a, b]]], z, v]], Times[Power[x, Times[2, Plus[a, b]]], z], h]

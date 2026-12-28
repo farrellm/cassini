@@ -1,0 +1,2 @@
+(* x^(-2 a - 2 b) is the square of x^(-a - b), so the basis has y^2 - 2. A deliberate difference from WL (DESIGN.md §6.5): WL 15.0.1 reads the two powers as independent variables and gives {-2 + x^(-2 a - 2 b), x^(-a - b) + y}, checked through the Wolfram Cloud MCP on 2026-12-27. *)
+GroebnerBasis[List[Plus[Power[x, Plus[Times[-1, a], Times[-1, b]]], y], Plus[Power[x, Plus[Times[-2, a], Times[-2, b]]], -2]]]

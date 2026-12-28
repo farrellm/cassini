@@ -1,0 +1,1 @@
+Out[1]: List[Plus[-2, Power[y, 2]], Plus[Power[x, Plus[Times[-1, a], Times[-1, b]]], y]]

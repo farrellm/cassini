@@ -1,0 +1,4 @@
+(* x^(2 (-a - b)) is the square of x^(-a - b), which is the reciprocal of x^(a + b), so the polynomial builtins read it as a power of x^(a + b), as they read x^(-2 a - 2 b). Before, it was a power of x^(-a - b) beside x^(a + b), so Factor lost the square. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-27. *)
+Factor[Plus[Power[x, Times[2, Plus[Times[-1, a], Times[-1, b]]]], Times[2, Power[x, Plus[Times[-1, a], Times[-1, b]]]], 1]]
+Factor[Plus[Power[x, Times[2, Plus[1, Times[-1, n]]]], Times[-1, Power[x, Plus[2, Times[-2, n]]]]]]
+Together[Plus[Power[Plus[1, Power[x, Times[2, Plus[1, Times[-1, n]]]]], -1], Power[Plus[1, Power[x, Times[2, Plus[-1, n]]]], -1]]]

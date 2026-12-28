@@ -1,0 +1,6 @@
+(* A power whose exponent has the form in it, with a negative sign, leaves Exponent unevaluated only where it is a whole term: E^(1 - x) x^2 has the exponent 2. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-27. *)
+Exponent[Times[Power[x, 2], Power[E, Plus[1, Times[-1, x]]]], x]
+Exponent[Plus[Times[Power[x, 2], Power[E, Plus[1, Times[-1, x]]]], x], x]
+Exponent[Times[Power[x, 2], Power[y, Plus[z, Times[-1, x]]]], x]
+Exponent[Times[Power[x, 2], Power[E, Times[-1, x]]], x]
+Exponent[Plus[Power[E, Plus[1, Times[-1, x]]], x], x]

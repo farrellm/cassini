@@ -1,0 +1,4 @@
+(* The -1 that is left when an integer cancels the fraction of a multiple of a sum is distributed over the sum, so the square of x^((a + b)/2) times its inverse square is 1, where it was x^(a + b - (a + b)). WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-26. *)
+Power[Power[x, Times[Rational[1, 2], Plus[a, b]]], -2]
+Times[Power[Power[x, Times[Rational[1, 2], Plus[a, b]]], 2], Power[Power[x, Times[Rational[1, 2], Plus[a, b]]], -2]]
+Times[Power[Power[x, Times[Rational[-1, 2], Plus[a, b]]], 2], Power[x, Plus[a, b]]]

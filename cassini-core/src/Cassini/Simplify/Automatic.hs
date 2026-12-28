@@ -9,7 +9,7 @@
 -- its Exercise 7, written here as the product ones are, with @term@ and
 -- @const@ in place of @base@ and @exponent@).
 --
--- Two departures, each because WL's semantics require it:
+-- Three departures, each because WL's semantics require it:
 --
 -- * SPOW-2 calls @0^w@ 'Undefined' for every @w@ that is not a positive
 --   number. Here it applies only to numeric @w@, and @0^x@ stays as it is,
@@ -20,6 +20,14 @@
 --   radicals of one base can merge to a constant behind an existing
 --   coefficient (@3·2^(1/2)·2^(1/2)@ gives @[3, 2]@). 'simplifyProduct'
 --   multiplies such constants together, which ASAE-4-2 requires.
+-- * SINTPOW-4 makes the exponent @s·n@ a product. Where @s@ is a sum,
+--   'simplifyIntPower' multiplies it term by term, as WL does, so that
+--   @x^(a+b)@ and its inverse, @x^(-a-b)@, cancel. A negated sum in @s@ or
+--   in the result is distributed too, as WL has it: the square of
+--   @x^(a+(c+d)/2)@ is @x^(2a+c+d)@, and its inverse square has to be
+--   @x^(-2a-c-d)@, not @x^(-2a-(c+d))@, for the two to cancel. The
+--   same holds where @s@ is a multiple of a sum: the inverse square of
+--   @x^((a+b)/2)@ is @x^(-a-b)@.
 --
 -- And one repair, because ASAE-4-3 and ASAE-5-3 require it: SPRDREC-1-3
 -- can collect two powers of a product into the product itself, and the
@@ -175,7 +183,8 @@ simplifyIntPower v n = case v of
   App _ as
     | KPower <- exprKind v,
       [r, s] <- V.toList as -> do
-        p <- simplifyProduct (V.fromList [s, Int_ n])
+        -- a sum term by term, as WL does (see the module header)
+        p <- negatedTerms s >>= timesTerms n >>= negatedTerms
         case p of
           Int_ m -> simplifyIntPower r m
           _ -> Right (Power r p)
@@ -183,6 +192,19 @@ simplifyIntPower v n = case v of
   App _ as | KProduct <- exprKind v -> traverse (`simplifyIntPower` n) as >>= simplifyProduct
   -- SINTPOW-6
   _ -> Right (Power v (Int_ n))
+  where
+    times k u = simplifyProduct (V.fromList [u, Int_ k])
+    timesTerms k u = case u of
+      App _ ts | isSum u -> traverse (times k) ts >>= simplifySum
+      _ -> times k u
+    -- -(c + d), alone or a term of a sum, as -c - d
+    negatedTerms u = case u of
+      Times [Int_ (-1), t] | isSum t -> timesTerms (-1) t
+      App _ ts | isSum u, any isNegatedSum ts -> traverse negatedTerms ts >>= simplifySum
+      _ -> Right u
+    isNegatedSum = \case
+      Times [Int_ (-1), t] -> isSum t
+      _ -> False
 
 -- | Cohen's @Simplify_product@ (SPRD), on operands already simplified.
 simplifyProduct :: V.Vector Expr -> Either Undefined Expr

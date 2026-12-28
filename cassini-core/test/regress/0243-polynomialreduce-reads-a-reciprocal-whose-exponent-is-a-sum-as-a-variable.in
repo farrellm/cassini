@@ -1,0 +1,6 @@
+(* PolynomialReduce ties E^(-x) to E^x, as WL does, but reads x^(-a - b) and E^(1 - x) as variables of their own, as GroebnerBasis does. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-27. *)
+PolynomialReduce[Plus[Power[x, Plus[Times[-1, a], Times[-1, b]]], y], List[Plus[y, -1]]]
+PolynomialReduce[Plus[Power[E, Plus[1, Times[-1, x]]], y], List[Plus[y, -1]]]
+PolynomialReduce[Times[Power[x, Plus[Times[-1, a], Times[-1, b]]], y], List[Plus[Power[x, Plus[Times[-1, a], Times[-1, b]]], -1]], List[Power[x, Plus[Times[-1, a], Times[-1, b]]]]]
+PolynomialReduce[Plus[Power[x, Plus[1, Times[-1, n]]], Power[x, n], y], List[Plus[y, -1]], List[y]]
+GroebnerBasis[List[Plus[Power[x, Plus[Times[-2, a], Times[-2, b]]], -1], Plus[y, -2]], List[Power[x, Plus[Times[-2, a], Times[-2, b]]], y]]

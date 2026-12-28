@@ -1,0 +1,3 @@
+(* GroebnerBasis refuses a reciprocal such as E^(-x), which WL ties to E^x, but reads x^(-a - b), which WL does not tie to x^(a + b), as a variable. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-26. *)
+GroebnerBasis[List[Plus[Power[x, Plus[Times[-1, a], Times[-1, b]]], y]]]
+GroebnerBasis[List[Plus[Power[x, Plus[Times[-1, a], Times[-1, b]]], y], Plus[Power[y, 2], -2]], List[y]]

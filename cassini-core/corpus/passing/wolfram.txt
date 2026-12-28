@@ -270,6 +270,7 @@ wolfram/Denominator/PropertiesAndRelations/3
 wolfram/Denominator/PropertiesAndRelations/4
 wolfram/Denominator/Scope/1
 wolfram/Denominator/Scope/3
+wolfram/Denominator/Scope/4
 wolfram/Denominator/Scope/5
 wolfram/Denominator/Scope/6
 wolfram/Denominator/Scope/7

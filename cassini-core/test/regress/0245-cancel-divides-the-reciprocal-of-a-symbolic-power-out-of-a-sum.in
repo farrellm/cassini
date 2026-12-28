@@ -1,0 +1,5 @@
+(* A factor x^(-a - b) cancels with a sum that has it in every term, as in WL, though alone Cancel reads it as the reciprocal of x^(a + b). WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-27. *)
+Cancel[Times[Power[x, Plus[Times[-1, a], Times[-1, b]]], y, Power[Plus[Times[Power[x, Plus[Times[-1, a], Times[-1, b]]], y], Times[Power[x, Plus[Times[-1, a], Times[-1, b]]], z]], -1]]]
+Cancel[Times[Power[E, Plus[1, Times[-1, x]]], y, Power[Plus[Times[Power[E, Plus[1, Times[-1, x]]], y], Times[Power[E, Plus[1, Times[-1, x]]], z]], -1]]]
+Cancel[Times[Power[E, Times[-1, x]], y, Power[Plus[Times[Power[E, Times[-1, x]], y], Times[Power[E, Times[-1, x]], z]], -1]]]
+Cancel[Times[Power[E, Plus[2, Times[-2, x]]], y, Power[Plus[Times[Power[E, Plus[1, Times[-1, x]]], y], Times[Power[E, Plus[1, Times[-1, x]]], z]], -1]]]

@@ -44,6 +44,7 @@ module Cassini.Builtins.Polynomial.RationalTerm
     power,
     readTerm,
     readCancelled,
+    readSplit,
     cancelFactors,
     untouched,
     writeRat,
@@ -59,7 +60,7 @@ import Cassini.Core.Expr (Expr, mkRational, mkTimes, pattern App, pattern Call, 
 import Cassini.Core.Symbol (sList, sPower, sRule, sRuleDelayed, systemSymbol)
 import Cassini.Eval.Kernel (Kernel, lookupAttributes)
 import Cassini.Number (toRational')
-import Cassini.Poly.Convert (fromPolynomial, rationalVariables, symbolicPower, toPolynomial)
+import Cassini.Poly.Convert (exponentTerms, fromPolynomial, rationalVariables, reciprocalPower, splitPower, symbolicRoot, toPolynomial, variables)
 import Cassini.Poly.GCD (dispatch, gcdFits, gcdRational, rationalContent)
 import Cassini.Poly.Multi (Lex, Multi, Vars)
 import Cassini.Poly.Multi qualified as Multi
@@ -149,7 +150,7 @@ isSum = \case
 isDenominator :: Expr -> Bool
 isDenominator = \case
   Power _ (Num e) -> toRational' e < 0
-  d -> maybe False ((< 0) . snd) (symbolicPower d)
+  d -> maybe False ((< 0) . snd) (symbolicRoot d)
 
 -- | Whether an argument is an option, @lhs -> rhs@ or @lhs :> rhs@.
 isRule :: Expr -> Bool
@@ -216,7 +217,7 @@ readTerm deep vs u = foldlM add (Rat 1 [] []) (factorsOf u)
     add r f = case f of
       Num n -> pure r {rCoeff = r.rCoeff * Q (toRational' n)}
       Power b (Int_ k) -> times r . raise f k <$> base b
-      _ | Just (v, k) <- symbolicPower f, k < 0 -> times r . raise f k <$> base v
+      _ | Just (v, k) <- symbolicRoot f, k < 0 -> times r . raise f k <$> base v
       _ -> times r <$> base f
     -- past the budget the power is kept as written, an opaque factor:
     -- Cancel[(2 + 2 x)^(10^12)] is itself, as in WL, not 2^(10^12) (1 + x)^(10^12)
@@ -250,6 +251,49 @@ readCancelled :: Vars Expr -> Expr -> Outcome (Rat, Rat)
 readCancelled vs e = case overOneDenominator vs e of
   (Any True, _) -> Left LargeExponent
   (_, r0) -> (r0,) <$> cancelFactors r0
+
+-- | 'readCancelled' in the expression's own variables, where a power in a sum
+-- whose exponent has terms of both signs is read as a quotient, @E^(a - b)@
+-- as @E^a/E^b@, as WL 15.0.1's @Together@, @Factor@ and @FactorSquareFree@
+-- read it: @Together[y + E^(a - b)]@ is @(E^a + E^b y)/E^b@. Read as one
+-- variable, it would be @E^(a - b)@ or its inverse, whichever the order of
+-- the names picks ('symbolicRoot'), and so would the answer's form.
+readSplit :: Expr -> Outcome (Rat, Rat)
+readSplit e = readCancelled (rationalVariables e') e'
+  where
+    e' = if mixedInSum e then split e else e
+    mixedInSum = \case
+      Plus ts -> any mixed ts
+      Times fs -> any mixedInSum fs
+      Power b (Int_ _) -> mixedInSum b
+      _ -> False
+    mixed = \case
+      Plus ts -> any mixed ts
+      Times fs -> any mixed fs
+      Power b (Int_ _) -> mixed b
+      u -> isJust (splitWithin u)
+    split = \case
+      Plus ts -> Plus (map split ts)
+      Times fs -> Times (concatMap (factorsOf . split) fs)
+      Power b (Int_ k) -> Power (split b) (Int_ k)
+      u -> maybe u (\(p, q) -> Times [p, q]) (splitWithin u)
+    -- past the budget a number in the base would be raised to the exponent's:
+    -- 2^(n - 10^10) is kept as written, not 2^n/2^(10^10)
+    splitWithin u = do
+      guard (numericBits u <= fromInteger contentPowerBits)
+      splitPower u
+    numericBits = \case
+      Power b q -> sum (map baseBits (factorsOf b)) * sum (map numberIn (exponentTerms q))
+      _ -> 0
+    -- 'splitPower' distributes a number over a sum
+    numberIn = \case
+      (c, Int_ 1) -> abs c
+      (c, m@(Plus _)) -> abs c * sum (map numberIn (exponentTerms m))
+      _ -> 0
+    baseBits = \case
+      Num n -> fromInteger (qBits (Q (toRational' n)))
+      Power (Num n) (Num q) -> fromInteger (qBits (Q (toRational' n))) * abs (toRational' q)
+      _ -> 0
 
 -- | The factors' polynomials with their exponents; 'Nothing' if one is not a
 -- polynomial.
@@ -383,11 +427,38 @@ cancel e = case e of
   -- Cancel[(2 + 2 x)^5] is itself, Cancel[(2 + 2 x)^5 y] is 32 (1 + x)^5 y
   Call p _ | p == sPower -> pure e
   _ ->
-    let r0 = snd (readTerm False (rationalVariables e) e)
-     in case cancelFactors r0 of
+    let r0 = snd (readTerm False vs e)
+     in case cancelFactors r0 >>= cancelReciprocals of
           Right r | not (untouched r0 r) -> pure (writeRat r)
           Right _ -> pure e
           Left _ -> (Sum 1, e)
+  where
+    -- A sum here is not put over one denominator, so the reciprocal of a
+    -- symbolic power in one, x^(-a - b), is a variable of its own: the sum is
+    -- no polynomial in x^(a + b), and x^(-2 a - 2 b) is the square
+    -- of that variable
+    vs = Multi.vars (Set.toAscList (Set.fromList (Multi.varList (rationalVariables e) <> reciprocals)))
+    reciprocals = [reciprocalPower v | f <- factorsOf e, u <- Multi.varList (variables (baseOf f)), Just (v, _) <- [symbolicRoot u]]
+    baseOf = \case
+      Power b (Int_ _) -> b
+      f | Just (v, _) <- symbolicRoot f -> v
+      f -> f
+    -- readTerm puts a factor x^(-a - b) below the line, as x^(a + b); where a
+    -- sum has it as a variable of its own, it is above the line, and cancels
+    -- with that sum. A factor x^(a + b) is then below the line, as 1/x^(-a - b)
+    cancelReciprocals r
+      | null up && null down = Right r
+      | otherwise = cancelFactors r' <&> \c -> if untouched r' c then r else c
+      where
+        (up, rDen') = partitionWith asReciprocal r.rDen
+        (down, rNum') = partitionWith asReciprocal r.rNum
+        r' = r {rNum = rNum' <> up, rDen = rDen' <> down}
+    asReciprocal (f, k)
+      | v `elem` reciprocals = Left (Factor v (toPolynomial vs v) False, k * j)
+      | otherwise = Right (f, k)
+      where
+        (root, j) = fromMaybe (f.fExpr, 1) (symbolicRoot f.fExpr)
+        v = reciprocalPower root
 
 -- | The terms of a sum over one denominator: the least common multiple of
 -- their denominators, over a coprime basis of the denominators' factors;
