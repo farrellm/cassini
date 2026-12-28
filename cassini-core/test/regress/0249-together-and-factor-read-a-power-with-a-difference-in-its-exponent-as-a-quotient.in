@@ -1,0 +1,9 @@
+(* A power in a sum whose exponent has terms of both signs is a quotient to Together, Factor and FactorSquareFree, E^(a - b) as E^a/E^b, so that the answer's form does not depend on the order of the names. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-28. *)
+Together[Plus[y, Power[E, Plus[a, Times[-1, b]]]]]
+Together[Plus[y, Power[E, Plus[b, Times[-1, a]]]]]
+Together[Plus[y, Power[x, Plus[n, -1]]]]
+Together[Power[Plus[1, Power[x, Plus[n, -1]]], -1]]
+Together[Power[E, Plus[a, Times[-1, b]]]]
+Together[Plus[Power[E, Plus[a, Times[-1, b]]], Power[E, Plus[b, Times[-1, a]]]]]
+Factor[Plus[Power[x, Plus[m, -1]], Power[x, Plus[n, -1]]]]
+FactorSquareFree[Plus[1, Times[2, Power[E, Plus[a, Times[-1, b]]]], Power[E, Plus[Times[2, a], Times[-2, b]]]]]

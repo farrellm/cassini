@@ -4302,7 +4302,12 @@ canonical order is positive.
   `Together[a/(x^2 - 1) + b/(x - 1)]` has the denominator `(-1 + x) (1 + x)`. The numerator is
   expanded, and keeps its sign when its content is ±1 (`(1 - x^2 - x^3)/(1 + x)`); other content is
   taken out with the leading coefficient's sign (`-2 (-16 - 14 x + x^2)`). A term with nothing to
-  combine keeps the factors it was written with.
+  combine keeps the factors it was written with. A power in a sum whose exponent has terms of both
+  signs is read as a quotient, `E^(a - b)` as `E^a/E^b`, by `Factor` and `FactorSquareFree` too, as in
+  WL 15.0.1: `Together[y + E^(a - b)]` is `(E^a + E^b y)/E^b` (`readSplit`, regression 0249, 2026-12-28).
+  §5.1's reading takes one of `E^(a - b)` and its inverse for the variable by the order of the names,
+  so the answer's form depended on them. A negative term with a fraction, `x^((a - b)/2)`, still gives no
+  denominator, for D55's reason.
 - **`Resultant`** and **`Discriminant`** are expanded polynomials in the remaining variables. A
   discriminant of a non-zero constant `c` is `1/c^2`, WL's answer outside the polynomial ring.
 - **A form that is a symbolic power** is compared, by `Coefficient`, `Exponent` and `Collect`, with the
@@ -4310,8 +4315,10 @@ canonical order is positive.
   is (§4.6), and `Collect` writes it so, as in WL 15.0.1 (regression 0239). A product form of `Collect`'s is
   found only as it is written, exponents too (regression 0246).
 - **`Coefficient`** and **`Exponent`** read the expansion's terms; a denominator containing the form
-  leaves `Exponent` unevaluated, and any other factor is a coefficient. A symbolic power, `E^(-x)`, is
-  such a denominator only as a whole term: `Exponent[x^2 E^(-x), x]` is 2 (regression 0242). `Exponent[0, x, h]` is `h[]`,
+  leaves `Exponent` unevaluated, and any other factor is a coefficient. A power with the
+  form in its exponent, `E^x` or `E^(-x)`, leaves it unevaluated too, but only as a whole term, and not
+  where the form is a symbolic power itself: `Exponent[E^x + x, x]` is unevaluated and
+  `Exponent[x^2 E^(-x), x]` is 2 (regressions 0242 and 0248). `Exponent[0, x, h]` is `h[]`,
   `-Infinity` for `Max`. A non-integer power, which expanding leaves, counts its exponent times its
   base's degree, as in WL 15.0.1: `1/Sqrt[1 + x]` has `-1/2` and `(1 + x^2)^n` has `2 n`. The base is
   read as it is written, so `Sqrt[(1 + x)^2 - x^2]` has 1, and a reciprocal in it is a coefficient.

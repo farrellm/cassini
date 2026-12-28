@@ -15,7 +15,7 @@ import Cassini.Algebra.Rational (Q (..))
 import Cassini.Attributes (Attribute (..))
 import Cassini.Builtins.Define (Definition, args, define, down, message)
 import Cassini.Builtins.Held (overList)
-import Cassini.Builtins.Polynomial.RationalTerm (Outcome, P, Rat (..), Refusal (..), answer, cancel, fromUniQ, integerParts, isRule, orNot, polyFactor, polyFactors, polyProduct, readCancelled, toUniQ, writeRat)
+import Cassini.Builtins.Polynomial.RationalTerm (Outcome, P, Rat (..), Refusal (..), answer, cancel, fromUniQ, integerParts, isRule, orNot, polyFactor, polyFactors, polyProduct, readCancelled, readSplit, toUniQ, writeRat)
 import Cassini.Core.Expr (Expr, apply, mkRational, mkTimes, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Sym)
 import Cassini.Core.Symbol (sPlus, sPower, sRule, sRuleDelayed, sTimes, systemSymbol)
 import Cassini.Eval.Kernel (Kernel)
@@ -61,7 +61,7 @@ definitions =
 -- unevaluated.
 factorSquareFree :: Expr -> Outcome Expr
 factorSquareFree e = do
-  (_, Rat c n d) <- readCancelled (rationalVariables e) e
+  (_, Rat c n d) <- readSplit e
   Right . fromMaybe e $ do
     top <- polyProduct n
     bottom <- polyProduct d
@@ -116,7 +116,7 @@ factorRule = \case
 -- coefficients, which this does not read.
 factorExpr :: Expr -> Outcome Expr
 factorExpr e = do
-  (_, Rat c n d) <- readCancelled (rationalVariables e) e
+  (_, Rat c n d) <- readSplit e
   Right . fromMaybe e $ do
     nums <- polyFactors n
     dens <- polyFactors d
@@ -157,7 +157,7 @@ factorPower f k = if k == 1 then fromPolynomial f else Power (fromPolynomial f) 
 -- variables past "Cassini.Poly.Factor"'s Kronecker budget.
 factorModulo :: Integer -> Expr -> Outcome Expr
 factorModulo p e = do
-  (_, Rat c n d) <- readCancelled (rationalVariables e) e
+  (_, Rat c n d) <- readSplit e
   num <- orNot (polyProduct n)
   den <- orNot (polyProduct d)
   let (dn, nz) = clearDenominators (Multi.scale c num)

@@ -1,0 +1,6 @@
+Out[1]: Exponent[Plus[Power[E, Plus[a, Times[-1, x]]], x], x]
+Out[2]: Exponent[Plus[Power[E, Plus[Times[-1, x], z]], x], x]
+Out[3]: Exponent[Plus[Power[E, x], x], x]
+Out[4]: 1
+Out[5]: 1
+Out[6]: 0

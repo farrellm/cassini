@@ -4,6 +4,12 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* `Together`, `Factor` and `FactorSquareFree` read `E^(a - b)` in a sum as `E^a/E^b`, as in WL, so
+  `Together[y + E^(a - b)]` is `(E^a + E^b y)/E^b` whatever the names are, where it was its input and
+  `Together[y + E^(b - a)]` was `E^(-a + b) (1 + E^(a - b) y)` (DESIGN.md §6.5, regression 0249).
+* `Exponent` is unevaluated where a whole term is a power with the form in its exponent, as in WL:
+  `Exponent[E^(a - x) + x, x]` and `Exponent[E^x + x, x]` were 1, though `Exponent[E^(z - x) + x, x]`
+  was unevaluated (DESIGN.md §6.5, regression 0248).
 * `GroebnerBasis` and `PolynomialReduce` still take `x^(2 a + 2 b)` for a variable where it is named, as in WL, now
   that it is read as the square of `x^(a + b)`: `GroebnerBasis[{x^(2 a + 2 b) - y, y - 2}, {x^(2 a + 2 b), y}]` is
   `{-2 + y, -2 + x^(2 a + 2 b)}` (DESIGN.md §6.5, regression 0247).

@@ -1,0 +1,7 @@
+(* A whole term that is a power with the form in its exponent leaves Exponent unevaluated, whatever the exponent's sign and the names in it, unless the form is a symbolic power itself. E^(a - x) + x had the exponent 1 where E^(z - x) + x was unevaluated. WL 15.0.1 gives each answer here, checked through the Wolfram Cloud MCP on 2026-12-28. *)
+Exponent[Plus[Power[E, Plus[a, Times[-1, x]]], x], x]
+Exponent[Plus[Power[E, Plus[z, Times[-1, x]]], x], x]
+Exponent[Plus[Power[E, x], x], x]
+Exponent[Plus[Power[E, Plus[a, Times[-1, b]]], x], x]
+Exponent[Plus[Times[y, Power[E, Plus[x, Times[-1, a]]]], x], x]
+Exponent[Plus[1, Power[E, Times[-1, Power[x, y]]]], Power[x, y]]

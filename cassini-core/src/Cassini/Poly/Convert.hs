@@ -33,6 +33,7 @@ module Cassini.Poly.Convert
     nonZeroAtSample,
     symbolicRoot,
     reciprocalPower,
+    splitPower,
     hasSumExponent,
     isPolynomialGPE,
     degreeGPE,
@@ -48,6 +49,7 @@ import Cassini.Number.Integer (powMod)
 import Cassini.Poly.Multi (Lex, MonomialOrder, Multi, Vars)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Structure (freeOf)
+import Data.List (partition)
 import Data.Map.Strict qualified as Map
 import Data.Semiring qualified as S
 import Data.Set qualified as Set
@@ -232,6 +234,29 @@ reciprocalPower :: Expr -> Expr
 reciprocalPower = \case
   Power b e -> Power b (mkPlus [scaled (negate c) m | (c, m) <- exponentTerms e])
   u -> u
+
+-- | A power whose exponent has terms of both signs, as the power to the
+-- positive ones and the power to the negative ones: @x^(a - b)@ is @x^a@
+-- and @x^(-b)@. A number times a sum is read distributed. 'Nothing' for
+-- anything else.
+--
+-- >>> splitPower (Power sinx (Plus [Int_ (-1), x, Times [Int_ (-2), y]]))
+-- Just (Power[Sin[x], x],Power[Sin[x], Plus[-1, Times[-2, y]]])
+-- >>> splitPower (Power sinx (Times [Int_ (-2), Plus [x, Times [Int_ (-1), y]]]))
+-- Just (Power[Sin[x], Times[2, y]],Power[Sin[x], Times[-2, x]])
+splitPower :: Expr -> Maybe (Expr, Expr)
+splitPower = \case
+  Power b e -> do
+    let ts = case e of
+          Times [Num k, s@(Plus _)] -> map (first (* toRational' k)) (exponentTerms s)
+          _ -> exponentTerms e
+        (negative, positive) = partition ((< 0) . fst) ts
+    guard (not (null negative) && not (null positive))
+    -- a sum left with no coefficient would nest in the exponent's
+    guard (not (any (\case (1, Plus _) -> True; _ -> False) ts))
+    let to = Power b . mkPlus . map (uncurry scaled)
+    Just (to positive, to negative)
+  _ -> Nothing
 
 -- | Whether an expression is a power whose exponent is a sum, such as
 -- @x^(-a - b)@: its reciprocal is a variable of its own, not tied to

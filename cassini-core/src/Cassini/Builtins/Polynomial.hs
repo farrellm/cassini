@@ -37,7 +37,7 @@ import Cassini.Algebra.Rational (Q (..))
 import Cassini.Attributes (Attribute (..))
 import Cassini.Builtins.Define (Definition, args, define, down, infinity, message, sym)
 import Cassini.Builtins.Held (overFirst, overList, procedure, procedureWith)
-import Cassini.Builtins.Polynomial.RationalTerm (Factor (..), Outcome, P, Rat (..), Refusal (..), answer, cancel, combinable, contentPowerBits, coprimeBasis, express, factorsOf, gcdQ, integerParts, isDenominator, isOptions, isRule, isSum, lrgexp, numericQuantity, orNot, polyFactor, polyFactors, qBits, readCancelled, readTerm, untouched, writeRat)
+import Cassini.Builtins.Polynomial.RationalTerm (Factor (..), Outcome, P, Rat (..), Refusal (..), answer, cancel, combinable, contentPowerBits, coprimeBasis, express, factorsOf, gcdQ, integerParts, isDenominator, isOptions, isRule, isSum, lrgexp, numericQuantity, orNot, polyFactor, polyFactors, qBits, readSplit, readTerm, untouched, writeRat)
 import Cassini.Core.Expr (Expr, apply, mkApp, mkRational, mkTimes, pattern App, pattern Call, pattern Int_, pattern Num, pattern Plus, pattern Power, pattern Str, pattern Sym, pattern Times)
 import Cassini.Core.Symbol (sList, sPlus, sTimes, systemSymbol)
 import Cassini.Eval.Kernel (Kernel)
@@ -596,9 +596,10 @@ coefficientRule call = case args call of
 -- power has degree 0 there: @Exponent[Sqrt[1 + E^x], E^x]@ is 0. Any other factor counts as a
 -- coefficient, as in WL (@Exponent[1 + x^x^x, x^x, List]@ is @{0}@), except
 -- a denominator that contains the form, which leaves the call unevaluated,
--- as WL's @Exponent[(1 + x^2)/(1 + x), x]@ is. A symbolic power is such a
--- denominator only as a whole term: @Exponent[E^(-x) + x, x]@ is unevaluated
--- and @Exponent[x^2 E^(-x), x]@ is 2, as in WL 15.0.1. An option, WL's @Modulus@, leaves it
+-- as WL's @Exponent[(1 + x^2)/(1 + x), x]@ is. So does a
+-- power with the form in its exponent, whatever its sign, where it is a
+-- whole term and the form is no symbolic power itself: @Exponent[E^x + x, x]@
+-- is unevaluated and @Exponent[x^2 E^x, x]@ is 2, as in WL 15.0.1. An option, WL's @Modulus@, leaves it
 -- unevaluated, where it was taken for @h@.
 exponentRule :: [Expr] -> Maybe Expr
 exponentRule = \case
@@ -639,8 +640,8 @@ exponentRule = \case
       Power b s ->
         degreeIn base b >>= \d -> case freeOf s base of
           True -> Just (if d == 0 then ss else Times [mkRational d, s] : ss, n)
-          -- E^(-x) is a denominator only as a whole term
-          False -> (ss, n) <$ guard (d == 0 && not (alone && isDenominator f))
+          -- E^x is a coefficient, but not as a whole term
+          False -> (ss, n) <$ guard (d == 0 && (not alone || isJust (symbolicMultiple base)))
       _ -> coefficient
       where
         coefficient = (ss, n) <$ guard (not (isDenominator f && not (freeOf f base)))
@@ -732,7 +733,7 @@ variablesRule e = case args e of
 -- With it, whether a GCD was past the dense limit, which leaves the input as
 -- it is.
 together :: Expr -> (Sum Int, Expr)
-together e = case readCancelled (rationalVariables e) e of
+together e = case readSplit e of
   Right (r0, r) | isSum e || not (untouched r0 r) -> pure (writeRat r)
   Right _ -> pure e
   Left LargeExponent -> (Sum 1, e)

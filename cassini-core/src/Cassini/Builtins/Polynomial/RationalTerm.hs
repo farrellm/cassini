@@ -44,6 +44,7 @@ module Cassini.Builtins.Polynomial.RationalTerm
     power,
     readTerm,
     readCancelled,
+    readSplit,
     cancelFactors,
     untouched,
     writeRat,
@@ -59,7 +60,7 @@ import Cassini.Core.Expr (Expr, mkRational, mkTimes, pattern App, pattern Call, 
 import Cassini.Core.Symbol (sList, sPower, sRule, sRuleDelayed, systemSymbol)
 import Cassini.Eval.Kernel (Kernel, lookupAttributes)
 import Cassini.Number (toRational')
-import Cassini.Poly.Convert (fromPolynomial, rationalVariables, reciprocalPower, symbolicRoot, toPolynomial, variables)
+import Cassini.Poly.Convert (fromPolynomial, rationalVariables, reciprocalPower, splitPower, symbolicRoot, toPolynomial, variables)
 import Cassini.Poly.GCD (dispatch, gcdFits, gcdRational, rationalContent)
 import Cassini.Poly.Multi (Lex, Multi, Vars)
 import Cassini.Poly.Multi qualified as Multi
@@ -250,6 +251,32 @@ readCancelled :: Vars Expr -> Expr -> Outcome (Rat, Rat)
 readCancelled vs e = case overOneDenominator vs e of
   (Any True, _) -> Left LargeExponent
   (_, r0) -> (r0,) <$> cancelFactors r0
+
+-- | 'readCancelled' in the expression's own variables, where a power in a sum
+-- whose exponent has terms of both signs is read as a quotient, @E^(a - b)@
+-- as @E^a/E^b@, as WL 15.0.1's @Together@, @Factor@ and @FactorSquareFree@
+-- read it: @Together[y + E^(a - b)]@ is @(E^a + E^b y)/E^b@. Read as one
+-- variable, it would be @E^(a - b)@ or its inverse, whichever the order of
+-- the names picks ('symbolicRoot'), and so would the answer's form.
+readSplit :: Expr -> Outcome (Rat, Rat)
+readSplit e = readCancelled (rationalVariables e') e'
+  where
+    e' = if mixedInSum e then split e else e
+    mixedInSum = \case
+      Plus ts -> any mixed ts
+      Times fs -> any mixedInSum fs
+      Power b (Int_ _) -> mixedInSum b
+      _ -> False
+    mixed = \case
+      Plus ts -> any mixed ts
+      Times fs -> any mixed fs
+      Power b (Int_ _) -> mixed b
+      u -> isJust (splitPower u)
+    split = \case
+      Plus ts -> Plus (map split ts)
+      Times fs -> Times (concatMap (factorsOf . split) fs)
+      Power b (Int_ k) -> Power (split b) (Int_ k)
+      u -> maybe u (\(p, q) -> Times [p, q]) (splitPower u)
 
 -- | The factors' polynomials with their exponents; 'Nothing' if one is not a
 -- polynomial.
