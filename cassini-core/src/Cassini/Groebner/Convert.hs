@@ -25,7 +25,7 @@ module Cassini.Groebner.Convert
   )
 where
 
-import Cassini.Groebner (groebnerBasisChecked)
+import Cassini.Groebner (groebnerBasisChecked, groebnerBasisWithin)
 import Cassini.Poly.Multi (GRevLex, Multi, Vars)
 import Cassini.Poly.Multi qualified as Multi
 import Cassini.Poly.Multi.Internal (Monomial (..), MonomialOrder, Terms, addTerms, divMonomial, mulMonomial, scaleTerms)
@@ -57,17 +57,25 @@ import Data.Vector.Unboxed qualified as U
 -- degree could pass a 'Word' on the way; and where the leading monomials are
 -- coprime in pairs, so that the polynomials are a basis already and only
 -- have to be reduced, as @x - z^30@ and @y - z^31@ do in lex, while their
--- basis in a degree order is a long one.
+-- basis in a degree order is a long one. Other ideals are as easy in the
+-- order itself and as hard by way of the other, such as that of
+-- @x - z^60 - z@, @x y - z^7 + 1@ and @z^80 - z + 3@, so it is tried first,
+-- up to 'directBudget'.
 groebnerBasisByConversion :: (Field a, Eq a, MonomialOrder ord, Ord v) => Vars v -> [Multi v ord a] -> Maybe [Multi v ord a]
 groebnerBasisByConversion vs ps
   | coprimeLeads = direct
-  | otherwise = converted <|> direct
+  | otherwise = groebnerBasisWithin directBudget vs ps <|> converted <|> direct
   where
     direct = groebnerBasisChecked vs ps
     converted = convertBasis largestQuotient vs =<< groebnerBasisChecked vs (map (inOrder @GRevLex) ps)
     -- no variable in two of them
     coprimeLeads = all ((<= 1) . length . filter (> 0)) (transpose (map Multi.exponents leads))
     leads = mapMaybe (fmap fst . Multi.leadingTerm . Multi.withVars (layoutOf vs ps)) ps
+
+-- | The most terms 'groebnerBasisByConversion' adds up in the order itself
+-- before it goes by way of the degree order.
+directBudget :: Int
+directBudget = 5000
 
 -- | The most standard monomials 'groebnerBasisByConversion' converts a basis
 -- with.

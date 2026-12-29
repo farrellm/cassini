@@ -1,0 +1,3 @@
+(* GroebnerBasis in lex went by way of degrevlex unless the inputs' leading monomials were pairwise coprime, so these, which Buchberger's algorithm in lex finishes in about 2 ms, took 27 s and over a minute. It now tries lex first, within a budget (DESIGN.md §6.1). *)
+Length[GroebnerBasis[List[Plus[x, Times[-1, Power[z, 100]], Times[-1, z]], Plus[x, Times[-1, y], Times[-1, Power[z, 101]], 1]], List[x, y, z]]]
+Length[GroebnerBasis[List[Plus[x, Times[-1, Power[z, 60]], Times[-1, z]], Plus[Times[x, y], Times[-1, Power[z, 7]], 1], Plus[Power[z, 80], Times[-1, z], 3]], List[x, y, z]]]

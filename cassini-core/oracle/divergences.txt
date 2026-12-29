@@ -536,3 +536,6 @@ polynomial 24 D8
 # 15.0.1 issues Factor::modp (through the Wolfram Cloud MCP, 2026-12-28, as the
 # case says).
 0254-primeq-rejects-the-least-strong-pseudoprime-to-the-first-thirteen-primes 4 Mathics3
+# Mathics3 has no GroebnerBasis, so Length counts the unevaluated call's two
+# arguments. The reduced basis has three elements, as in Singular 4.4.1.
+0255-groebner-basis-in-lex-takes-an-ideal-hard-in-a-degree-order 2 Mathics3

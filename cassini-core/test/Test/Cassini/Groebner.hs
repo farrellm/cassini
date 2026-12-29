@@ -15,8 +15,8 @@ import Cassini.Poly.Multi qualified as Multi
 import Data.Map.Strict qualified as Map
 import Data.Semiring qualified as S
 import Test.Kernel (eval, evalInfix, messageNames, parseInfix, std)
-import Test.QuickCheck (Gen, chooseInt, chooseInteger, counterexample, cover, forAll, sublistOf, vectorOf, (.&&.), (===))
-import Test.Tasty (TestTree, testGroup)
+import Test.QuickCheck (Gen, chooseInt, chooseInteger, counterexample, cover, forAll, property, sublistOf, vectorOf, (.&&.), (===))
+import Test.Tasty (TestTree, localOption, mkTimeout, testGroup)
 import Test.Tasty.HUnit (Assertion, assertBool, testCase, (@?=))
 import Test.Tasty.QuickCheck (testProperty)
 
@@ -92,7 +92,13 @@ conversion =
       converts "lex to deglex" (Proxy @Lex) (Proxy @GrLex),
       testProperty "the basis by conversion is Buchberger's, whatever the dimension" . forAll (genIdeal @Lex) $ \fs ->
         cover 20 (isNothing (toLex 256 (map inOrder fs))) "not of dimension zero" $
-          groebnerBasisByConversion xyz fs === Just (groebnerBasis xyz fs),
+          -- converted without the direct attempt too, which finishes most of these
+          groebnerBasisByConversion xyz fs === Just (groebnerBasis xyz fs)
+            .&&. maybe (property True) (=== groebnerBasis xyz fs) (toLex 256 (map inOrder fs)),
+      localOption (mkTimeout 10_000_000) $
+        testCase "an ideal easy in lex and hard by way of degrevlex is found in lex" $ do
+          let fs = map Multi.fromTerms [[([('x', 1)], 1), ([('z', 100)], -1), ([('z', 1)], -1)], [([('x', 1)], 1), ([('y', 1)], -1), ([('z', 101)], -1), ([], 1)]] :: [Multi Char Lex Q]
+          groebnerBasisByConversion xyz fs @?= Just (groebnerBasis xyz fs),
       testCase "an ideal of positive dimension is refused, and one past the limit" $ do
         toLex 256 [x S.* y S.- S.one] @?= Nothing
         toLex 5 [x S.* x S.- y, y S.* y S.* y S.- S.one] @?= Nothing

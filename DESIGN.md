@@ -3995,11 +3995,16 @@ Buchberger in lex where:
   coefficients with it;
 - the inputs' leading monomials are pairwise coprime. They are a basis already, by Buchberger's first
   criterion, while a degree order can need a long one: without this, `{x − z³⁰ − z, y − z³¹ + 1}`
-  took 53 ms, not 0.04 ms.
+  took 53 ms, not 0.04 ms;
+- Buchberger in lex finishes within a budget of 5,000 terms added up in reductions
+  (`groebnerBasisWithin`), tried before the conversion. Coprimality alone misses ideals as easy in
+  lex: `{x − z¹⁰⁰ − z, x − y − z¹⁰¹ + 1}` took 27 s, not 0.05 ms, and
+  `{x − z⁶⁰ − z, x y − z⁷ + 1, z⁸⁰ − z + 3}` ran past 60 s, not 2 ms. Where the budget runs out it
+  has cost up to about 10 ms (katsura-4 and -5, cyclic-5 and -6).
 
-On 528 pseudo-random ideals in three or four variables, with 1.5 s for each, the two gave the same
-basis on all 454 that both finished, conversion alone finished 14, and neither finished 60. The most it lost
-was 0.07 s. The cost past that is the lex basis's own coefficients: katsura-6 has 64 standard
+Before that budget, on 528 pseudo-random ideals in three or four variables, with 1.5 s for each, the
+two gave the same basis on all 454 that both finished, conversion alone finished 14, and neither
+finished 60. The most it lost was 0.07 s. The cost past that is the lex basis's own coefficients: katsura-6 has 64 standard
 monomials and coefficients of up to about 4,000 characters, and its conversion takes 13 s.
 
 **F4 second**, replacing the S-pair reduction loop with sparse linear algebra over a Macaulay matrix:

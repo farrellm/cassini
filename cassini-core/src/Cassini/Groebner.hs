@@ -41,6 +41,7 @@ module Cassini.Groebner
     groebnerBasis,
     groebnerBasisBy,
     groebnerBasisChecked,
+    groebnerBasisWithin,
     reduce,
     divide,
     divideChecked,
@@ -58,6 +59,7 @@ import Data.Field qualified as F
 import Data.IntMap.Strict qualified as IntMap
 import Data.Map.Strict qualified as Map
 import Data.Semiring qualified as S
+import Data.Traversable (mapAccumM)
 import Data.Vector.Unboxed qualified as U
 
 -- $setup
@@ -102,18 +104,24 @@ groebnerBasis = groebnerBasisBy Sugar
 -- depend on it, only the work done. Where a degree could pass a 'Word' the
 -- inputs are returned as they are ('groebnerBasisChecked').
 groebnerBasisBy :: (Field a, Eq a, MonomialOrder ord, Ord v) => Selection -> Vars v -> [Multi v ord a] -> [Multi v ord a]
-groebnerBasisBy selection vs ps = fromMaybe ps (checkedBy selection vs ps)
+groebnerBasisBy selection vs ps = fromMaybe ps (checkedBy selection unlimited vs ps)
 
 -- | 'groebnerBasis'; 'Nothing' if a monomial's total degree could pass
 -- @maxBound :: Word@ on the way, where an exponent could wrap.
 groebnerBasisChecked :: (Field a, Eq a, MonomialOrder ord, Ord v) => Vars v -> [Multi v ord a] -> Maybe [Multi v ord a]
-groebnerBasisChecked = checkedBy Sugar
+groebnerBasisChecked = checkedBy Sugar unlimited
 
-checkedBy :: (Field a, Eq a, MonomialOrder ord, Ord v) => Selection -> Vars v -> [Multi v ord a] -> Maybe [Multi v ord a]
-checkedBy selection vs ps = do
+-- | 'groebnerBasisChecked'; 'Nothing' too if the reductions add up more than
+-- the given number of terms, so that a caller with another way to the basis
+-- can try this one first.
+groebnerBasisWithin :: (Field a, Eq a, MonomialOrder ord, Ord v) => Int -> Vars v -> [Multi v ord a] -> Maybe [Multi v ord a]
+groebnerBasisWithin = checkedBy Sugar
+
+checkedBy :: (Field a, Eq a, MonomialOrder ord, Ord v) => Selection -> Int -> Vars v -> [Multi v ord a] -> Maybe [Multi v ord a]
+checkedBy selection budget vs ps = do
   let (layout, ts) = alignAll vs ps
   guard (all degreesFit ts)
-  map (Multi.fromAligned layout . (.eTerms)) <$> buchberger selection (mapMaybe element ts)
+  map (Multi.fromAligned layout . (.eTerms)) <$> buchberger selection budget (mapMaybe element ts)
 
 -- | The remainder of the polynomial modulo the list, by 'divide'. Modulo a
 -- Gröbner basis it is the normal form, 0 exactly on the ideal.
@@ -150,7 +158,7 @@ divide vs p fs = fromMaybe (S.zero <$ fs, p) (divideChecked vs p fs)
 divideChecked :: (Field a, Eq a, MonomialOrder ord, Ord v) => Vars v -> Multi v ord a -> [Multi v ord a] -> Maybe ([Multi v ord a], Multi v ord a)
 divideChecked vs p fs = do
   let (layout, ts) = alignAll vs (p : fs)
-      quotient i t k = IntMap.insertWith addTerms i (Map.singleton t k)
+      quotient i t k = Just . IntMap.insertWith addTerms i (Map.singleton t k)
   guard (all degreesFit ts)
   (u, ds) <- uncons ts
   (qs, r) <- divideWith quotient IntMap.empty [(i, e) | (i, Just e) <- zip [0 ..] (map element ds)] u
@@ -183,7 +191,7 @@ isGroebnerBasis :: (Field a, Eq a, MonomialOrder ord, Ord v) => Vars v -> [Multi
 isGroebnerBasis vs ps =
   let (_, ts) = alignAll vs ps
       es = mapMaybe element ts
-   in all degreesFit ts && and [maybe False Map.null (remainder es =<< sPoly f g) | f : rest <- tails es, g <- rest, not (coprime f.eLead g.eLead)]
+   in all degreesFit ts && and [maybe False (Map.null . fst) (remainder es unlimited =<< sPoly f g) | f : rest <- tails es, g <- rest, not (coprime f.eLead g.eLead)]
 
 -- * The positional core
 
@@ -221,9 +229,10 @@ monic e
 -- | Cohen's Figure 8.1 on aligned terms, which is Geddes's Algorithm 10.1
 -- with the first available reducer: each quotient term handed to @step@
 -- with its divisor's index, and the remainder. 'remainder' passes a @step@
--- that keeps nothing, so Buchberger's algorithm builds no quotients.
--- 'Nothing' if a step's product could pass a 'Word' ('fits').
-divideWith :: (Field a, Eq a, MonomialOrder ord) => (i -> Monomial ord -> a -> q -> q) -> q -> [(i, Element ord a)] -> Terms ord a -> Maybe (q, Terms ord a)
+-- that only counts, so Buchberger's algorithm builds no quotients.
+-- 'Nothing' if a step's product could pass a 'Word' ('fits'), or @step@
+-- gives it.
+divideWith :: (Field a, Eq a, MonomialOrder ord) => (i -> Monomial ord -> a -> q -> Maybe q) -> q -> [(i, Element ord a)] -> Terms ord a -> Maybe (q, Terms ord a)
 divideWith step q0 divisors = go q0 Map.empty
   where
     go !q acc r = case Map.lookupMax r of
@@ -235,7 +244,7 @@ divideWith step q0 divisors = go q0 Map.empty
           | not (fits t e) -> Nothing
           | otherwise ->
               let k = c `E.quot` e.eCoefficient
-               in go (step i t k q) acc (Map.delete m (addTerms r (shiftTerms t (S.negate k) e.eTerms)))
+               in step i t k q >>= \q' -> go q' acc (Map.delete m (addTerms r (shiftTerms t (S.negate k) e.eTerms)))
         [] -> go q (Map.insert m c acc) (Map.delete m r)
 {-# INLINE divideWith #-}
 
@@ -244,9 +253,19 @@ divideWith step q0 divisors = go q0 Map.empty
 fits :: Monomial ord -> Element ord a -> Bool
 fits t e = degree t <= maxBound - e.eDegree
 
--- | The remainder alone.
-remainder :: (Field a, Eq a, MonomialOrder ord) => [Element ord a] -> Terms ord a -> Maybe (Terms ord a)
-remainder gs = fmap snd . divideWith (\_ _ _ q -> q) () [((), e) | e <- gs]
+-- | The remainder alone, and what is left of a budget of terms: the
+-- dividend's and each step's divisor's are taken from it, and it is 'Nothing'
+-- if they pass it.
+remainder :: (Field a, Eq a, MonomialOrder ord) => [Element ord a] -> Int -> Terms ord a -> Maybe (Terms ord a, Int)
+remainder gs budget p = do
+  left <- spend (Map.size p) budget
+  swap <$> divideWith (\size _ _ -> spend size) left [(Map.size e.eTerms, e) | e <- gs] p
+  where
+    spend n left = if n > left then Nothing else Just (left - n)
+
+-- | A budget no computation spends.
+unlimited :: Int
+unlimited = maxBound
 
 -- | The S-polynomial of two non-zero polynomials on one layout; 'Nothing' if
 -- a side's degree could pass a 'Word'.
@@ -288,29 +307,33 @@ data Pair ord = Pair {pLcm :: !(Monomial ord), pSugar :: !Word}
 -- through 'update', which keeps only the pairs the criteria cannot show to
 -- reduce to 0, and each pair, taken by the selection strategy, is reduced,
 -- a non-zero remainder joining the basis monic; then the reduced basis
--- (Algorithm 10.3). 'Nothing' if a degree could pass a 'Word'. A pair's LCM
--- and sugar may wrap before that, which only changes the pair taken next.
+-- (Algorithm 10.3). 'Nothing' if a degree could pass a 'Word', or the
+-- remainders pass the budget between them. A pair's LCM and sugar may wrap
+-- before that, which only changes the pair taken next.
 --
 -- A pair of the @i@th and @j@th elements, @i < j@, is keyed @(j, i)@: an
 -- element joins with the next index, and its pairs ascend by the other, so
 -- the keys ascend in the order the pairs were made, and the oldest is the
 -- least.
-buchberger :: forall ord a. (Field a, Eq a, MonomialOrder ord) => Selection -> [Element ord a] -> Maybe [Element ord a]
-buchberger selection inputs = reducedBasis . map fst . IntMap.elems =<< final
+buchberger :: forall ord a. (Field a, Eq a, MonomialOrder ord) => Selection -> Int -> [Element ord a] -> Maybe [Element ord a]
+buchberger selection budget inputs = do
+  (g, left) <- final
+  reducedBasis left (map fst (IntMap.elems g))
   where
-    final = uncurry loop (foldl' (\(g, pairs) e -> update g pairs (monic e, e.eDegree)) (IntMap.empty, Map.empty) inputs)
+    final = uncurry (loop budget) (foldl' (\(g, pairs) e -> update g pairs (monic e, e.eDegree)) (IntMap.empty, Map.empty) inputs)
 
-    loop :: IntMap (Element ord a, Word) -> Map (Int, Int) (Pair ord) -> Maybe (IntMap (Element ord a, Word))
-    loop g pairs = case select pairs of
-      Nothing -> Just g
+    loop :: Int -> IntMap (Element ord a, Word) -> Map (Int, Int) (Pair ord) -> Maybe (IntMap (Element ord a, Word), Int)
+    loop left g pairs = case select pairs of
+      Nothing -> Just (g, left)
       Just ((j, i), p) ->
         let rest = Map.delete (j, i) pairs
          in case (IntMap.lookup i g, IntMap.lookup j g) of
-              (Just (f, _), Just (h, _)) -> case element <$> (remainder (map fst (IntMap.elems g)) =<< sPoly f h) of
+              (Just (f, _), Just (h, _)) -> case remainder (map fst (IntMap.elems g)) left =<< sPoly f h of
                 Nothing -> Nothing
-                Just Nothing -> loop g rest
-                Just (Just r) -> uncurry loop (update g rest (monic r, p.pSugar))
-              _ -> loop g rest
+                Just (s, left') -> case element s of
+                  Nothing -> loop left' g rest
+                  Just r -> uncurry (loop left') (update g rest (monic r, p.pSugar))
+              _ -> loop left g rest
 
     -- the next pair, by the strategy; ties go to the oldest
     select :: Map (Int, Int) (Pair ord) -> Maybe ((Int, Int), Pair ord)
@@ -377,12 +400,13 @@ pairOf (f, sf) (h, sh) =
 -- ones is kept), and each of the rest is reduced modulo the others, which
 -- changes no leading monomial. A divisor's leading monomial is never the
 -- greater, so ascending by leading monomial, a stable sort, the kept
--- elements before an element are the only ones to test it against.
-reducedBasis :: (Field a, Eq a, MonomialOrder ord) => [Element ord a] -> Maybe [Element ord a]
-reducedBasis gs =
+-- elements before an element are the only ones to test it against. The
+-- remainders share the budget.
+reducedBasis :: (Field a, Eq a, MonomialOrder ord) => Int -> [Element ord a] -> Maybe [Element ord a]
+reducedBasis budget gs =
   let keep ks e = if any (\f -> divides f.eLead e.eLead) ks then ks else e : ks
       kept = reverse (foldl' keep [] (sortOn (.eLead) gs))
-   in sequence
-        [ (\r -> e {eTerms = Map.insert e.eLead e.eCoefficient r}) <$> remainder (pre <> post) (Map.delete e.eLead e.eTerms)
-        | (pre, e : post) <- zip (inits kept) (tails kept)
-        ]
+      tidy left (pre, e, post) = do
+        (r, left') <- remainder (pre <> post) left (Map.delete e.eLead e.eTerms)
+        pure (left', e {eTerms = Map.insert e.eLead e.eCoefficient r})
+   in snd <$> mapAccumM tidy budget [(pre, e, post) | (pre, e : post) <- zip (inits kept) (tails kept)]
