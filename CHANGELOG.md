@@ -4,6 +4,13 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* `PrimeQ[3317044064679887385961981]` is `False`, where it was `True`: the number is the least composite
+  that passes the 13 witnesses `PrimeQ` used. From it on the witnesses are the 25 primes below 100, so
+  `FactorInteger` factors it and `Factor` refuses it as a modulus (DESIGN.md §4.15, regression 0254).
+* `FactorInteger` takes about a quarter less time on a number with two large prime factors, omitting the
+  differences Brent's §7 shows are redundant (DESIGN.md §4.15).
+* Buchberger's algorithm also drops a waiting pair by Gebauer and Möller's criterion B where that does not
+  raise the sugar, the "fussy" form of Giovini et al. (DESIGN.md §6.1).
 * `Together` and `Factor` leave `Infinity^(-1 + n)` in a sum, whose split made the sum 0, and a power such as
   `2^(-10^10 + n)`, whose split computed `2^(10^10)` (DESIGN.md §6.5, regression 0253).
 * `Cancel` cancels a factor `x^(a + b)` with a sum that has `x^(-a - b)` in every term, as in WL, so

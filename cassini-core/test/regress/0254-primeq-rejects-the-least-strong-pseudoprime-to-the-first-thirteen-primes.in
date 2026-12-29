@@ -1,0 +1,5 @@
+(* PrimeQ tested only the witnesses 2 to 41, so it was True for 3317044064679887385961981 = 1287836182261*2575672364521, the least composite that passes them all (references/papers/textbooks/sorenson_webster2017_*.pdf, Theorem 1.1), FactorInteger left it whole, and Factor took it for a prime modulus. From that number on the witnesses are now the primes below 100. The answers, and Factor::modp, are WL 15.0.1's (checked 2026-12-28 through the Wolfram Cloud MCP). *)
+PrimeQ[3317044064679887385961981]
+FactorInteger[3317044064679887385961981]
+PrimeQ[Plus[Power[2, 89], -1]]
+Factor[Plus[Power[x, 2], -1], Rule[Modulus, 3317044064679887385961981]]

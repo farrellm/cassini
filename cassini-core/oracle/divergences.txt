@@ -532,3 +532,7 @@ polynomial 24 D8
 # 2026-12-27, as the case says).
 0246-collect-finds-a-product-form-with-a-multiple-of-a-sum-in-an-exponent 1 Mathics3
 0246-collect-finds-a-product-form-with-a-multiple-of-a-sum-in-an-exponent 3 Mathics3
+# Mathics3's Factor gives no message for a composite modulus, as for 0153; WL
+# 15.0.1 issues Factor::modp (through the Wolfram Cloud MCP, 2026-12-28, as the
+# case says).
+0254-primeq-rejects-the-least-strong-pseudoprime-to-the-first-thirteen-primes 4 Mathics3

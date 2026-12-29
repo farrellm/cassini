@@ -1,8 +1,9 @@
 # textbooks/
 
 The CAS algorithm canon (bibliography §1) plus the Axiom literate volumes (§5). Mostly books — the
-exceptions are the three summation papers (Karr ×2, Schneider), which live here rather than in a
-sibling directory so that they sit beside *A=B*, whose gap they fill.
+exceptions are seven papers. Three are on summation (Karr ×2, Schneider), which live here rather than in a
+sibling directory so that they sit beside *A=B*, whose gap they fill. The other papers here are the four
+the code cites for one algorithm each (Gebauer & Möller, Giovini et al., Sorenson & Webster, Brent).
 
 **Reading order** (from `../../../notes/cas-haskell.md`), for the books in *this* directory:
 Cohen Vol. 1 chs. 2–3 → **Cohen Vol. 2 chs. 2–3** → Geddes → von zur Gathen & Gerhard as needed →
@@ -30,6 +31,12 @@ not after it.
 | `davenport_siret_tournier1993_computer_algebra_2nd_ed.pdf` | Gentler systems-oriented survey. Conceptual overview, not an implementation cookbook. Optional. §5.1.7 is a one-page history of the algebraic case of integration (Davenport 1981, Trager, Bronstein 1990). |
 | `jenks_sutor1992_axiom.pdf` | **The genuine Springer 1992 edition** (765 pp., full text layer) — the design document for a strongly-typed CAS, categories and domains (Ring, Field, …) as first-class types. The closest existing analogue to a type-driven Haskell CAS; essential background for the typed-vs-untyped decision. |
 | `fricas2026_system_for_computer_mathematics.pdf` | The FriCAS project's regenerated adaptation of the same book — the design document for a strongly-typed CAS, with categories and domains (Ring, Field, …) as first-class types. The closest existing analogue to a type-driven Haskell CAS; essential background for the typed-vs-untyped decision. **Cite it as FriCAS, not as Jenks & Sutor 1992** — for that, use `jenks_sutor1992_axiom.pdf` above, which is held. |
+| `becker_weispfenning1993_groebner_bases.pdf` | **What `Cassini.Groebner` follows for its pairs**: §5.5, Table 5.7, the subalgorithm UPDATE (p. 230), and Theorem 5.73, its correctness. Corrected second printing, 1998. OCR reads "Gröbner" as `Grabner` or `Grobner`; read the algorithms from the page. |
+| `gebauer_moller1988_installation_of_buchbergers_algorithm.pdf` | The criteria M, F and B on S-pairs (§3.4), proved by reducing a basis of the syzygy module (§3.5). §3.7: which of several pairs with one LCM is kept is free. |
+| `giovini1991_one_sugar_cube_please.pdf` | **The sugar strategy**, §2, and an appendix with the exact algorithm, including the "fussy" criterion B, which drops a pair only for pairs of no greater sugar. Extracts about one word per line: open it rather than grep for a phrase. |
+| `cohen_h1993_computational_algebraic_number_theory.pdf` | **Henri** Cohen, not Joel S. Algorithm 3.3.7 (p. 122), the resultant by the subresultant algorithm; ch. 8 for primality and factoring at size, with §8.3.1 on the Pocklington–Lehmer proof of primality. Third corrected printing, 1996. |
+| `sorenson_webster2017_strong_pseudoprimes_twelve_prime_bases.pdf` | Theorem 1.1: ψ₁₂ and ψ₁₃, the bound below which 13 witnesses prove primality. The electronic-first version, paginated 1–19. `fi` is a ligature character, so `grep finding` returns nothing. |
+| `brent1980_improved_monte_carlo_factorization.pdf` | Pollard's rho with a faster cycle detection (§3, §7). **The batched gcds are Pollard's**, by the paper's own §5; Brent's are the cycle detection and the differences omitted in §7. |
 
 ## Axiom literate volumes
 

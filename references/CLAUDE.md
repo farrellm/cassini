@@ -1,6 +1,6 @@
 # references/
 
-The local document corpus for the CAS-in-Haskell project. **167 documents, ~709 MB**, plus 11 text sidecars (10 OCR, 1 from a DjVu text layer).
+The local document corpus for the CAS-in-Haskell project. **178 documents, ~835 MB**, plus 12 text sidecars (11 OCR, 1 from a DjVu text layer).
 
 Read [`../notes/cas-haskell-bibliography.md`](../notes/cas-haskell-bibliography.md) and
 [`../notes/cas-haskell.md`](../notes/cas-haskell.md) for *what to read and why* — the annotated
@@ -16,9 +16,9 @@ what was tried, and which files are present but unreadable (image-only scans, lo
 
 | Directory | Contents |
 | :--- | :--- |
-| `papers/textbooks/` | The CAS canon — Cohen I/II, Geddes (with the Springer page carrying its blurb), von zur Gathen & Gerhard, Bronstein, A=B, Zippel, Davenport; the three summation papers (Karr ×2, Schneider) that fill A=B's gap; and Axiom Vol. 0 in both the Springer 1992 edition and the FriCAS regeneration, plus the literate volumes |
+| `papers/textbooks/` | The CAS canon — Cohen I/II, Geddes (with the Springer page carrying its blurb), von zur Gathen & Gerhard, Bronstein, A=B, Zippel, Davenport; the three summation papers (Karr ×2, Schneider) that fill A=B's gap; what the code's Gröbner, resultant and integer algorithms cite (Becker & Weispfenning, Gebauer & Möller, Giovini et al., H. Cohen, Sorenson & Webster, Brent); and Axiom Vol. 0 in both the Springer 1992 edition and the FriCAS regeneration, plus the literate volumes |
 | `papers/term-rewriting/` | Baader & Nipkow, Terese, Klop, the Abramsky handbook, the Rascal paper |
-| `papers/foundations/` | Richardson's undecidability result; Swierstra and Bahr on composing data types, plus Wadler's blog verdict on the former |
+| `papers/foundations/` | Richardson's undecidability result; Baker on linear forms in logarithms (his 1975 book and the four *Mathematika* papers); Swierstra and Bahr on composing data types, plus Wadler's blog verdict on the former |
 | `papers/pattern-matching/` | Krebber's thesis and the two MatchPy papers; Benanav on AC-matching complexity and Eker on the algorithm; both Bachmair AC-discrimination-net papers; the two SMP papers and three volumes of the 1981 SMP manual |
 | `papers/cas-architecture/` | SymPy, GiNaC, Fateman on Mathematica/MockMMA, the Rubi and Symbolica writeups (incl. Symbolica's licence and its home page in three states — current, 2023, 2025), a CAS-scoping thesis, the Expreduce and Symja READMEs, and Wikipedia's *Wolfram Language* article |
 | `papers/haskell/` | Ishii's typed CAS, Zhu on hash consing, numeric-prelude and numhask, Penner and Milewski on `Fix`/`Free`, Olah's HaskSymb (post *and* README), the `poly`, `dumb-cas`, `sbv`, `algebra`, `constructive-algebra` and `effectful` package pages |

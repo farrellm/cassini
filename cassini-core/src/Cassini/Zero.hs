@@ -4,7 +4,9 @@
 --
 -- Source: @references/papers/foundations/richardson1968_*.pdf@ — for the
 -- class of expressions over the rationals, π, ln 2, a variable, @+ - *@,
--- composition, and @sin@/@exp@/@abs@, the predicate @E = 0@ is undecidable.
+-- composition, and @sin@/@exp@/@abs@, the predicate @E = 0@ is undecidable;
+-- and @references/papers/foundations/baker1975_*.pdf@ Theorem 2.1, for layer
+-- 3's linear forms in logarithms.
 --
 -- 'Nothing' is "I do not know", returned honestly rather than collapsed into
 -- @'Just' 'False'@. The layers, tried in order:
@@ -25,7 +27,7 @@
 --    1 in those jointly, and then means /not identically zero/: a non-zero
 --    linear form over ℚ in @1@ and the logarithms of multiplicatively
 --    independent rationals is not 0, by Baker's theorem on linear forms in
---    logarithms (§5.6; not in the corpus).
+--    logarithms (§5.6).
 --    The expansion is reached only when 'nonZeroAtSample' cannot show the
 --    numerator non-zero at a point modulo a prime: a symbolic difference
 --    that is not an identity is answered at the cost of reading it, not of
