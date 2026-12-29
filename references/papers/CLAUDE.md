@@ -38,7 +38,7 @@ The staged plan lives in `../../notes/cas-haskell.md`. In file terms:
 
 ## Sizes
 
-Four files are image-only scans with **no text layer** — `pdftotext` returns nothing and extracting
+Five files are image-only scans with **no text layer** — `pdftotext` returns nothing and extracting
 a page range silently yields an empty file:
 
 - `term-rewriting/terese2003_*` (181 MB, 908 pp.) — no mitigation; open it in a viewer.
@@ -46,6 +46,7 @@ a page range silently yields an empty file:
   `term-rewriting/klop1992_term_rewriting_systems.pdf` instead.
 - `pattern-matching/bachmair1993_*` and `pattern-matching/eker1995_*` — both carry a generated
   `.txt` OCR sidecar beside them; grep the sidecar.
+- `foundations/baker1975_*` (155 pp.) — the same, with a sidecar.
 
 **Traps — files with a text layer that still fail you.** `eker1995_*` *reports* text on every page, so
 a naive text-layer check passes it — but the only text is a repeated download watermark: 1009

@@ -79,6 +79,24 @@ Full reference list for the reading & building guide. Entries are grouped by rol
 **Jenks, Richard D., and Robert S. Sutor.** *AXIOM: The Scientific Computation System.* Springer, 1992. Original ISBNs 3-540-97855-0 (Berlin) / 0-387-97855-0 (New York) **[unverified]**; the Springer Science+Business Media reprint held here is ISBN 978-1-4612-7729-3 (print) / 978-1-4612-2940-7 (eBook), 765 pp.
 > The design document for the strongly-typed CAS — categories and domains (Ring, Field, …) as first-class types. Now Volume 0 of the open Axiom literate-program series. *Essential reading for a Haskell implementer* because Axiom's typed algebra hierarchy is the closest existing analogue to a type-driven Haskell CAS. See §5 for the free literate volumes.
 
+**Becker, Thomas, and Volker Weispfenning**, in cooperation with Heinz Kredel. *Gröbner Bases: A Computational Approach to Commutative Algebra.* Graduate Texts in Mathematics 141. Springer, 1993. DOI: 10.1007/978-1-4612-0913-3.
+> Buchberger's algorithm as an implementer wants it after Geddes: §5.5's subalgorithm UPDATE applies the pair criteria as each element joins, with a proof that the whole is correct. *Stage 3.* The copy held is the corrected second printing, 1998, and its OCR reads "Gröbner" as "Grabner" or "Grobner".
+
+**Gebauer, Rüdiger, and H. Michael Möller.** "On an Installation of Buchberger's Algorithm." *Journal of Symbolic Computation* 6 (1988): 275–286. DOI: 10.1016/S0747-7171(88)80048-8.
+> The criteria M, F and B for discarding S-pairs, which UPDATE above applies. *Stage 3.*
+
+**Giovini, Alessandro, Teo Mora, Gianfranco Niesi, Lorenzo Robbiano, and Carlo Traverso.** "“One sugar cube, please” or Selection Strategies in the Buchberger Algorithm." *ISSAC '91*, pp. 49–54. DOI: 10.1145/120694.120701.
+> The sugar strategy, which makes lex bases practical, and an appendix that states the whole algorithm, including how the pair criteria should respect sugar. *Stage 3.* **Corpus caveat:** the held copy extracts about one word per line, so phrases cannot be grepped.
+
+**Cohen, Henri.** *A Course in Computational Algebraic Number Theory.* Graduate Texts in Mathematics 138. Springer, 1993. ISBN 3-540-55640-0.
+> **Not Joel S. Cohen.** For the resultant by the subresultant algorithm (Algorithm 3.3.7), and ch. 8 on primality and factoring. *Stage 2, to look things up in.* The copy held is the third corrected printing, 1996; its OCR garbles formulas.
+
+**Sorenson, Jonathan, and Jonathan Webster.** "Strong Pseudoprimes to Twelve Prime Bases." *Mathematics of Computation* 86 (2017): 985–1003. DOI: 10.1090/mcom/3134.
+> The bound below which the strong pseudoprimality test with the first 13 primes is a proof: ψ₁₃ = 3317044064679887385961981, which is itself composite and passes them all. **Corpus caveat:** the copy held is the electronic-first version of 2 June 2016, paginated 1–19, and its `fi` is a ligature character.
+
+**Brent, Richard P.** "An Improved Monte Carlo Factorization Algorithm." *BIT* 20 (1980): 176–184. DOI: 10.1007/BF01933190.
+> Pollard's rho with a faster cycle detection, "about 24 percent faster" by its abstract. Batching the gcds is Pollard's idea, which the paper says. **Corpus caveat:** some letter-spaced runs, so greps under-count.
+
 ---
 
 ## 2. Textbooks — Term Rewriting
@@ -101,6 +119,9 @@ Full reference list for the reading & building guide. Entries are grouped by rol
 
 **Richardson, Daniel.** "Some **Undecidable** Problems Involving Elementary Functions of a Real Variable." *Journal of Symbolic Logic* 33, no. 4 (Dec. 1968): 514–520. DOI: 10.2307/2271358.
 > Richardson's theorem: for expressions built from the rationals, π, ln 2, a variable *x*, addition/subtraction/multiplication/composition, and `sin`, `exp`, `abs`, the predicate "E = 0?" is unsolvable. Precisely: condition (1) is that the function class contain log 2, π, eˣ and sin x; condition (2) that it contain some μ with μ(x) = |x| for x ≠ 0 (√x² will do). Conditions (1)+(2) give the identity problem; (1)+(2)+(3) give the integration problem. **The reason no CAS simplifier can be complete.** Read the statement even if you skip the proof. *The title is very commonly miscited as "Unsolvable" — it is "Undecidable".*
+
+**Baker, Alan.** *Transcendental Number Theory.* Cambridge University Press, 1975. The primary papers are "Linear Forms in the Logarithms of Algebraic Numbers" I–IV, *Mathematika* 13 (1966): 204–216; 14 (1967): 102–107 and 220–228; 15 (1968): 204–216.
+> Theorem 2.1 is what lets a zero test say *no* about logarithms: if the logarithms of non-zero algebraic numbers are linearly independent over the rationals, then 1 and those logarithms are linearly independent over the algebraic numbers. It says nothing about products of logarithms. Of the papers, III is the one that includes the 1. **Corpus caveat:** the book is image-only, with a `.txt` OCR sidecar; the papers' OCR garbles formulas.
 
 **Swierstra, Wouter.** "Data types à la carte." *Journal of Functional Programming* 18, no. 4 (2008): 423–436. DOI: 10.1017/S0956796808006758.
 > ASTs as coproducts of functors (`data (f :+: g) e = Inl (f e) | Inr (g e)`) with `Fix` and a subtyping class `(:<:)`. The reference solution to the expression problem in Haskell. Wadler's verdict — on his blog, 28 Feb 2008, *not* in the paper, which cites him only as the problem's namer — was that it "presents the best solution to the Expression Problem that I've seen in Haskell (well, Haskell with `-fglasgow-exts`)." *Read for context; likely unnecessary if your core `Expr` is untyped and uniform.*
@@ -381,6 +402,9 @@ of these needs institutional access. Where a free substitute exists it is named:
   Springer LNCS. *The 1995 IJCAI companion is free, above, and is the more practical of the two.*
 - Klop, "Term Rewriting Systems" (*Handbook of Logic in CS* Vol. 2 / CWI `CS-R9053`) — the report
   number could not be located free. *Substitute: the ICALP'90 survey, free, above.*
+- Gebauer & Möller (*JSC* 6, 1988), Giovini et al. (ISSAC '91), Sorenson & Webster (*Math. Comp.* 86,
+  2017), Brent (*BIT* 20, 1980) and Baker's four papers (*Mathematika*, 1966–1968) — all supplied;
+  whether any is free to read was not checked.
 - Cole & Wolfram, "SMP: A Symbolic Manipulation Program" (SYMSAC '81) — ACM — and Greif, "The SMP
   Pattern-Matcher" (EUROCAL '85) — Springer LNCS. Both were listed in this bibliography until
   2026-08-30 as free from Wolfram's content servers; they are not, and appear nowhere on
@@ -393,6 +417,7 @@ of these needs institutional access. Where a free substitute exists it is named:
 - Baader & Nipkow (Cambridge)
 - Bronstein (Springer)
 - Davenport, LNCS 102 (Springer)
+- Becker & Weispfenning, and Henri Cohen (both Springer GTM), and Baker (Cambridge) — supplied; that they are still in print was not checked
 - Terese (Cambridge)
 - Jenks & Sutor (Springer; but see free Axiom volumes)
 
@@ -608,7 +633,7 @@ against the repositories at the commits named in the entries, and nothing from t
 
 Everything previously flagged here as unverified — Terese, Klop, the `numeric-prelude` pages, the Bachmair AC-discrimination-net papers, Bahr & Hvitved, and the DiVA thesis — has since been confirmed, and several of those checks changed the entry.
 
-**Readability, not availability, is now the live risk.** Eleven held documents cannot simply be grepped, and several of them fail silently:
+**Readability, not availability, is now the live risk.** Fifteen held documents cannot simply be grepped, and several of them fail silently:
 
 | File | Problem | Mitigation |
 | :--- | :--- | :--- |
@@ -623,12 +648,18 @@ Everything previously flagged here as unverified — Terese, Klop, the `numeric-
 | Bronstein, RR-3562 (1998) | Has a text layer, but past HAL's cover sheet it is **symbol garbage** | `.txt` OCR sidecar beside it |
 | Bronstein (*JSC*, 1990) | Publisher OCR: garbled names and formulas, some letter-spaced runs | None — despace, and expect under-counts |
 | Davenport (LNCS 102, 1981) | Sound body; some letter-spaced runs, and the contents page extracts out of order | Grep the body for chapter titles |
+| Baker (1975) | Image-only, 155 pp | `.txt` OCR sidecar beside it; read formulas from the page |
+| Giovini et al. (1991) | Extracts about **one word per line** | None — grep single words, or read the page |
+| Sorenson & Webster (2017) | `fi` and `ff` are **ligature characters** | None — `grep finding` returns nothing |
+| Brent (1980) | Some letter-spaced runs | None — despace, and expect under-counts |
 
 Three traps worth carrying into any future audit. **Eker passes a naive text-layer check** — it reports text on every page, but the only text is an Oxford watermark, 860 characters across 19 pages; check the *variety* of extracted text, not its presence. **Karr 1985 and Klop 1992 fail silently** — `grep theorem` on the first and `grep unification` on the second both return nothing and look like honest misses. And a **failed** grep is never by itself evidence of absence: treat it as a question about the file before treating it as an answer about the text. The four Wolfram `ref/` value pages (`OwnValues`, `DownValues`, `UpValues`, `SubValues`) likewise preserved little beyond their one-line definitions — roughly 13 KB of text each, almost all navigation chrome — and `ref/Attributes` in particular does not contain the attribute list. Use *Transformation Rules and Definitions* for the rule-storage model and *Evaluation of Expressions* for the attribute table.
 
 **A twelfth round, 2026-11-11**, corrected the Bronstein entry in §1. It had said Volume II "was never completed — Bronstein died before finishing it" and that the algebraic case "remains scattered across research papers". The book supports *planned* (first-edition preface, Caviness's foreword, §5.2) and nothing supports *begun*; and one of the nine references the preface gives is a monograph. The date of death, previously unsourced, now rests on a held paper. The nine references were resolved against the book's reference list, and eleven entries were added to §1. Six documents were fetched; four more — Trager's thesis, Bronstein's 1990 paper and RR-3562, and Risch's 1970 announcement — were not obtained by an automated fetch (two refused, two not pursued), were supplied the same day, and were opened before their annotations were written: the thesis's title page, abstract and contents, the paper's abstract, introduction and conclusions, the report's abstract and first section, and the whole of Risch's note. **Those annotations describe what was read, not the full argument of each.** Davenport's monograph came last, from the owner's own copy; its outline, introduction and the statement about square roots were read. The corpus went to **116 documents** with eleven PDFs in the new `references/bronstein-volume-2/` and the Axiom bibliography volume (`references/CLAUDE.md` has the current total).
 
 **The twelfth round was itself corrected the next day, 2026-11-12**, when Abramov's obituary of Bronstein was supplied. It says "The second volume remained uncompleted". The correction above had replaced "was never completed" with "was planned and never appeared", and added that nothing held showed any of it was drafted — true of the corpus on the 11th, and too cautious about the facts: the notes' original wording was close to the obituary's, which no one had read. The entry now says *left uncompleted* and cites the obituary. What stays corrected is the rest: "died before finishing it" as a statement that he was writing it at his death, which the obituary does not say, and "scattered across research papers". Nineteen further documents — works the §1 block's sources cite, and later work on the same problem — were added to `references/bronstein-volume-2/` the same day, taking the corpus to **136 documents**; they have no entries here because nothing in these notes cites them.
+
+**A thirteenth round, 2026-12-28**, added the sources the *code* cited and the bibliography did not: six entries in §1 and Baker's in §3, eleven documents, all supplied by the project owner. Each file was checked against its citation. Three are not the printing or version cited: Henri Cohen (1996 printing), Becker & Weispfenning (1998 printing), and Sorenson & Webster (electronic-first pagination). Reading the code against them found one wrong answer and one misattribution, recorded in `references/missing-documents.md`.
 
 See [`../references/missing-documents.md`](../references/missing-documents.md) for the three sources still not held, the routes tried, and the command that regenerates the OCR sidecars.
 

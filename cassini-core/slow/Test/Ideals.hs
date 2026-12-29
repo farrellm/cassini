@@ -11,8 +11,8 @@ import Cassini.Algebra.Rational (Q)
 import Cassini.Groebner (groebnerBasis, isGroebnerBasis, reduce)
 import Cassini.Poly.Multi (GRevLex, Lex, MonomialOrder, Multi)
 import Cassini.Poly.Multi qualified as Multi
-import Data.Semiring qualified as S
 import GHC.Clock (getMonotonicTime)
+import Test.Inputs (cyclic, katsura)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCaseSteps, (@?=))
 import Text.Printf (printf)
@@ -61,38 +61,9 @@ totalDegree p = foldl' max 0 [sum (map snd ps) | (ps, _) <- Multi.toTerms p]
 poly :: (MonomialOrder ord) => [([(Char, Word)], Q)] -> Multi Char ord Q
 poly = Multi.fromTerms
 
-v :: Char -> Multi Char ord Q
-v = Multi.variable
-
--- | The cyclic n-roots problem: the elementary symmetric sums of n
--- variables taken cyclically, and their product minus 1.
-cyclic :: (MonomialOrder ord) => [Char] -> [Multi Char ord Q]
-cyclic xs =
-  [ S.sum [S.product (take k (drop i (cycle (map v xs)))) | i <- [0 .. n - 1]]
-  | k <- [1 .. n - 1]
-  ]
-    <> [S.product (map v xs) S.- S.one]
-  where
-    n = length xs
-
 cyclic4, cyclic5 :: (MonomialOrder ord) => [Multi Char ord Q]
 cyclic4 = cyclic "abcd"
 cyclic5 = cyclic "abcde"
-
--- | The Katsura system in n + 1 variables @u₀ … uₙ@, @u₋ᵢ = uᵢ@ and
--- @uᵢ = 0@ past @n@: @Σ u_l u_{m−l} = u_m@ for @m < n@, and
--- @Σ u_l = 1@ over @−n … n@.
-katsura :: (MonomialOrder ord) => [Char] -> [Multi Char ord Q]
-katsura xs =
-  [ S.sum [u l S.* u (m - l) | l <- [negate n .. n]] S.- u m
-  | m <- [0 .. n - 1]
-  ]
-    <> [S.sum [u l | l <- [negate n .. n]] S.- S.one]
-  where
-    n = length xs - 1
-    u i = case drop (abs i) xs of
-      x : _ | abs i <= n -> v x
-      _ -> S.zero
 
 katsura3, katsura4 :: (MonomialOrder ord) => [Multi Char ord Q]
 katsura3 = katsura "abcd"

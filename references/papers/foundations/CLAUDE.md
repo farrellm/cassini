@@ -10,6 +10,8 @@ expression type (bibliography §3).
 | `pickering2014_a_la_carte_closed_type_families.html` | Pickering's 2014 reimplementation of the à-la-carte machinery with closed type families — the "productionized descendant" the notes name alongside Bahr & Hvitved. Read it for how `(:<:)` looks once GHC has closed type families; the paper's version predates them. |
 | `wadler2008_data_types_a_la_carte_blog.html` | Wadler's blog post of 28.2.08, and the **actual source** of "presents the best solution to the Expression Problem that I've seen in Haskell (well, Haskell with `-fglasgow-exts`)". That verdict is not in Swierstra's paper, which cites Wadler only as the problem's namer. |
 | `bahr_hvitved2011_compositional_data_types.pdf` | The productionized descendant of à la carte. Same caveat. |
+| `baker1975_transcendental_number_theory.pdf` | **What lets `isZero` answer `Just False` for a linear form in logarithms.** Theorem 2.1: if logarithms of non-zero algebraic numbers are linearly independent over the rationals, then 1 and they are linearly independent over the algebraic numbers. **Image-only**: grep the `.txt` OCR sidecar, and read formulas from the page. |
+| `baker1966_…_1.pdf`, `baker1967_…_2.pdf`, `baker1967_…_3.pdf`, `baker1968_…_4.pdf` | The primary papers, *Linear forms in the logarithms of algebraic numbers* I–IV. II's Theorem 1 is the homogeneous statement; **III adds the 1**, as a corollary of its Theorems 1 and 2 (p. 221), and is the one the zero test needs. IV is an explicit bound. The OCR garbles formulas. |
 
 ## Scope
 

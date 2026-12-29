@@ -3193,7 +3193,7 @@ leaving symbolic arguments alone:
 | `Binomial`, `Factorial` | non-negative integer arguments | `Factorial` is Cohen's `simplifyFactorial` (§4.6) |
 | `Numerator`, `Denominator` | Cohen's `numerator`/`denominator` (§4.12) | on rationals and general expressions |
 | `Max`, `Min` | `Flat`, `Orderless`; numeric arguments collapse to the extreme | symbolic arguments remain |
-| `PrimeQ` | strong pseudoprimality test, fixed witnesses (vzGG §18.3) | deterministic, so `runKernelPure` stays a function. With the first 13 primes as witnesses it is a proof below 3.3·10²⁴ (bound from memory; the corpus does not hold it); above that a fixed witness set has constructible strong pseudoprimes, so `PrimeQ` there is "probable prime" |
+| `PrimeQ` | strong pseudoprimality test, fixed witnesses (vzGG §18.3) | deterministic, so `runKernelPure` stays a function. With the first 13 primes as witnesses it is a proof below ψ₁₃ = 3317044064679887385961981 ≈ 3.3·10²⁴, the least composite that passes them all (`references/papers/textbooks/sorenson_webster2017_*.pdf` Theorem 1.1). From ψ₁₃ on the witnesses are the 25 primes below 100, since the first 13 called ψ₁₃ itself prime (regression case 0254, 2026-12-28); a fixed witness set has constructible strong pseudoprimes, so `PrimeQ` there is "probable prime" |
 | `FactorInteger` | trial division, then Pollard's rho with a fixed sequence of seeds (vzGG §19.2, §19.4) | `{{p, e}, …}` with every `p` prime (probable prime above `PrimeQ`'s bound). It factors completely, as WL's does, so its time is unbounded on hard inputs. A partial answer would break the contract. Interrupting it needs §4.13's second Ctrl-C |
 
 `Cassini.Number.Integer` exports the algorithms (`integerRoot`, `trialFactor`, `isProbablePrime`,
@@ -3229,7 +3229,10 @@ departures:
   exponent is a negative number *or a product with a negative coefficient* is in the denominator,
   and a sum in an exponent splits by its terms' signs (`Numerator[E^(x - 1/y)]` is `E^x`,
   `wolfram/Exp/PropertiesAndRelations/5`). Cohen's operators stay what §4.12's procedures use.
-- **`FactorInteger`'s rho batches its gcds**, Brent's improvement, one gcd per 64 steps. A
+- **`FactorInteger`'s rho batches its gcds**, one per 64 steps, and uses Brent's cycle detection,
+  omitting the differences his §7 shows are redundant: those at most half a stretch from its
+  checkpoint (`references/papers/textbooks/brent1980_*.pdf` §5, §7). The omission, added 2026-12-28, took 27% off
+  a script factoring three integers of 25 and 26 digits. A
   14-digit prime factor still needs ten million steps, so `FactorInteger[10^50 + 3]` takes longer
   than the corpus's five seconds, as the table's note expects.
 
@@ -3502,7 +3505,7 @@ two agree up to units. It is the reference the other rungs agree with, not a run
 would choose. Rung 3's sequence is Example 7.6's, with (7.3)–(7.4)'s signs, which
 for that example's R₄ differ from the book's printed one (`references/papers/textbooks/CLAUDE.md`
 records the misprint; the unit test follows the formulas). The resultant is computed by the subresultant
-algorithm in the coefficient domain throughout (Cohen's Algorithm 3.3.7, cited from the module).
+algorithm in the coefficient domain throughout (`references/papers/textbooks/cohen_h1993_*.pdf` Algorithm 3.3.7).
 
 **The main variable is the one of least degree** in the two operands, the first in the layout on a
 tie. It changes the cost, not the answer: the result is made unit normal on the aligned layout
@@ -3762,8 +3765,9 @@ The layers, tried in order:
    alone, with no factoring: `Log[4] - 2 Log[2]` is 0, and `Log[6]` is `Log[2] + Log[3]`. For
    `q > 0` and real `s`, `Log[q^s] = s Log[q]` and `Log[p q] = Log[p] + Log[q]` on the principal
    branch. The logarithms of pairwise coprime integers past 1 are linearly independent over ℚ, by
-   unique factorization, and Baker's theorem on linear forms in logarithms makes `1` and them
-   linearly independent over the algebraic numbers. That is what lets layer 3 prove such a form
+   unique factorization, and Baker's theorem on linear forms in logarithms
+   (`references/papers/foundations/baker1975_*.pdf` Theorem 2.1) makes `1` and them linearly
+   independent over the algebraic numbers. That is what lets layer 3 prove such a form
    non-zero.
 3. **Polynomial normal form.** For expressions recognizable as polynomials or rational functions in
    their generalized variables (§5.1), normalize. A zero normal form proves `Just True`. **A nonzero
@@ -3931,12 +3935,21 @@ implementer wants it.
 **As built at 3d.** The basis is the *reduced* one: monic, each element's terms irreducible by the
 others, ascending by leading monomial, so it is unique for the ideal and order, and two bases are
 compared by `==`. Pairs are pruned as each element joins, by Gebauer and Möller's criteria in
-Becker and Weispfenning's procedure UPDATE (cited in the module header; the corpus holds neither):
+Becker and Weispfenning's subalgorithm UPDATE (`references/papers/textbooks/gebauer_moller1988_*.pdf`
+§3.4, `references/papers/textbooks/becker_weispfenning1993_*.pdf` Table 5.7):
 of a new element's pairs, one whose lcm another's divides is dropped, one of several with equal
 lcms kept, and then one with coprime leading monomials (Buchberger's first criterion).
 
-**Gebauer and Möller's criterion B is left out** (2026-12-17). It drops a waiting pair `(f, g)` when
-the new element's lead divides its lcm, and that trades a pair of low sugar for two of higher. In
+**Gebauer and Möller's criterion B is applied in its "fussy" form** (2026-12-28), from the appendix of
+`references/papers/textbooks/giovini1991_*.pdf`. B drops a waiting pair `(f, g)` when the new
+element `h`'s lead divides its lcm, and that lcm differs from those of `(f, h)` and `(g, h)`; the
+fussy form does so only when neither of those two has the greater sugar. It is a restriction of B,
+so it drops only pairs B may. In one run over six of §8.5's ideals it took cyclic-5 in lex from 26 ms
+to 19 ms and was within 7% of no B on the others. The paper's fussy form of M, and raising
+a remainder's sugar at the reduction steps that pass it, as its §2 defines sugar, were tried in the
+same run and gave no reliable gain, so neither is built: a remainder keeps its pair's sugar.
+
+**Unrestricted, B was left out** (2026-12-17), because it trades a pair of low sugar for two of higher. In
 lex that made katsura-4 25 times slower: 3.3 s for its basis against 0.13 s without B, and 1.2 s
 under the criteria it replaced (the first, and Geddes's chain criterion at selection, Algorithm
 10.4). The degree orders barely move: cyclic-6 in degrevlex is 0.66 s with B and 0.83 s without.
@@ -3957,7 +3970,7 @@ since `Cassini.Poly.Fraction` does not check its products.
 **Sugar is the default selection, not the normal strategy.** The normal strategy, smallest lcm
 first, made katsura-4 in lex grow to 266 elements and run past 120 s; the sugar strategy (a pair's
 degree as if the inputs were homogenized, smallest first, oldest on a tie:
-`references/papers/haskell/ishii2018_*.pdf` §4.4) did it in 1.4 s, 0.12 s with the pair criteria
+`references/papers/textbooks/giovini1991_*.pdf` §2) did it in 1.4 s, 0.12 s with the pair criteria
 above, and is no slower on the
 degree orders. The three are a parameter (`groebnerBasisBy`), and a property test holds them to the
 same reduced basis.
@@ -5476,7 +5489,19 @@ of §6.1, the basis alone, on one machine (2026-12-17):
 | cyclic-6 | degrevlex | 45 | 0.71 s |
 
 katsura-5 in lex and cyclic-7 in degrevlex ran past 120 s and are left out, for F4; katsura-5 in lex
-still does with the pair criteria, with criterion B or without.
+still does with the pair criteria, with criterion B, in either form, or without.
+
+**Two of them are also in `cassini-bench`** (`bench/Bench/Groebner.hs`, 2026-12-28), one for each side
+of §6.1's fussy criterion B, from the generators in `test-support/Test/Inputs.hs` that `cassini-slow`
+uses. Each figure is the time and the allocation of one basis, under hash interning:
+
+| Ideal, in lex | As built | Without B | B unrestricted |
+| :--- | ---: | ---: | ---: |
+| cyclic-5 | 18 ms, 59 MB | 28 ms, 83 MB | 18 ms, 50 MB |
+| katsura-4 | 0.10 s, 50 MB | 0.11 s, 67 MB | 3.2 s, 182 MB |
+
+Losing B, or its restriction, therefore passes the 10% threshold in the nightly report. Like every
+microbenchmark they are advice, not a gate (§8.6); the nightly fails only if one times out.
 
 ### 8.6 End-to-end, and the regression gate
 

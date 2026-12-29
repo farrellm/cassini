@@ -8,13 +8,12 @@
 -- @references/papers/textbooks/cohen2003_*.pdf@ ch. 8 (Figure 8.1, reduction
 -- with its quotients; Figure 8.2, the pairs taken first in, first out;
 -- simplification with side relations, §8.3);
--- @references/papers/haskell/ishii2018_*.pdf@ §4.4 (Buchberger's algorithm
--- with the sugar strategy, from Giovini, Mora, Niesi, Robbiano and
--- Traverso, ISSAC '91, which it cites and this corpus does not hold); and
--- Gebauer and Möller, "On an installation of Buchberger's algorithm",
--- J. Symbolic Comput. 6 (1988), for the criteria on a new element's pairs,
--- in the form of Becker and Weispfenning's procedure UPDATE (/Gröbner
--- Bases/, 1993, §5.5), neither of which this corpus holds.
+-- @references/papers/textbooks/giovini1991_*.pdf@ §2 (the sugar strategy)
+-- and its appendix (the pairs' sugar, and the "fussy" form of criterion B);
+-- @references/papers/textbooks/gebauer_moller1988_*.pdf@ §3.4 (the criteria
+-- M, F and B on pairs); and
+-- @references/papers/textbooks/becker_weispfenning1993_*.pdf@ §5.5 (Table
+-- 5.7, the subalgorithm UPDATE, which applies them as an element joins).
 --
 -- The sugar strategy is the default because the normal strategy is not fit
 -- for lex: on katsura-4 it passed 266 basis elements and two minutes, where
@@ -79,7 +78,10 @@ data Selection
     -- strategy, which follows the normal strategy in a degree order and
     -- keeps lex from taking pairs of high degree early. An input's sugar is
     -- its total degree, and a pair's is the greater of its sides', each
-    -- raised by the degree of the monomial it is multiplied by.
+    -- raised by the degree of the monomial it is multiplied by. A
+    -- remainder keeps its pair's sugar, where Giovini et al. §2 would raise
+    -- it at a reduction step that passes it; that changed no time measured
+    -- (DESIGN.md §6.1).
     Sugar
   | -- | The oldest pair: Cohen's Figure 8.2.
     Oldest
@@ -324,28 +326,36 @@ buchberger selection inputs = reducedBasis . map fst . IntMap.elems =<< final
         )
         Nothing
 
--- | Becker and Weispfenning's UPDATE without its criterion on the waiting
--- pairs: a new element @h@ joins the basis, with the pairs of it that
--- Gebauer and Möller's criteria keep. Of @h@'s pairs, one whose LCM
+-- | Becker and Weispfenning's UPDATE (Table 5.7), with two differences: a
+-- new element @h@ joins the basis, with the pairs of it that Gebauer and
+-- Möller's criteria keep. Of @h@'s pairs, one whose LCM
 -- another's LCM divides is dropped (of two with one LCM, one is kept), and
 -- then one whose leading monomials are coprime, which reduces to 0
 -- (Buchberger's first criterion, Geddes's Theorem 10.9). A coprime pair is
 -- dropped only after it has served to drop others.
 --
--- Their criterion B, which drops a waiting pair @(f, g)@ when @h@'s
--- leading monomial divides its LCM and differs from those of @(f, h)@ and
--- @(g, h)@, is left out: it trades a pair of low sugar for two of higher,
--- which in lex made katsura-4 25 times slower (DESIGN.md §6.1).
+-- Criterion B drops a waiting pair @(f, g)@ when @h@'s leading monomial
+-- divides its LCM, and that LCM differs from those of @(f, h)@ and
+-- @(g, h)@. The first difference is that it does so only when neither of
+-- those two has the greater sugar, the "fussy" variant of Giovini et al.'s
+-- appendix: UPDATE's own test trades a pair of low sugar for two of higher,
+-- which in lex made katsura-4 25 times slower (DESIGN.md §6.1). The second
+-- is that no element leaves the basis when @h@'s leading monomial divides
+-- its own, as in that appendix; 'reducedBasis' drops it at the end.
 update ::
   IntMap (Element ord a, Word) ->
   Map (Int, Int) (Pair ord) ->
   (Element ord a, Word) ->
   (IntMap (Element ord a, Word), Map (Int, Int) (Pair ord))
-update g pairs new@(h, _) = (IntMap.insert k new g, Map.union pairs (Map.fromList [((k, m), p) | (m, p, False) <- kept]))
+update g pairs new@(h, _) = (IntMap.insert k new g, Map.union (Map.filterWithKey waits pairs) (Map.fromList [((k, m), p) | (m, p, False) <- kept]))
   where
     k = IntMap.size g
     candidates = [(m, pairOf old new, coprime e.eLead h.eLead) | (m, old@(e, _)) <- IntMap.toList g]
     kept = sieve [] candidates
+    -- the fussy criterion B, on the waiting pair of the ith and jth elements
+    waits (j, i) p = not (divides h.eLead p.pLcm && all (replaces p) [i, j])
+    replaces p m = maybe False (\q -> q.pLcm /= p.pLcm && q.pSugar <= p.pSugar) (IntMap.lookup m newPairs)
+    newPairs = IntMap.fromList [(m, p) | (m, p, _) <- candidates]
     -- Gebauer and Möller's M and F: a pair stays unless the LCM of another
     -- of h's pairs, still to be looked at or kept, divides its own
     sieve done = \case

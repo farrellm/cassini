@@ -315,6 +315,7 @@ benchmark cassini-bench
     Bench.Core
     Bench.EndToEnd
     Bench.Eval
+    Bench.Groebner
     Bench.Integrate
     Bench.Pattern
     Bench.Poly

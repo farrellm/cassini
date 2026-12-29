@@ -11,9 +11,9 @@
 -- computes; von zur Gathen & Gerhard
 -- (@references/papers/textbooks/vonzurgathen_gerhard2013_*.pdf@ §15.2)
 -- drop the sign and the division. The resultant by the subresultant
--- algorithm is Cohen's Algorithm 3.3.7 (H. Cohen, /A
--- Course in Computational Algebraic Number Theory/, not in the corpus),
--- which computes in the coefficient domain throughout.
+-- algorithm is H. Cohen's Algorithm 3.3.7
+-- (@references/papers/textbooks/cohen_h1993_*.pdf@ §3.3.2), which computes
+-- in the coefficient domain throughout.
 --
 -- A resultant names the variable it eliminates: 'resultantIn' takes it, and
 -- nothing here takes "the first" variable.
