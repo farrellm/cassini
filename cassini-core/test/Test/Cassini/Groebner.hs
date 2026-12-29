@@ -8,6 +8,7 @@ module Test.Cassini.Groebner (tests) where
 import Cassini.Algebra.Rational (Q (..))
 import Cassini.Core.Expr (Expr)
 import Cassini.Groebner (Selection (..), divide, groebnerBasis, groebnerBasisBy, isGroebnerBasis, reduce, sPolynomial)
+import Cassini.Groebner.Convert (convertBasis, groebnerBasisByConversion)
 import Cassini.Poly.Convert (toPolynomial)
 import Cassini.Poly.Multi (GRevLex, GrLex, Lex, MonomialOrder, Multi)
 import Cassini.Poly.Multi qualified as Multi
@@ -24,6 +25,7 @@ tests =
   testGroup
     "Groebner"
     [ testGroup "Groebner (§7.3)" [row "lex" (Proxy @Lex), row "deglex" (Proxy @GrLex), row "degrevlex" (Proxy @GRevLex)],
+      conversion,
       cohen,
       testGroup "WL 15.0.1's answers" [testCase (toString input) (evalInfix input @?= evalInfix wl) | (input, wl) <- answers],
       testGroup
@@ -76,6 +78,61 @@ row name _ =
     lead = fmap fst . Multi.leadingTerm . Multi.withVars xyz
     -- no element's leading monomial divides any term of another
     reduced g = and [Multi.isZero h || reduce xyz h [k | (j, k) <- zip [0 :: Int ..] g, j /= i] == h | (i, h) <- zip [0 ..] g]
+
+-- * Conversion
+
+-- | The FGLM conversion (§6.1) against Buchberger's algorithm in the target
+-- order, and its refusals.
+conversion :: TestTree
+conversion =
+  testGroup
+    "conversion between orders (§6.1)"
+    [ converts "degrevlex to lex" (Proxy @GRevLex) (Proxy @Lex),
+      converts "deglex to degrevlex" (Proxy @GrLex) (Proxy @GRevLex),
+      converts "lex to deglex" (Proxy @Lex) (Proxy @GrLex),
+      testProperty "the basis by conversion is Buchberger's, whatever the dimension" . forAll (genIdeal @Lex) $ \fs ->
+        cover 20 (isNothing (toLex 256 (map inOrder fs))) "not of dimension zero" $
+          groebnerBasisByConversion xyz fs === Just (groebnerBasis xyz fs),
+      testCase "an ideal of positive dimension is refused, and one past the limit" $ do
+        toLex 256 [x S.* y S.- S.one] @?= Nothing
+        toLex 5 [x S.* x S.- y, y S.* y S.* y S.- S.one] @?= Nothing
+        length <$> toLex 6 [x S.* x S.- y, y S.* y S.* y S.- S.one] @?= Just 2,
+      testCase "the whole ring, the ideal 0, and a given variable that does not occur" $ do
+        toLex 256 [S.one] @?= Just [S.one]
+        toLex 256 [] @?= Just []
+        toLex 256 [x S.* x S.- S.one] @?= Just [Multi.variable 'x' S.* Multi.variable 'x' S.- S.one],
+      testCase "GroebnerBasis takes katsura-5 in lex, out of reach of Buchberger's algorithm there" $
+        evalInfix
+          "Length[GroebnerBasis[{a^2 + 2 b^2 + 2 c^2 + 2 d^2 + 2 e^2 + 2 f^2 - a, 2 a b + 2 b c + 2 c d + 2 d e + 2 e f - b, b^2 + 2 a c + 2 b d + 2 c e + 2 d f - c, 2 b c + 2 a d + 2 b e + 2 c f - d, c^2 + 2 b d + 2 a e + 2 b f - e, a + 2 b + 2 c + 2 d + 2 e + 2 f - 1}, {a, b, c, d, e, f}]]"
+          @?= evalInfix "6"
+    ]
+  where
+    x, y :: Multi Char GRevLex Q
+    x = Multi.variable 'x'
+    y = Multi.variable 'y'
+    toLex :: Int -> [Multi Char GRevLex Q] -> Maybe [Multi Char Lex Q]
+    toLex limit = convertBasis limit xyz . groebnerBasis xyz
+
+-- | An ideal's basis in one order, converted, is its basis in the other. A
+-- power of each variable is added, so that every ideal has dimension zero.
+converts :: forall old new. (MonomialOrder old, MonomialOrder new) => String -> Proxy old -> Proxy new -> TestTree
+converts name _ _ = testProperty name . forAll genFinite $ \fs ->
+  let expected = groebnerBasis xyz (map inOrder fs) :: [Multi Char new Q]
+   in cover 20 (length expected > 1) "not the whole ring" $
+        convertBasis 256 xyz (groebnerBasis xyz fs) === Just expected
+  where
+    genFinite :: Gen [Multi Char old Q]
+    genFinite = do
+      fs <- genIdeal
+      powers <- forM "xyz" $ \v -> do
+        k <- chooseInteger (2, 3)
+        c <- fromInteger <$> chooseInteger (-2, 2)
+        pure (Multi.fromTerms [([(v, fromInteger k)], 1), ([(v, 1)], c)])
+      pure (take 1 fs <> powers)
+
+-- | The polynomial in another monomial order.
+inOrder :: (MonomialOrder new) => Multi Char old Q -> Multi Char new Q
+inOrder = Multi.fromTerms . Multi.toTerms
 
 -- | The variable order of the row.
 xyz :: Multi.Vars Char

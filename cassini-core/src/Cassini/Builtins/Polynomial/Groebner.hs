@@ -66,6 +66,7 @@ import Cassini.Core.Expr (Expr, apply, mkPlus, mkRational, mkTimes, pattern Call
 import Cassini.Core.Symbol (sList, sRule, sRuleDelayed, systemSymbol)
 import Cassini.Eval.Kernel (Kernel)
 import Cassini.Groebner (divideChecked, groebnerBasisChecked)
+import Cassini.Groebner.Convert (groebnerBasisByConversion)
 import Cassini.Number.Integer (isProbablePrime)
 import Cassini.Poly.Convert (exponentTerms, fromPolynomial, hasSumExponent, symbolicRoot, toPolynomial, variables)
 import Cassini.Poly.Fraction (Frac)
@@ -318,7 +319,11 @@ basis opts ps given eliminated = withOrder opts.oOrder $ \(_ :: Proxy ord) -> do
   guard (basisReadable eliminated named ps)
   let layout = Multi.vars (named <> others)
       eliminating :: (Field k, Eq k) => [Multi Expr ord k] -> Maybe [Multi Expr ord k]
-      eliminating = fmap (filter (all (`notElem` eliminated) . Multi.occurring)) . groebnerBasisChecked layout
+      eliminating = fmap (filter (all (`notElem` eliminated) . Multi.occurring)) . solve layout
+      -- in lex by way of a degree order, where Buchberger's algorithm in lex
+      -- can take far longer (§6.1)
+      solve :: (Field k, Eq k) => Multi.Vars Expr -> [Multi Expr ord k] -> Maybe [Multi Expr ord k]
+      solve = if opts.oOrder == OrderLex then groebnerBasisByConversion else groebnerBasisChecked
   polys :: [Multi Expr ord Q] <- traverse (toPolynomial layout) ps
   apply sList <$> case opts.oModulus of
     Nothing -> map (\g -> fromPolynomial (Multi.scale (recip (rationalContent g)) g)) <$> eliminating polys
