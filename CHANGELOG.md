@@ -11,6 +11,8 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   differences Brent's §7 shows are redundant (DESIGN.md §4.15).
 * Buchberger's algorithm also drops a waiting pair by Gebauer and Möller's criterion B where that does not
   raise the sugar, the "fussy" form of Giovini et al. (DESIGN.md §6.1).
+* Benchmarks of two Gröbner bases in lex (`bench/Bench/Groebner.hs`, DESIGN.md §8.5), cyclic-5 and
+  katsura-4, whose allocation rises by over 10% if criterion B or its restriction is lost.
 * `Together` and `Factor` leave `Infinity^(-1 + n)` in a sum, whose split made the sum 0, and a power such as
   `2^(-10^10 + n)`, whose split computed `2^(10^10)` (DESIGN.md §6.5, regression 0253).
 * `Cancel` cancels a factor `x^(a + b)` with a sum that has `x^(-a - b)` in every term, as in WL, so

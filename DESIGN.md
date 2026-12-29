@@ -5491,6 +5491,18 @@ of §6.1, the basis alone, on one machine (2026-12-17):
 katsura-5 in lex and cyclic-7 in degrevlex ran past 120 s and are left out, for F4; katsura-5 in lex
 still does with the pair criteria, with criterion B, in either form, or without.
 
+**Two of them are also in `cassini-bench`** (`bench/Bench/Groebner.hs`, 2026-12-28), one for each side
+of §6.1's fussy criterion B, from the generators in `test-support/Test/Inputs.hs` that `cassini-slow`
+uses. Each figure is the time and the allocation of one basis, under hash interning:
+
+| Ideal, in lex | As built | Without B | B unrestricted |
+| :--- | ---: | ---: | ---: |
+| cyclic-5 | 18 ms, 59 MB | 28 ms, 83 MB | 18 ms, 50 MB |
+| katsura-4 | 0.10 s, 50 MB | 0.11 s, 67 MB | 3.2 s, 182 MB |
+
+Losing B, or its restriction, therefore passes the 10% threshold in the nightly report. Like every
+microbenchmark they are advice, not a gate (§8.6); the nightly fails only if one times out.
+
 ### 8.6 End-to-end, and the regression gate
 
 One fixed workload — parse, evaluate and print a script exercising simplification,
