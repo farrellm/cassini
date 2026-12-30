@@ -11,6 +11,7 @@ import Cassini.Core.Symbol (sPi, sPower, sTimes)
 import Cassini.Number (Number (NInt, NRat))
 import Cassini.Number.Integer (integerRoot)
 import Cassini.Simplify.Elementary (Fn (..), fnOf, isElementaryNormal, simplifyE)
+import Data.Map.Strict qualified as Map
 import Data.Ratio ((%))
 import Data.Text qualified as T
 import Test.Cassini.Simplify.ElementaryWL (periodicity, values)
@@ -31,6 +32,7 @@ tests =
       fig79,
       radicals,
       logTwo,
+      inverseHyperbolic,
       indeterminate,
       testGroup
         "laws (§7.3)"
@@ -109,6 +111,54 @@ logTwo =
       row "Log[b, 0] for a base of unknown sign stays" "Log[x, 0]" "Log[x, 0]"
     ]
 
+-- | The inverse hyperbolic functions: the forms on their WL 14.1
+-- documentation pages, cited by the case each is read from
+-- (@corpus/wolfram-docs/@), and what waits on complex numbers (D20).
+inverseHyperbolic :: TestTree
+inverseHyperbolic =
+  testGroup
+    "inverse hyperbolic functions (§4.11)"
+    [ row "wolfram/ArcSinh/Scope/SpecificValues/3" "ArcSinh[0]" "0",
+      row "wolfram/ArcCosh/Scope/SpecificValues/3" "ArcCosh[1]" "0",
+      row "wolfram/ArcTanh/Scope/SpecificValues/1" "List[ArcTanh[-1], ArcTanh[0], ArcTanh[1]]" "List[DirectedInfinity[-1], 0, DirectedInfinity[1]]",
+      row "wolfram/ArcCoth/Scope/SpecificValues/3" "List[ArcCoth[1], ArcCoth[-1]]" "List[DirectedInfinity[1], DirectedInfinity[-1]]",
+      row "wolfram/ArcSech/Scope/SpecificValues/1, its real part" "List[ArcSech[0], ArcSech[1]]" "List[DirectedInfinity[1], 0]",
+      row "wolfram/ArcCsch/Scope/SpecificValues/3" "ArcCsch[0]" "DirectedInfinity[]",
+      row
+        "the odd ones pull a sign out (wolfram/ArcSinh/Scope/FunctionProperties/3 and its like)"
+        "List[ArcSinh[Times[-1, x]], ArcTanh[Times[-1, x]], ArcCoth[Times[-1, x]], ArcCsch[Times[-1, x]]]"
+        "List[Times[-1, ArcSinh[x]], Times[-1, ArcTanh[x]], Times[-1, ArcCoth[x]], Times[-1, ArcCsch[x]]]",
+      row "ArcCosh and ArcSech have no parity" "List[ArcCosh[Times[-1, x]], ArcSech[Times[-1, x]]]" "List[ArcCosh[Times[-1, x]], ArcSech[Times[-1, x]]]",
+      row
+        "wolfram/Sinh/PropertiesAndRelations/3 and its like"
+        "List[Sinh[ArcSinh[x]], Cosh[ArcCosh[x]], Tanh[ArcTanh[x]], Coth[ArcCoth[x]], Sech[ArcSech[x]], Csch[ArcCsch[x]]]"
+        "List[x, x, x, x, x, x]",
+      row "wolfram/ArcCosh/PropertiesAndRelations/1: not an identity" "ArcCosh[Cosh[x]]" "ArcCosh[Cosh[x]]",
+      row "a value with I waits on D20" "List[ArcCosh[0], ArcCosh[-1], ArcCoth[0], ArcSech[2]]" "List[ArcCosh[0], ArcCosh[-1], ArcCoth[0], ArcSech[2]]",
+      row "wolfram/ArcSinh/Scope/Differentiation/1" "D[ArcSinh[x], x]" "Power[Plus[1, Power[x, 2]], Rational[-1, 2]]",
+      row "wolfram/ArcCosh/Scope/Differentiation/1" "D[ArcCosh[x], x]" "Times[Power[Plus[-1, x], Rational[-1, 2]], Power[Plus[1, x], Rational[-1, 2]]]",
+      row "wolfram/ArcTanh/Scope/Differentiation/1" "D[ArcTanh[x], x]" "Power[Plus[1, Times[-1, Power[x, 2]]], -1]",
+      row "wolfram/ArcCoth/Scope/Differentiation/1" "D[ArcCoth[x], x]" "Power[Plus[1, Times[-1, Power[x, 2]]], -1]",
+      row
+        "wolfram/ArcSech/Scope/Differentiation/1"
+        "D[ArcSech[x], x]"
+        "Times[-1, Power[x, -1], Power[Plus[1, x], -1], Power[Times[Power[Plus[1, x], -1], Plus[1, Times[-1, x]]], Rational[-1, 2]]]",
+      row "wolfram/ArcCsch/Scope/Differentiation/1" "D[ArcCsch[x], x]" "Times[-1, Power[Plus[1, Power[x, -2]], Rational[-1, 2]], Power[x, -2]]",
+      testGroup
+        "each derivative is the difference quotient's limit"
+        [ testCase (show fn <> " at " <> show x0) $ case (evalAt (at (x0 + h)) (f fn), evalAt (at (x0 - h)) (f fn), evalAt (at x0) (derivative fn)) of
+            (Just above, Just below, Just slope) -> (show ((above - below) / (2 * h), slope) :: String, abs ((above - below) / (2 * h) - slope) < 1e-5) @?= (show ((above - below) / (2 * h), slope), True)
+            values' -> fail ("undefined: " <> show values')
+        | (fn, points) <- [(ArcSinh, [-0.7, 0.7, 3]), (ArcCosh, [1.3, 3]), (ArcTanh, [-0.7, 0.4]), (ArcCoth, [-3, 1.5]), (ArcSech, [0.3, 0.8]), (ArcCsch, [-0.7, 0.7, 3])],
+          x0 <- points :: [Double]
+        ]
+    ]
+  where
+    h = 1e-5
+    at = Map.singleton "x"
+    f fn = parse (show fn <> "[x]")
+    derivative fn = fst (eval std (parse ("D[" <> show fn <> "[x], x]")))
+
 -- | §4.15's worked examples of radical normalization.
 radicals :: TestTree
 radicals =
@@ -172,6 +222,7 @@ covered u =
     . cover 10 (any isPiReduction nodes) "a reduction of a π multiple"
     . cover 10 (any isParity nodes) "parity"
     . cover 5 (any isInverse nodes) "an inverse head"
+    . cover 5 (any isInverseHyperbolic nodes) "an inverse hyperbolic head"
     . cover 5 (any isRadical nodes) "a radical of a number"
   where
     r = simplifyE u
@@ -189,6 +240,9 @@ covered u =
       _ -> False
     isInverse = \case
       Call f [_] -> fnOf f `elem` map Just [ArcSin, ArcCos, ArcTan, ArcCot, ArcSec, ArcCsc]
+      _ -> False
+    isInverseHyperbolic = \case
+      Call f [_] -> fnOf f `elem` map Just [ArcSinh, ArcCosh, ArcTanh, ArcCoth, ArcSech, ArcCsch]
       _ -> False
     isRadical = \case
       Call p [Num _, Num (NRat _)] -> p == sPower

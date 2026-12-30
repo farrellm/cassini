@@ -61,7 +61,7 @@ STAGES = [
         "elementary-functions track",
         """
         Sin Cos Tan Cot Sec Csc Sinh Cosh Tanh Coth Sech Csch ArcSin ArcCos ArcTan ArcCot ArcSec
-        ArcCsc Exp Log Pi E TrigExpand TrigReduce Simplify Expand
+        ArcCsc ArcSinh ArcCosh ArcTanh ArcCoth ArcSech ArcCsch Exp Log Pi E TrigExpand TrigReduce Simplify Expand
         """,
     ),
     (

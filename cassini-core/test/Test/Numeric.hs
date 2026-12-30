@@ -142,6 +142,12 @@ elementary eps = \case
   "ArcCot" -> Just (\x -> Just (if isZero x then pi / 2 else atan (1 / x)))
   "ArcSec" -> Just (\x -> if isZero x then Nothing else unit acos (1 / x))
   "ArcCsc" -> Just (\x -> if isZero x then Nothing else unit asin (1 / x))
+  "ArcSinh" -> total asinh
+  "ArcCosh" -> Just arcCosh
+  "ArcTanh" -> Just arcTanh
+  "ArcCoth" -> Just (\x -> if isZero x then Nothing else arcTanh (1 / x))
+  "ArcSech" -> Just (\x -> if isZero x then Nothing else arcCosh (1 / x))
+  "ArcCsch" -> Just (\x -> if isZero x then Nothing else Just (asinh (1 / x)))
   "Exp" -> total exp
   "Log" -> Just (\x -> if x > eps then Just (logBase (exp 1) x) else Nothing)
   _ -> Nothing
@@ -149,6 +155,8 @@ elementary eps = \case
     total f = Just (Just . f)
     isZero x = abs x <= eps
     over a b = if isZero b then Nothing else Just (a / b)
+    arcCosh x = if x < 1 - eps then Nothing else Just (acosh (max 1 x))
+    arcTanh x = if abs x >= 1 - eps then Nothing else Just (atanh x)
     unit f x
       | abs x > 1 + eps = Nothing
       | otherwise = Just (f (max (-1) (min 1 x)))

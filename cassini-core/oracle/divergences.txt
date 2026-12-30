@@ -181,6 +181,12 @@ elementary 6 D49
 elementary 12 Mathics3
 elementary 18 Mathics3
 elementary 30 Mathics3
+# Mathics3: it writes ArcCsch[-x] as -ArcSinh[1/x], and D[ArcSech[x], x] over
+# Sqrt[1/x - 1] Sqrt[1/x + 1]. WL's answers, as here:
+# wolfram/ArcCsch/Scope/FunctionProperties/3 and
+# wolfram/ArcSech/Scope/Differentiation/1.
+elementary 43 Mathics3
+elementary 49 Mathics3
 # Mathics3: TrigExpand and TrigReduce stay unevaluated there. WL's answers:
 # wolfram/Sin/Scope/FunctionIdentitiesAndSimplifications/2 and
 # wolfram/TrigReduce/BasicExamples/1; the other two are Cohen's (7.20) and

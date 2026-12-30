@@ -4,6 +4,9 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
 
 ## Unreleased
 
+* The inverse hyperbolic functions `ArcSinh`, `ArcCosh`, `ArcTanh`, `ArcCoth`, `ArcSech` and `ArcCsch`: real
+  special values, the infinities at `±1` and 0, parity, `Sinh[ArcSinh[x]]` and the other five, and
+  derivatives in WL's forms. Values that need `I`, such as `ArcCosh[0]`, stay unevaluated (DESIGN.md §4.11, D21).
 * `PrimeQ[3317044064679887385961981]` is `False`, where it was `True`: the number is the least composite
   that passes the 13 witnesses `PrimeQ` used. From it on the witnesses are the 25 primes below 100, so
   `FactorInteger` factors it and `Factor` refuses it as a modulus (DESIGN.md §4.15, regression 0254).

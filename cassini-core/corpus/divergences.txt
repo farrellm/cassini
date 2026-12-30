@@ -160,6 +160,7 @@ wolfram/TrigReduce/Scope/3 D16
 # cases pass Simplify as the coefficients' head, where WL factors
 # 1 + 3 a + 3 a^2 + a^3 into (1 + a)^3 and this strategy does not.
 wolfram/ArcCot/Applications/2 D17
+wolfram/ArcCoth/Scope/FunctionIdentitiesAndSimplifications/1 D17
 wolfram/ArcTan/Applications/3 D17
 wolfram/Collect/BasicExamples/4 D17
 wolfram/Collect/PropertiesAndRelations/2 D17
@@ -171,6 +172,8 @@ wolfram/Simplify/Scope/1 D19
 wolfram/TrigReduce/PossibleIssues/3 D19
 
 # D20: no complex numbers.
+wolfram/ArcCosh/Scope/SpecificValues/1 D20
+wolfram/ArcSech/Scope/SpecificValues/1 D20
 wolfram/Cosh/Scope/Differentiation/3 D20
 wolfram/Sinh/Scope/Differentiation/3 D20
 
@@ -193,14 +196,20 @@ mathics/builtin/numbers/test_trig/test_trig/6 D48
 mathics/builtin/numbers/test_trig/test_trig/7 D48
 mathics/builtin/numbers/test_trig/test_trig/8 D48
 wolfram/ArcCos/Scope/SpecificValues/2 D48
+wolfram/ArcCosh/Scope/SpecificValues/2 D48
 wolfram/ArcCot/Scope/SpecificValues/2 D48
+wolfram/ArcCoth/Scope/SpecificValues/2 D48
 wolfram/ArcCsc/Scope/SpecificValues/2 D48
+wolfram/ArcCsch/Scope/SpecificValues/2 D48
 wolfram/ArcSec/Scope/SpecificValues/3 D48
+wolfram/ArcSech/Scope/SpecificValues/2 D48
 wolfram/ArcSin/Scope/SpecificValues/2 D48
+wolfram/ArcSinh/Scope/SpecificValues/2 D48
 wolfram/ArcTan/Applications/4 D48
 wolfram/ArcTan/BasicExamples/2 D48
 wolfram/ArcTan/Scope/SpecificValues/3 D48
 wolfram/ArcTan/Scope/SpecificValues/4 D48
+wolfram/ArcTanh/Scope/SpecificValues/2 D48
 wolfram/Cosh/Scope/SpecificValues/2 D48
 wolfram/Cos/Scope/Differentiation/3 D48
 wolfram/Coth/Scope/SpecificValues/2 D48

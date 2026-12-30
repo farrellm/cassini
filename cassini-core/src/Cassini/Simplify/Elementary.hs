@@ -86,6 +86,12 @@ data Fn
   | ArcCot
   | ArcSec
   | ArcCsc
+  | ArcSinh
+  | ArcCosh
+  | ArcTanh
+  | ArcCoth
+  | ArcSech
+  | ArcCsch
   | Exp
   | Log
   deriving stock (Eq, Show, Enum, Bounded)
@@ -312,6 +318,7 @@ elementary fn x
   | fn == Log = logRule x
   | fn `elem` [Sin, Cos, Tan, Cot, Sec, Csc] = circular fn x
   | fn `elem` [Sinh, Cosh, Tanh, Coth, Sech, Csch] = hyperbolic fn x
+  | fn `elem` [ArcSinh, ArcCosh, ArcTanh, ArcCoth, ArcSech, ArcCsch] = inverseHyperbolic fn x
   | otherwise = inverse fn x
 
 -- | Circular functions: inverses, periodicity, parity, then special values.
@@ -381,9 +388,11 @@ valueAtQuarter = \case
 rad :: Rational -> Integer -> Rational -> Either Undefined Expr
 rad c p e = simplifyE (Times [Num (fromRational' c), Power (Int_ p) (Num (fromRational' e))])
 
--- | Hyperbolic functions: values at 0, and parity.
+-- | Hyperbolic functions: inverses, values at 0, and parity.
 hyperbolic :: Fn -> Expr -> Either Undefined Expr
 hyperbolic fn x
+  -- Sinh[ArcSinh[y]] → y
+  | Call g [y] <- x, fnOf g == Just (inverseOf fn) = Right y
   | Int_ 0 <- x = case fn of
       Sinh -> Right (Int_ 0)
       Tanh -> Right (Int_ 0)
@@ -402,6 +411,26 @@ inverse fn x
   | Int_ 0 <- x, fn == ArcSec || fn == ArcCsc = Left Pole
   | leadingNegative x = parity fn x
   | otherwise = Right (call' fn x)
+
+-- | Inverse hyperbolic functions: the real special values, the infinities at
+-- the real singularities, and parity. @ArcTanh@ and @ArcCoth@ are 'Infinity'
+-- at 1, and by parity @-Infinity@ at -1; @ArcSech@ is 'Infinity' at 0, being
+-- @ArcCosh[1/x]@, and @ArcCsch[0]@, which has no one direction, is a pole.
+-- A value WL writes with @I@, such as @ArcCosh[0]@ and @ArcCoth[0]@, is left
+-- alone until there are complex numbers (D20).
+inverseHyperbolic :: Fn -> Expr -> Either Undefined Expr
+inverseHyperbolic fn x = case (fn, x) of
+  (ArcSinh, Int_ 0) -> Right (Int_ 0)
+  (ArcTanh, Int_ 0) -> Right (Int_ 0)
+  (ArcCsch, Int_ 0) -> Left Pole
+  (ArcSech, Int_ 0) -> Right Infinity
+  (ArcCosh, Int_ 1) -> Right (Int_ 0)
+  (ArcSech, Int_ 1) -> Right (Int_ 0)
+  (ArcTanh, Int_ 1) -> Right Infinity
+  (ArcCoth, Int_ 1) -> Right Infinity
+  _
+    | leadingNegative x -> parity fn x
+    | otherwise -> Right (call' fn x)
 
 -- | The inverse tables, keyed on the spelling the forward tables emit.
 inverseTable :: HashMap (Fn, Expr) (Either Undefined Expr)
@@ -541,7 +570,7 @@ coprimeBasis = go . ordNub . filter (> 1)
 -- rest are left alone.
 parity :: Fn -> Expr -> Either Undefined Expr
 parity fn x
-  | fn `elem` [Sin, Tan, Cot, Csc, Sinh, Tanh, Coth, Csch, ArcSin, ArcTan, ArcCot, ArcCsc] =
+  | fn `elem` [Sin, Tan, Cot, Csc, Sinh, Tanh, Coth, Csch, ArcSin, ArcTan, ArcCot, ArcCsc, ArcSinh, ArcTanh, ArcCoth, ArcCsch] =
       negateArg x >>= call fn >>= negateE
   | fn `elem` [Cos, Sec, Cosh, Sech] = negateArg x >>= call fn
   | otherwise = Right (call' fn x)
@@ -595,6 +624,12 @@ inverseOf = \case
   Tan -> ArcTan
   Cot -> ArcCot
   Sec -> ArcSec
+  Sinh -> ArcSinh
+  Cosh -> ArcCosh
+  Tanh -> ArcTanh
+  Coth -> ArcCoth
+  Sech -> ArcSech
+  Csch -> ArcCsch
   _ -> ArcCsc
 
 -- Construction, each node to normal form.
