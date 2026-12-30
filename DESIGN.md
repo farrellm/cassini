@@ -3998,8 +3998,11 @@ first where:
   0.05 ms, and `{x − z⁶⁰ − z, x y − z⁷ + 1, z⁸⁰ − z + 3}` ran past 60 s, not 2 ms. Where the budget
   runs out it has cost up to about 10 ms (katsura-4 and -5, cyclic-5 and -6).
 
-After that comes the conversion, and Buchberger in lex again, with no budget, where the conversion
-refuses:
+After that comes the conversion, whose basis in degrevlex has a budget too, of 80,000 terms: that
+basis can be out of reach where lex only just passes 5,000. Without it, `{x + f, x³ − y + z⁶¹}`, `f` of
+60 terms in `z`, ran past 40 s, not the 0.02 s of lex alone. Where both budgets run out, each is tried
+once more, with 20,000 and 1,280,000, which katsura-6 and cyclic-6 need in degrevlex. Buchberger in lex
+with no budget is last, where those run out too, or the conversion refuses:
 
 - the ideal is not of dimension zero, once the degrevlex basis shows it;
 - the quotient has more than 256 monomials, as the work grows with the cube of their number and the

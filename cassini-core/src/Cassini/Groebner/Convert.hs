@@ -55,28 +55,36 @@ import Data.Vector.Unboxed qualified as U
 --   in the order itself: the polynomials are a basis already and only have to
 --   be reduced, as @x - z^30@ and @y - z^31@ do in lex, while their basis in a
 --   degree order is a long one;
--- * the same up to 'directBudget', since other ideals are as easy in the
+-- * the same up to the first of 'budgets', since other ideals are as easy in the
 --   order itself and as hard by way of the other, such as that of
 --   @x - z^60 - z@, @x y - z^7 + 1@ and @z^80 - z + 3@;
--- * the basis in the degree reverse lexicographic order, converted;
+-- * the basis in the degree reverse lexicographic order, converted, that
+--   basis within a budget too, since it can be out of reach where the order
+--   itself only passes its first budget; then both again with larger ones;
 -- * the order itself with no budget, where the ideal is not of dimension
---   zero, or its quotient is larger than 'largestQuotient', or a degree could
---   pass a 'Word' on the way.
+--   zero, or its quotient is larger than 'largestQuotient', or every budget
+--   is spent, or a degree could pass a 'Word' on the way.
 groebnerBasisByConversion :: (Field a, Eq a, MonomialOrder ord, Ord v) => Vars v -> [Multi v ord a] -> Maybe [Multi v ord a]
 groebnerBasisByConversion vs ps
   | coprimeLeads = direct
-  | otherwise = groebnerBasisWithin directBudget vs ps <|> converted <|> direct
+  | otherwise = attempt budgets
   where
     direct = groebnerBasisChecked vs ps
-    converted = convertBasis largestQuotient vs =<< groebnerBasisChecked vs (map (inOrder @GRevLex) ps)
+    attempt [] = direct
+    attempt ((own, other) : rest) =
+      groebnerBasisWithin own vs ps <|> case groebnerBasisWithin other vs (map (inOrder @GRevLex) ps) of
+        Nothing -> attempt rest
+        Just g -> convertBasis largestQuotient vs g <|> direct
     -- no variable in two of them
     coprimeLeads = all ((<= 1) . length . filter (> 0)) (transpose [U.toList m | Monomial m <- leads])
     leads = mapMaybe (fmap fst . Map.lookupMax) (snd (Multi.alignAll vs ps))
 
--- | The most terms 'groebnerBasisByConversion' adds up in the order itself
--- before it goes by way of the degree order.
-directBudget :: Int
-directBudget = 5000
+-- | The most terms 'groebnerBasisByConversion' adds up in each attempt, in
+-- the order itself and then in the degree order. The degree order has the
+-- larger share, since coefficients grow faster in lex: katsura-5 is found
+-- within the first pair, and katsura-6 and cyclic-6 within the second.
+budgets :: [(Int, Int)]
+budgets = [(5000, 80000), (20000, 1280000)]
 
 -- | The most standard monomials 'groebnerBasisByConversion' converts a basis
 -- with.
