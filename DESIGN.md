@@ -253,6 +253,7 @@ expose the API (the `containers`/`vector` convention).
 | `Cassini.Poly.Resultant` | Resultants and subresultant PRS. |
 | `Cassini.Zero` | The layered zero test (§5.6). The other bridge. Layers 1–2, rational only (§4.8), from the control-flow track, for `Equal`; layers 3 and 3′ from 2a. |
 | `Cassini.Groebner` | Buchberger, then F4 (§6.1). |
+| `Cassini.Groebner.Convert` | A basis converted from one order to another by linear algebra, for an ideal of dimension zero, and the basis in lex by way of degrevlex (§6.1). |
 | `Cassini.Integrate.Rational`, `.Risch` | Rational and transcendental integration (§6.2). |
 | `Cassini.Summation.*` | Gosper, Zeilberger (§6.3). `.Gosper` from 3a. |
 | `Cassini.Summation.Field` | `SummationField`, the coefficient fields the summation algorithms share, with its instances for `Q` and `Frac v` (§6.3); apart from Gosper, so that Zeilberger need not import it. From 3a. |
@@ -3975,6 +3976,44 @@ above, and is no slower on the
 degree orders. The three are a parameter (`groebnerBasisBy`), and a property test holds them to the
 same reduced basis.
 
+**A lex basis is found by way of degrevlex** (2026-12-28), `Cassini.Groebner.Convert`: Buchberger in
+degrevlex, then the FGLM conversion, `references/papers/textbooks/becker_weispfenning1993_*.pdf` §9.1
+(Table 9.3, CONVGROBNER). It needs an ideal of dimension zero. The quotient then has a finite basis,
+the monomials no leading monomial divides, and taking monomials upward in the new order, the first
+to depend linearly on those before it modulo the ideal gives the next element. Two departures from
+the table: the next monomial is the least of a set of candidates, which serves any order, and normal
+forms come from a lazy table of the variables' multiplication, not from reduction. katsura-5, which
+Buchberger does not finish in lex in 120 s, takes 0.3 s.
+
+`GroebnerBasis` uses it for `Lexicographic`, elimination and `Modulus` included, through
+`groebnerBasisByConversion`; `groebnerBasis` stays Buchberger in every order, so that the tests have
+one to hold the other to. The reduced basis is unique, so no answer changes. Buchberger in lex goes
+first where:
+
+- the inputs' leading monomials are pairwise coprime. They are a basis already, by Buchberger's first
+  criterion, while a degree order can need a long one: without this, `{x − z³⁰ − z, y − z³¹ + 1}`
+  took 53 ms, not 0.04 ms;
+- it finishes within a budget of 5,000 terms added up in reductions (`groebnerBasisWithin`).
+  Coprimality alone misses ideals as easy in lex: `{x − z¹⁰⁰ − z, x − y − z¹⁰¹ + 1}` took 27 s, not
+  0.05 ms, and `{x − z⁶⁰ − z, x y − z⁷ + 1, z⁸⁰ − z + 3}` ran past 60 s, not 2 ms. Where the budget
+  runs out it has cost up to about 10 ms (katsura-4 and -5, cyclic-5 and -6).
+
+After that comes the conversion, whose basis in degrevlex has a budget too, of 80,000 terms: that
+basis can be out of reach where lex only just passes 5,000. Without it, `{x + f, x³ − y + z⁶¹}`, `f` of
+60 terms in `z`, ran past 40 s, not the 0.02 s of lex alone. Where both budgets run out, each is tried
+once more, with 20,000 and 1,280,000, which katsura-6 and cyclic-6 need in degrevlex. Buchberger in lex
+with no budget is last, where those run out too, or the conversion refuses:
+
+- the ideal is not of dimension zero, once the degrevlex basis shows it;
+- the quotient has more than 256 monomials, as the work grows with the cube of their number and the
+  coefficients with it.
+
+Before that budget, on 528 pseudo-random ideals in three or four variables, with 1.5 s for each, the
+two gave the same basis on all 454 that both finished, conversion alone finished 14, and neither
+finished 60. The most it lost was 0.07 s. The cost past that is the lex basis's own coefficients:
+katsura-6 has 64 standard monomials and coefficients of up to about 4,000 characters, and its
+conversion takes 13 s.
+
 **F4 second**, replacing the S-pair reduction loop with sparse linear algebra over a Macaulay matrix:
 a larger implementation behind the same interface, with
 `references/papers/haskell/ishii2018_*.pdf` as the reference for doing it in Haskell. F5 is not
@@ -5488,8 +5527,18 @@ of §6.1, the basis alone, on one machine (2026-12-17):
 | katsura-6 | degrevlex | 41 | 0.83 s |
 | cyclic-6 | degrevlex | 45 | 0.71 s |
 
-katsura-5 in lex and cyclic-7 in degrevlex ran past 120 s and are left out, for F4; katsura-5 in lex
-still does with the pair criteria, with criterion B, in either form, or without.
+katsura-5 in lex and cyclic-7 in degrevlex ran past 120 s and are left out; katsura-5 in lex
+still does with the pair criteria, with criterion B, in either form, or without. cyclic-7 waits for F4.
+
+**By conversion** (§6.1, 2026-12-28) the suite also holds two bases in lex. Buchberger's criterion is
+out of reach on their coefficients, so each is checked to lie in the ideal, and its leading monomials
+to leave as many monomials undivided as the quotient's dimension. The sizes and dimensions are
+Singular 4.4.1's, by its own `fglm`:
+
+| Ideal, in lex | Basis | Dimension | degrevlex | Conversion |
+| :--- | ---: | ---: | ---: | ---: |
+| katsura-5 | 6 | 32 | 57 ms | 0.22 s |
+| cyclic-6 | 17 | 156 | 0.71 s | 50 ms |
 
 **Two of them are also in `cassini-bench`** (`bench/Bench/Groebner.hs`, 2026-12-28), one for each side
 of §6.1's fussy criterion B, from the generators in `test-support/Test/Inputs.hs` that `cassini-slow`
@@ -5501,7 +5550,8 @@ uses. Each figure is the time and the allocation of one basis, under hash intern
 | katsura-4 | 0.10 s, 50 MB | 0.11 s, 67 MB | 3.2 s, 182 MB |
 
 Losing B, or its restriction, therefore passes the 10% threshold in the nightly report. Like every
-microbenchmark they are advice, not a gate (§8.6); the nightly fails only if one times out.
+microbenchmark they are advice, not a gate (§8.6); the nightly fails only if one times out. A third
+row is katsura-5 in lex by conversion.
 
 ### 8.6 End-to-end, and the regression gate
 

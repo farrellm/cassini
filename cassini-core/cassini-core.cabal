@@ -70,6 +70,7 @@ library
     Cassini.Eval.Kernel
     Cassini.Eval.Message
     Cassini.Groebner
+    Cassini.Groebner.Convert
     Cassini.Integrate.Rational
     Cassini.Integrate.Rules
     Cassini.Number

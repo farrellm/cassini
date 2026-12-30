@@ -25,6 +25,7 @@ module Cassini.Poly.Multi.Internal
     scaleTerms,
     mulMonomial,
     divMonomial,
+    divides,
   )
 where
 
@@ -119,6 +120,10 @@ divMonomial :: Monomial ord -> Monomial ord -> Maybe (Monomial ord)
 divMonomial (Monomial a) (Monomial b)
   | U.and (U.zipWith (>=) a b) = Just (Monomial (U.zipWith (-) a b))
   | otherwise = Nothing
+
+-- | Whether the first monomial divides the second.
+divides :: Monomial ord -> Monomial ord -> Bool
+divides a b = isJust (divMonomial b a)
 
 nonZero :: (Eq a, Semiring a) => a -> Maybe a
 nonZero x = if x == S.zero then Nothing else Just x

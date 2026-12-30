@@ -11,6 +11,11 @@ The changelog is written as changes land, not at release (DESIGN.md §2.9).
   differences Brent's §7 shows are redundant (DESIGN.md §4.15).
 * Buchberger's algorithm also drops a waiting pair by Gebauer and Möller's criterion B where that does not
   raise the sugar, the "fussy" form of Giovini et al. (DESIGN.md §6.1).
+* `GroebnerBasis` in lexicographic order finds the basis in degree reverse lexicographic order and
+  converts it, where the ideal has dimension zero (DESIGN.md §6.1, `Cassini.Groebner.Convert`). The
+  answers are the same; katsura-5, which ran past two minutes, takes 0.3 s. Lexicographic order is
+  tried first, and each order has a budget, so that an ideal easy there and hard in a degree order
+  still finishes.
 * Benchmarks of two Gröbner bases in lex (`bench/Bench/Groebner.hs`, DESIGN.md §8.5), cyclic-5 and
   katsura-4, whose allocation rises by over 10% if criterion B or its restriction is lost.
 * `Together` and `Factor` leave `Infinity^(-1 + n)` in a sum, whose split made the sum 0, and a power such as

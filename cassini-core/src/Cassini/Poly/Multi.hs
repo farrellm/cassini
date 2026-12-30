@@ -34,6 +34,7 @@ module Cassini.Poly.Multi
     termCount,
     withVars,
     align,
+    alignAll,
     isZero,
     constantValue,
     occurring,
@@ -165,6 +166,13 @@ align p q
   | otherwise =
       let (layout, tq) = alignTo p.mVars q
        in (layout, snd (alignTo layout p), tq)
+
+-- | Every polynomial on one layout: the given variables, then the others
+-- that occur, in order of first occurrence.
+alignAll :: (Ord v, MonomialOrder ord) => Vars v -> [Multi v ord a] -> (Vars v, [Terms ord a])
+alignAll vs ps =
+  let layout = vars (varList vs <> concatMap (varList . multiVars) ps)
+   in (layout, map (terms . withVars layout) ps)
 
 -- | The layout @target ++ extras@, and the polynomial's terms reindexed to
 -- it.

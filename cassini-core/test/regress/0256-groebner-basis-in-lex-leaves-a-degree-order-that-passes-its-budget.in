@@ -1,0 +1,2 @@
+(* GroebnerBasis in lex gave the basis in degrevlex no budget, so this ideal, which passes the first budget in lex and which Buchberger's algorithm there finishes in 0.02 s, ran past 40 s. Both orders now have budgets, tried in turn (DESIGN.md §6.1). *)
+Length[GroebnerBasis[List[Plus[x, Apply[Plus, Table[Times[Plus[1, Mod[Plus[i, 3], 7]], Power[z, i]], List[i, 60]]]], Plus[Power[x, 3], Times[-1, y], Power[z, 61]]], List[x, y, z]]]
