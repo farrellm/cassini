@@ -18,13 +18,13 @@ benchmarks =
   bgroup
     "Groebner"
     [ -- Slower without criterion B
-      basis "cyclic-5 in lex" "abcde" (cyclic "abcde"),
+      basis groebnerBasis "cyclic-5 in lex" "abcde" (cyclic "abcde"),
       -- Slower where criterion B ignores the sugar
-      basis "katsura-4 in lex" "abcde" (katsura "abcde"),
-      env (pure (katsura "abcdef" :: [Multi Char Lex Q])) $ \fs ->
-        bench "katsura-5 in lex by conversion" (nf (groebnerBasisByConversion (Multi.vars "abcdef")) fs)
+      basis groebnerBasis "katsura-4 in lex" "abcde" (katsura "abcde"),
+      basis groebnerBasisByConversion "katsura-5 in lex by conversion" "abcdef" (katsura "abcdef")
     ]
 
--- | The reduced basis of an ideal in the given variables.
-basis :: String -> [Char] -> [Multi Char Lex Q] -> Benchmark
-basis name vs ideal = env (pure ideal) $ \fs -> bench name (nf (groebnerBasis (Multi.vars vs)) fs)
+-- | The reduced basis of an ideal in the given variables, by the given
+-- function.
+basis :: (NFData b) => (Multi.Vars Char -> [Multi Char Lex Q] -> b) -> String -> [Char] -> [Multi Char Lex Q] -> Benchmark
+basis solve name vs ideal = env (pure ideal) $ \fs -> bench name (nf (solve (Multi.vars vs)) fs)

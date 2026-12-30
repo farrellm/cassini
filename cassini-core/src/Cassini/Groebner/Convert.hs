@@ -28,7 +28,7 @@ where
 import Cassini.Groebner (groebnerBasisChecked, groebnerBasisWithin)
 import Cassini.Poly.Multi (GRevLex, Multi, Vars)
 import Cassini.Poly.Multi qualified as Multi
-import Cassini.Poly.Multi.Internal (Monomial (..), MonomialOrder, Terms, addTerms, divMonomial, mulMonomial, scaleTerms)
+import Cassini.Poly.Multi.Internal (Monomial (..), MonomialOrder, Terms, addTerms, divMonomial, divides, mulMonomial, negateTerms, scaleTerms)
 import Data.Euclidean (Field)
 import Data.Field qualified as F
 import Data.Map.Lazy qualified as LMap
@@ -47,20 +47,21 @@ import Data.Vector.Unboxed qualified as U
 -- >>> let c = Multi.constant :: Q -> Multi Char GRevLex Q
 -- >>> let xy = Multi.vars "xy"
 
--- | 'groebnerBasisChecked' by way of the degree reverse lexicographic
--- order: the basis in that order, converted. The answer is the same, since
--- an ideal has one reduced basis for an order. The way round is for lex,
--- where Buchberger's algorithm can take far longer than in a degree order.
+-- | 'groebnerBasisChecked' for an order where Buchberger's algorithm can take
+-- far longer than in a degree order, as it can in lex. The answer is the
+-- same, since an ideal has one reduced basis for an order. In turn:
 --
--- It is Buchberger's algorithm in the order itself where the ideal is not of
--- dimension zero, or its quotient is larger than 'largestQuotient', or a
--- degree could pass a 'Word' on the way; and where the leading monomials are
--- coprime in pairs, so that the polynomials are a basis already and only
--- have to be reduced, as @x - z^30@ and @y - z^31@ do in lex, while their
--- basis in a degree order is a long one. Other ideals are as easy in the
--- order itself and as hard by way of the other, such as that of
--- @x - z^60 - z@, @x y - z^7 + 1@ and @z^80 - z + 3@, so it is tried first,
--- up to 'directBudget'.
+-- * where the leading monomials are coprime in pairs, Buchberger's algorithm
+--   in the order itself: the polynomials are a basis already and only have to
+--   be reduced, as @x - z^30@ and @y - z^31@ do in lex, while their basis in a
+--   degree order is a long one;
+-- * the same up to 'directBudget', since other ideals are as easy in the
+--   order itself and as hard by way of the other, such as that of
+--   @x - z^60 - z@, @x y - z^7 + 1@ and @z^80 - z + 3@;
+-- * the basis in the degree reverse lexicographic order, converted;
+-- * the order itself with no budget, where the ideal is not of dimension
+--   zero, or its quotient is larger than 'largestQuotient', or a degree could
+--   pass a 'Word' on the way.
 groebnerBasisByConversion :: (Field a, Eq a, MonomialOrder ord, Ord v) => Vars v -> [Multi v ord a] -> Maybe [Multi v ord a]
 groebnerBasisByConversion vs ps
   | coprimeLeads = direct
@@ -69,8 +70,8 @@ groebnerBasisByConversion vs ps
     direct = groebnerBasisChecked vs ps
     converted = convertBasis largestQuotient vs =<< groebnerBasisChecked vs (map (inOrder @GRevLex) ps)
     -- no variable in two of them
-    coprimeLeads = all ((<= 1) . length . filter (> 0)) (transpose (map Multi.exponents leads))
-    leads = mapMaybe (fmap fst . Multi.leadingTerm . Multi.withVars (layoutOf vs ps)) ps
+    coprimeLeads = all ((<= 1) . length . filter (> 0)) (transpose [U.toList m | Monomial m <- leads])
+    leads = mapMaybe (fmap fst . Map.lookupMax) (snd (Multi.alignAll vs ps))
 
 -- | The most terms 'groebnerBasisByConversion' adds up in the order itself
 -- before it goes by way of the degree order.
@@ -81,10 +82,6 @@ directBudget = 5000
 -- with.
 largestQuotient :: Int
 largestQuotient = 256
-
--- | The given variables, then the others the polynomials are laid out in.
-layoutOf :: (Ord v) => Vars v -> [Multi v ord a] -> Vars v
-layoutOf vs ps = Multi.vars (Multi.varList vs <> concatMap (Multi.varList . Multi.multiVars) ps)
 
 -- | The polynomial in another monomial order.
 inOrder :: forall new old v a. (MonomialOrder new) => Multi v old a -> Multi v new a
@@ -102,11 +99,11 @@ inOrder p = Multi.fromAligned (Multi.multiVars p) (Map.mapKeys coerce (Multi.ter
 -- Nothing
 convertBasis :: forall new old v a. (Field a, Eq a, MonomialOrder old, MonomialOrder new, Ord v) => Int -> Vars v -> [Multi v old a] -> Maybe [Multi v new a]
 convertBasis limit vs ps = do
-  let layout = layoutOf vs ps
+  let (layout, ts) = Multi.alignAll vs ps
       n = length (Multi.varList layout)
-      basis = Map.fromList [(m, Map.delete m ts) | p <- ps, let ts = Multi.terms (Multi.withVars layout p), Just (m, _) <- [Map.lookupMax ts]]
-      occurs i = any (any (\(Monomial m) -> maybe False (> 0) (m U.!? i)) . Map.keys . Multi.terms . Multi.withVars layout) ps
-      xs = [Monomial (U.generate n (\j -> if i == j then 1 else 0)) | i <- [0 .. n - 1], occurs i]
+      basis = Map.fromList [(m, rest) | Just ((m, _), rest) <- map Map.maxViewWithKey ts]
+      occurring = Set.fromList (concatMap Multi.occurring ps)
+      xs = [Monomial (U.generate n (\j -> if i == j then 1 else 0)) | (i, v) <- zip [0 ..] (Multi.varList layout), Set.member v occurring]
   guard (all (\x -> any (powerOf x) (Map.keys basis)) xs)
   standard <- standardMonomials limit n xs (Map.keys basis)
   pure (map (Multi.fromAligned layout) (convert n xs (Map.fromList [(one n, S.one) | not (Set.null standard)]) (multiplication xs basis standard)))
@@ -129,7 +126,7 @@ standardMonomials limit n xs leads = go Set.empty (Set.singleton (one n))
       | Set.size seen + Set.size new > limit = Nothing
       | otherwise = go (seen <> new) (Set.fromList [mulMonomial x m | m <- Set.toList new, x <- xs])
       where
-        new = Set.filter (\m -> not (any (isJust . divMonomial m) leads)) level
+        new = Set.filter (\m -> not (any (`divides` m) leads)) level
 
 -- | The normal form of a variable times a standard monomial. One that is not
 -- standard itself is a leading monomial, whose element gives its normal
@@ -148,7 +145,7 @@ multiplication xs basis standard = times
     border = LMap.fromSet entry (Set.fromList [m | b <- Set.toList standard, x <- xs, let m = mulMonomial x b, not (Set.member m standard)])
 
     entry m = case Map.lookup m basis of
-      Just rest -> Map.map S.negate rest
+      Just rest -> negateTerms rest
       Nothing -> case [(x, b) | x <- xs, Just b <- [divMonomial m x], not (Set.member b standard)] of
         (x, b) : _ -> times x (normal b)
         [] -> Map.empty
@@ -172,7 +169,7 @@ convert n xs unit times = go [] Map.empty (LMap.singleton (one n) unit)
     go leads rows waiting = case LMap.minViewWithKey waiting of
       Nothing -> []
       Just ((t, h), rest)
-        | any (isJust . divMonomial t) leads -> go leads rows rest
+        | any (`divides` t) leads -> go leads rows rest
         | otherwise -> case echelon rows h (Map.singleton t S.one) of
             (r, g) -> case Map.lookupMax r of
               Nothing -> g : go (t : leads) rows rest
@@ -181,14 +178,12 @@ convert n xs unit times = go [] Map.empty (LMap.singleton (one n) unit)
                     next = LMap.fromList [(mulMonomial (coerce x) t, times x h) | x <- xs]
                  in go leads (Map.insert pivot (Row (scaleTerms k r) (scaleTerms k g)) rows) (LMap.union rest next)
 
--- | The combination less the rows' multiples that clear their leading
--- monomials from it, from the greatest down, and the same done to the
+-- | The combination less the rows' multiples that clear its leading monomial,
+-- until that is no row's or nothing is left, and the same done to the
 -- monomials it is the normal form of.
 echelon :: (Field a, Eq a, MonomialOrder old, MonomialOrder new) => Map (Monomial old) (Row old new a) -> Terms old a -> Terms new a -> (Terms old a, Terms new a)
-echelon rows = go Map.empty
-  where
-    go acc r g = case Map.lookupMax r of
-      Nothing -> (acc, g)
-      Just (m, c) -> case Map.lookup m rows of
-        Just (Row q w) -> let k = S.negate c in go acc (Map.delete m (addTerms r (scaleTerms k q))) (addTerms g (scaleTerms k w))
-        Nothing -> go (Map.insert m c acc) (Map.delete m r) g
+echelon rows r g = case Map.lookupMax r of
+  Just (m, c)
+    | Just (Row q w) <- Map.lookup m rows ->
+        let k = S.negate c in echelon rows (Map.delete m (addTerms r (scaleTerms k q))) (addTerms g (scaleTerms k w))
+  _ -> (r, g)

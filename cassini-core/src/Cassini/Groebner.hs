@@ -52,7 +52,7 @@ where
 
 import Cassini.Poly.Multi (Multi, Vars)
 import Cassini.Poly.Multi qualified as Multi
-import Cassini.Poly.Multi.Internal (Monomial (..), MonomialOrder (..), Terms, addTerms, divMonomial, scaleTerms, shiftTerms)
+import Cassini.Poly.Multi.Internal (Monomial (..), MonomialOrder (..), Terms, addTerms, divMonomial, divides, scaleTerms, shiftTerms)
 import Data.Euclidean (Field)
 import Data.Euclidean qualified as E
 import Data.Field qualified as F
@@ -119,7 +119,7 @@ groebnerBasisWithin = checkedBy Sugar
 
 checkedBy :: (Field a, Eq a, MonomialOrder ord, Ord v) => Selection -> Int -> Vars v -> [Multi v ord a] -> Maybe [Multi v ord a]
 checkedBy selection budget vs ps = do
-  let (layout, ts) = alignAll vs ps
+  let (layout, ts) = Multi.alignAll vs ps
   guard (all degreesFit ts)
   map (Multi.fromAligned layout . (.eTerms)) <$> buchberger selection budget (mapMaybe element ts)
 
@@ -157,7 +157,7 @@ divide vs p fs = fromMaybe (S.zero <$ fs, p) (divideChecked vs p fs)
 -- True
 divideChecked :: (Field a, Eq a, MonomialOrder ord, Ord v) => Vars v -> Multi v ord a -> [Multi v ord a] -> Maybe ([Multi v ord a], Multi v ord a)
 divideChecked vs p fs = do
-  let (layout, ts) = alignAll vs (p : fs)
+  let (layout, ts) = Multi.alignAll vs (p : fs)
       quotient i t k = Just . IntMap.insertWith addTerms i (Map.singleton t k)
   guard (all degreesFit ts)
   (u, ds) <- uncons ts
@@ -172,7 +172,7 @@ divideChecked vs p fs = do
 -- [([('y',1)],4 % 1),([('y',3)],(-1) % 1),([('x',1)],(-1) % 1)]
 sPolynomial :: (Field a, Eq a, MonomialOrder ord, Ord v) => Vars v -> Multi v ord a -> Multi v ord a -> Multi v ord a
 sPolynomial vs f g =
-  let (layout, ts) = alignAll vs [f, g]
+  let (layout, ts) = Multi.alignAll vs [f, g]
    in Multi.fromAligned layout $ case mapMaybe element ts of
         [ef, eg] | all degreesFit ts -> fromMaybe Map.empty (sPoly ef eg)
         _ -> Map.empty
@@ -189,18 +189,11 @@ sPolynomial vs f g =
 -- True
 isGroebnerBasis :: (Field a, Eq a, MonomialOrder ord, Ord v) => Vars v -> [Multi v ord a] -> Bool
 isGroebnerBasis vs ps =
-  let (_, ts) = alignAll vs ps
+  let (_, ts) = Multi.alignAll vs ps
       es = mapMaybe element ts
    in all degreesFit ts && and [maybe False (Map.null . fst) (remainder es unlimited =<< sPoly f g) | f : rest <- tails es, g <- rest, not (coprime f.eLead g.eLead)]
 
 -- * The positional core
-
--- | Every polynomial on one layout: the given variables, then the others
--- that occur, in order of first occurrence.
-alignAll :: (Ord v, MonomialOrder ord) => Vars v -> [Multi v ord a] -> (Vars v, [Terms ord a])
-alignAll vs ps =
-  let layout = Multi.vars (Multi.varList vs <> concatMap (Multi.varList . Multi.multiVars) ps)
-   in (layout, map (Multi.terms . Multi.withVars layout) ps)
 
 -- | Whether every monomial's total degree is within a 'Word', so that
 -- 'degree' and the degree orders do not wrap on it.
@@ -259,7 +252,7 @@ fits t e = degree t <= maxBound - e.eDegree
 remainder :: (Field a, Eq a, MonomialOrder ord) => [Element ord a] -> Int -> Terms ord a -> Maybe (Terms ord a, Int)
 remainder gs budget p = do
   left <- spend (Map.size p) budget
-  swap <$> divideWith (\size _ _ -> spend size) left [(Map.size e.eTerms, e) | e <- gs] p
+  swap <$> divideWith (\e _ _ -> spend (Map.size e.eTerms)) left [(e, e) | e <- gs] p
   where
     spend n left = if n > left then Nothing else Just (left - n)
 
@@ -294,10 +287,6 @@ coprime (Monomial a) (Monomial b) = U.and (U.zipWith (\i j -> i == 0 || j == 0) 
 degree :: Monomial ord -> Word
 degree (Monomial m) = U.sum m
 
--- | Whether the first monomial divides the second.
-divides :: Monomial ord -> Monomial ord -> Bool
-divides a b = isJust (divMonomial b a)
-
 -- | A pair waiting for its S-polynomial: the LCM of the leading monomials,
 -- and its sugar.
 data Pair ord = Pair {pLcm :: !(Monomial ord), pSugar :: !Word}
@@ -328,9 +317,9 @@ buchberger selection budget inputs = do
       Just ((j, i), p) ->
         let rest = Map.delete (j, i) pairs
          in case (IntMap.lookup i g, IntMap.lookup j g) of
-              (Just (f, _), Just (h, _)) -> case remainder (map fst (IntMap.elems g)) left =<< sPoly f h of
-                Nothing -> Nothing
-                Just (s, left') -> case element s of
+              (Just (f, _), Just (h, _)) -> do
+                (s, left') <- remainder (map fst (IntMap.elems g)) left =<< sPoly f h
+                case element s of
                   Nothing -> loop left' g rest
                   Just r -> uncurry (loop left') (update g rest (monic r, p.pSugar))
               _ -> loop left g rest

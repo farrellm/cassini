@@ -319,15 +319,16 @@ basis opts ps given eliminated = withOrder opts.oOrder $ \(_ :: Proxy ord) -> do
   guard (basisReadable eliminated named ps)
   let layout = Multi.vars (named <> others)
       eliminating :: (Field k, Eq k) => [Multi Expr ord k] -> Maybe [Multi Expr ord k]
-      eliminating = fmap (filter (all (`notElem` eliminated) . Multi.occurring)) . solve layout
-      -- in lex by way of a degree order, where Buchberger's algorithm in lex
-      -- can take far longer (§6.1)
-      solve :: (Field k, Eq k) => Multi.Vars Expr -> [Multi Expr ord k] -> Maybe [Multi Expr ord k]
-      solve = if opts.oOrder == OrderLex then groebnerBasisByConversion else groebnerBasisChecked
+      eliminating = fmap (filter (all (`notElem` eliminated) . Multi.occurring)) . basisIn opts.oOrder layout
   polys :: [Multi Expr ord Q] <- traverse (toPolynomial layout) ps
   apply sList <$> case opts.oModulus of
     Nothing -> map (\g -> fromPolynomial (Multi.scale (recip (rationalContent g)) g)) <$> eliminating polys
     Just m -> withPrime m $ \(_ :: Proxy p) -> map (fromPolynomial . residues) <$> (eliminating =<< traverse (modular @p) polys)
+
+-- | The reduced basis in the order: in lex by way of a degree order, where
+-- Buchberger's algorithm in lex can take far longer (§6.1).
+basisIn :: (Field k, Eq k, MonomialOrder ord) => Order -> Multi.Vars Expr -> [Multi Expr ord k] -> Maybe [Multi Expr ord k]
+basisIn order = if order == OrderLex then groebnerBasisByConversion else groebnerBasisChecked
 
 -- | Whether 'basis' can read the polynomials, with these variables to
 -- eliminate, and these named, the eliminated among them. It reads no
@@ -370,7 +371,7 @@ constantBasis opts ps given eliminated constants = withOrder opts.oOrder $ \(_ :
       q <- withoutContent p
       pure [w | free p, Just w <- [expanded q]]
     over -> do
-      g <- groebnerBasisChecked (Multi.vars named) over
+      g <- basisIn opts.oOrder (Multi.vars named) over
       case filter free g of
         [] -> pure []
         [c] | null (Multi.occurring c) -> pure [Int_ 1]
