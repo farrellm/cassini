@@ -20,7 +20,7 @@ import Test.Kernel (eval, evalStd, ff, parse, std)
 import Test.Numeric (approxEqual, evalAt, genPoint)
 import Test.QuickCheck (Gen, Property, checkCoverage, chooseInteger, counterexample, cover, elements, forAll, forAllShrink, listOf1, sized, (.&&.), (===))
 import Test.Tasty (TestName, TestTree, testGroup)
-import Test.Tasty.HUnit (testCase, (@?=))
+import Test.Tasty.HUnit (assertBool, testCase, (@?=))
 import Test.Tasty.QuickCheck (testProperty)
 
 tests :: TestTree
@@ -147,7 +147,9 @@ inverseHyperbolic =
       testGroup
         "each derivative is the difference quotient's limit"
         [ testCase (show fn <> " at " <> show x0) $ case (evalAt (at (x0 + h)) (f fn), evalAt (at (x0 - h)) (f fn), evalAt (at x0) (derivative fn)) of
-            (Just above, Just below, Just slope) -> (show ((above - below) / (2 * h), slope) :: String, abs ((above - below) / (2 * h) - slope) < 1e-5) @?= (show ((above - below) / (2 * h), slope), True)
+            (Just above, Just below, Just slope) ->
+              let quotient = (above - below) / (2 * h)
+               in assertBool (show (quotient, slope)) (approxEqual quotient slope)
             values' -> fail ("undefined: " <> show values')
         | (fn, points) <- [(ArcSinh, [-0.7, 0.7, 3]), (ArcCosh, [1.3, 3]), (ArcTanh, [-0.7, 0.4]), (ArcCoth, [-3, 1.5]), (ArcSech, [0.3, 0.8]), (ArcCsch, [-0.7, 0.7, 3])],
           x0 <- points :: [Double]
@@ -221,8 +223,8 @@ covered u =
   cover 60 (isRight r) "defined"
     . cover 10 (any isPiReduction nodes) "a reduction of a π multiple"
     . cover 10 (any isParity nodes) "parity"
-    . cover 5 (any isInverse nodes) "an inverse head"
-    . cover 5 (any isInverseHyperbolic nodes) "an inverse hyperbolic head"
+    . cover 5 (any (isCallOf [ArcSin, ArcCos, ArcTan, ArcCot, ArcSec, ArcCsc]) nodes) "an inverse head"
+    . cover 5 (any (isCallOf [ArcSinh, ArcCosh, ArcTanh, ArcCoth, ArcSech, ArcCsch]) nodes) "an inverse hyperbolic head"
     . cover 5 (any isRadical nodes) "a radical of a number"
   where
     r = simplifyE u
@@ -238,11 +240,8 @@ covered u =
       Just (Call t (Num c : _)) -> t == sTimes && c < NInt 0
       Just (Num c) -> c < NInt 0
       _ -> False
-    isInverse = \case
-      Call f [_] -> fnOf f `elem` map Just [ArcSin, ArcCos, ArcTan, ArcCot, ArcSec, ArcCsc]
-      _ -> False
-    isInverseHyperbolic = \case
-      Call f [_] -> fnOf f `elem` map Just [ArcSinh, ArcCosh, ArcTanh, ArcCoth, ArcSech, ArcCsch]
+    isCallOf fns = \case
+      Call f [_] -> fnOf f `elem` map Just fns
       _ -> False
     isRadical = \case
       Call p [Num _, Num (NRat _)] -> p == sPower

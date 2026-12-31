@@ -314,18 +314,17 @@ everyNode p u =
 -- | The normal form of @fn[x]@, @x@ normal.
 elementary :: Fn -> Expr -> Either Undefined Expr
 elementary fn x
+  -- Sin[ArcSin[y]] → y
+  | Call g [y] <- x, Just inv <- inverseOf fn, fnOf g == Just inv = Right y
   | fn == Exp = power (Sym sE) x
   | fn == Log = logRule x
   | fn `elem` [Sin, Cos, Tan, Cot, Sec, Csc] = circular fn x
   | fn `elem` [Sinh, Cosh, Tanh, Coth, Sech, Csch] = hyperbolic fn x
-  | fn `elem` [ArcSinh, ArcCosh, ArcTanh, ArcCoth, ArcSech, ArcCsch] = inverseHyperbolic fn x
   | otherwise = inverse fn x
 
--- | Circular functions: inverses, periodicity, parity, then special values.
+-- | Circular functions: periodicity, parity, then special values.
 circular :: Fn -> Expr -> Either Undefined Expr
 circular fn x
-  -- Sin[ArcSin[y]] → y
-  | Call g [y] <- x, fnOf g == Just (inverseOf fn) = Right y
   -- periodicity: remove k·π/2, leaving |s| ≤ 1/4
   | Just (rest, r) <- piPart x,
     let k = round (2 * r) :: Integer,
@@ -388,11 +387,9 @@ valueAtQuarter = \case
 rad :: Rational -> Integer -> Rational -> Either Undefined Expr
 rad c p e = simplifyE (Times [Num (fromRational' c), Power (Int_ p) (Num (fromRational' e))])
 
--- | Hyperbolic functions: inverses, values at 0, and parity.
+-- | Hyperbolic functions: values at 0, and parity.
 hyperbolic :: Fn -> Expr -> Either Undefined Expr
 hyperbolic fn x
-  -- Sinh[ArcSinh[y]] → y
-  | Call g [y] <- x, fnOf g == Just (inverseOf fn) = Right y
   | Int_ 0 <- x = case fn of
       Sinh -> Right (Int_ 0)
       Tanh -> Right (Int_ 0)
@@ -402,45 +399,47 @@ hyperbolic fn x
   | leadingNegative x = parity fn x
   | otherwise = Right (call' fn x)
 
--- | Inverse circular functions: the forward tables read backwards onto the
--- principal ranges, the poles of @ArcSec@ and @ArcCsc@ at 0, then parity.
+-- | Inverse functions, circular and hyperbolic: the special values, then
+-- parity.
 inverse :: Fn -> Expr -> Either Undefined Expr
 inverse fn x
   | Just v <- HashMap.lookup (fn, x) inverseTable = v
-  -- ArcSec[x] is ArcCos[1/x], and ArcCsc[x] ArcSin[1/x]: poles at 0, as WL's
-  | Int_ 0 <- x, fn == ArcSec || fn == ArcCsc = Left Pole
   | leadingNegative x = parity fn x
   | otherwise = Right (call' fn x)
 
--- | Inverse hyperbolic functions: the real special values, the infinities at
--- the real singularities, and parity. @ArcTanh@ and @ArcCoth@ are 'Infinity'
--- at 1, and by parity @-Infinity@ at -1; @ArcSech@ is 'Infinity' at 0, being
--- @ArcCosh[1/x]@, and @ArcCsch[0]@, which has no one direction, is a pole.
--- A value WL writes with @I@, such as @ArcCosh[0]@ and @ArcCoth[0]@, is left
--- alone until there are complex numbers (D20).
-inverseHyperbolic :: Fn -> Expr -> Either Undefined Expr
-inverseHyperbolic fn x = case (fn, x) of
-  (ArcSinh, Int_ 0) -> Right (Int_ 0)
-  (ArcTanh, Int_ 0) -> Right (Int_ 0)
-  (ArcCsch, Int_ 0) -> Left Pole
-  (ArcSech, Int_ 0) -> Right Infinity
-  (ArcCosh, Int_ 1) -> Right (Int_ 0)
-  (ArcSech, Int_ 1) -> Right (Int_ 0)
-  (ArcTanh, Int_ 1) -> Right Infinity
-  (ArcCoth, Int_ 1) -> Right Infinity
-  _
-    | leadingNegative x -> parity fn x
-    | otherwise -> Right (call' fn x)
-
--- | The inverse tables, keyed on the spelling the forward tables emit.
+-- | The special values of the inverse functions. The circular ones are the
+-- forward tables read backwards onto the principal ranges, keyed on the
+-- spelling those tables emit, with the poles of @ArcSec@ and @ArcCsc@ at 0.
+--
+-- The hyperbolic ones are the real values and the infinities at the real
+-- singularities; parity gives @-Infinity@ at -1. A value WL writes with @I@,
+-- such as @ArcCosh[0]@ and @ArcCoth[0]@, is left out until there are complex
+-- numbers (D20).
 inverseTable :: HashMap (Fn, Expr) (Either Undefined Expr)
 inverseTable =
   HashMap.fromList
-    [ ((fn, key), times [Num (fromRational' r), Sym sPi])
-    | (fn, entries) <- tables,
-      (Right key, r) <- entries
-    ]
+    ( [ ((fn, key), times [Num (fromRational' r), Sym sPi])
+      | (fn, entries) <- tables,
+        (Right key, r) <- entries
+      ]
+        <> [((fn, Int_ n), v) | (fn, n, v) <- others]
+    )
   where
+    others =
+      [ -- ArcSec[x] is ArcCos[1/x], and ArcCsc[x] ArcSin[1/x]: poles at 0, as WL's
+        (ArcSec, 0, Left Pole),
+        (ArcCsc, 0, Left Pole),
+        (ArcSinh, 0, Right (Int_ 0)),
+        (ArcCosh, 1, Right (Int_ 0)),
+        (ArcTanh, 0, Right (Int_ 0)),
+        (ArcTanh, 1, Right Infinity),
+        (ArcCoth, 1, Right Infinity),
+        -- ArcSech[x] is ArcCosh[1/x]
+        (ArcSech, 0, Right Infinity),
+        (ArcSech, 1, Right (Int_ 0)),
+        -- no one direction, so a pole
+        (ArcCsch, 0, Left Pole)
+      ]
     sinValues = [(rad 0 1 0, 0), (rad (1 / 2) 1 0, 1 / 6), (rad 1 2 (-(1 / 2)), 1 / 4), (rad (1 / 2) 3 (1 / 2), 1 / 3), (rad 1 1 0, 1 / 2)]
     tanValues = [(rad 0 1 0, 0), (rad 1 3 (-(1 / 2)), 1 / 6), (rad 1 1 0, 1 / 4), (rad 1 3 (1 / 2), 1 / 3)]
     cscValues = [(rad 1 1 0, 1 / 2), (rad 2 1 0, 1 / 6), (rad 1 2 (1 / 2), 1 / 4), (rad 2 3 (-(1 / 2)), 1 / 3)]
@@ -617,20 +616,23 @@ piCoefficient = \case
   Times [Num r, Sym p] | p == sPi -> Just (toRational' r)
   _ -> Nothing
 
-inverseOf :: Fn -> Fn
+-- | The inverse @g@ with @fn[g[y]] = y@, for the circular and hyperbolic
+-- heads.
+inverseOf :: Fn -> Maybe Fn
 inverseOf = \case
-  Sin -> ArcSin
-  Cos -> ArcCos
-  Tan -> ArcTan
-  Cot -> ArcCot
-  Sec -> ArcSec
-  Sinh -> ArcSinh
-  Cosh -> ArcCosh
-  Tanh -> ArcTanh
-  Coth -> ArcCoth
-  Sech -> ArcSech
-  Csch -> ArcCsch
-  _ -> ArcCsc
+  Sin -> Just ArcSin
+  Cos -> Just ArcCos
+  Tan -> Just ArcTan
+  Cot -> Just ArcCot
+  Sec -> Just ArcSec
+  Csc -> Just ArcCsc
+  Sinh -> Just ArcSinh
+  Cosh -> Just ArcCosh
+  Tanh -> Just ArcTanh
+  Coth -> Just ArcCoth
+  Sech -> Just ArcSech
+  Csch -> Just ArcCsch
+  _ -> Nothing
 
 -- Construction, each node to normal form.
 

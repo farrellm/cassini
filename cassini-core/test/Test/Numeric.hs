@@ -140,14 +140,14 @@ elementary eps = \case
   "ArcCos" -> Just (unit acos)
   "ArcTan" -> total atan
   "ArcCot" -> Just (\x -> Just (if isZero x then pi / 2 else atan (1 / x)))
-  "ArcSec" -> Just (\x -> if isZero x then Nothing else unit acos (1 / x))
-  "ArcCsc" -> Just (\x -> if isZero x then Nothing else unit asin (1 / x))
+  "ArcSec" -> Just (over 1 >=> unit acos)
+  "ArcCsc" -> Just (over 1 >=> unit asin)
   "ArcSinh" -> total asinh
   "ArcCosh" -> Just arcCosh
   "ArcTanh" -> Just arcTanh
-  "ArcCoth" -> Just (\x -> if isZero x then Nothing else arcTanh (1 / x))
-  "ArcSech" -> Just (\x -> if isZero x then Nothing else arcCosh (1 / x))
-  "ArcCsch" -> Just (\x -> if isZero x then Nothing else Just (asinh (1 / x)))
+  "ArcCoth" -> Just (over 1 >=> arcTanh)
+  "ArcSech" -> Just (over 1 >=> arcCosh)
+  "ArcCsch" -> Just (fmap asinh . over 1)
   "Exp" -> total exp
   "Log" -> Just (\x -> if x > eps then Just (logBase (exp 1) x) else Nothing)
   _ -> Nothing

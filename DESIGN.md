@@ -2316,9 +2316,9 @@ MuPAD disagreeing, so each rule names the column it reproduces, and those rows a
   out as a whole, not value by value.
 - **Parity.** When the argument's **first operand in ◁ order has a negative coefficient**, odd
   heads (`Sin`, `Tan`, `Cot`, `Csc`, their hyperbolic counterparts, `ArcSin`, `ArcTan`, `ArcCot`,
-  `ArcCsc`, `ArcSinh`, `ArcTanh`, `ArcCoth`, `ArcCsch`) pull the sign out and even ones (`Cos`, `Sec`, `Cosh`, `Sech`) drop it. This reproduces
-  the Mathematica column: `Sin[-x] → -Sin[x]`, `Sin[x-1] → -Sin[1-x]`, and `Sin[1-x]` is left
-  alone, since ◁ puts the constant first. `ArcCos`, `ArcSec`, `ArcCosh` and `ArcSech` have no parity
+  `ArcCsc`, `ArcSinh`, `ArcTanh`, `ArcCoth`, `ArcCsch`) pull the sign out and even ones (`Cos`,
+  `Sec`, `Cosh`, `Sech`) drop it. This reproduces the Mathematica column: `Sin[-x] → -Sin[x]`,
+  `Sin[x-1] → -Sin[1-x]`, and `Sin[1-x]` is left alone, since ◁ puts the constant first. `ArcCos`, `ArcSec`, `ArcCosh` and `ArcSech` have no parity
   and are left alone.
 - **Periodicity with a symbolic remainder.** In an argument `x + r·π`, write `r = k/2 + s` with `k`
   an integer and `|s| ≤ 1/4`, taking the even `k` when `|s| = 1/4`. The `k·π/2` is removed by
@@ -6341,8 +6341,9 @@ cosines of `c + d x` in high powers or with arguments in a ratio, `Sin[a + b x]`
 `Sin[2 a + 2 b x]`, which 3″ reads as independent and 3′ skips for its budget. That budget is the
 gap: the check of `∫ Sin[a + b x]^3 Sin[2 a + 2 b x]^3`, undecided, is 0 under `Simplify`,
 which has no budget. Folder 7's scope
-is one problem because no inverse hyperbolic function is defined yet, so their names look
-System's and are out of scope; the same holds for most of folder 8. A problem solved within five
+was one problem because no inverse hyperbolic function was defined then (they are since
+2026-12-30, below), so their names looked System's and were out of scope; the same holds for most
+of folder 8. A problem solved within five
 seconds on one run and not on another is why the ratchet's grace limit exists: 14 such ran past
 five seconds here, all inside twenty.
 
