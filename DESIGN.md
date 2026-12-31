@@ -216,7 +216,7 @@ expose the API (the `containers`/`vector` convention).
 | `Cassini.Builtins.List` | List construction and manipulation. First, the builtins the corpus measures as most wanted (D44): `Flatten`, `Partition`, `Array`, `ReplacePart`, `Range`, `MapAt`, `Extract`, `Take`, `Drop`, `Thread`, `MapThread`, `Position`, `MapIndexed`, `Riffle`, `Select`, `Sort`; and the basics they are used with: `First`, `Last`, `Rest`, `Most`, `Join`, `Append`, `Prepend`, `Reverse`. `Table` is §4.13's iterator. |
 | `Cassini.Builtins.Pattern` | `MatchQ`, `Cases`, `Replace`, `ReplaceAll`, `ReplaceRepeated`, `ReplaceList`. `RuleDelayed` has no rules, only attributes, so `Cassini.Builtins` defines it beside `Rule`; `ReplaceList` is here because it is the language's way to see every match (§4.5.2). |
 | `Cassini.Builtins.Assign` | `Set`, `SetDelayed`, `UpSet`, `UpSetDelayed`, `TagSet`, `TagSetDelayed`, `Unset`, `Attributes`, `SetAttributes`, `ClearAttributes`, `Protect`, `Unprotect`; with the control-flow track, `Clear` and `ClearAll` (§4.13, D41). |
-| `Cassini.Builtins.Elementary` | `Sin` … `Csc`, `Sinh` … `Csch`, `ArcSin` … `ArcCsc`, `Exp`, `Log`: downvalues and `Derivative` subvalues (§4.11). |
+| `Cassini.Builtins.Elementary` | `Sin` … `Csc`, `Sinh` … `Csch`, `ArcSin` … `ArcCsc`, `ArcSinh` … `ArcCsch`, `Exp`, `Log`: downvalues and `Derivative` subvalues (§4.11). |
 | `Cassini.Builtins.Simplify` | `TrigExpand`, `TrigReduce`, `Simplify` (§4.12), and the internal ``Cassini`TrigZero`` that `isZero` evaluates (§5.6). |
 | `Cassini.Builtins.Control` | `Print` (§4.7), `Function`, `CompoundExpression`, `If`/`Which`/`Switch`, `Module`/`Block`/`With`, `Catch`/`Throw`, `Do`/`While`/`For`/`Until`, `Scan`, iterators (`Table`, `Do`, `Sum`, `Product`), `Nest`/`Fold`/`FixedPoint` (§4.13). 1c built `Function`, `Slot`, `SlotSequence` and `CompoundExpression`, and the control-flow track the rest. |
 | `Cassini.Builtins.Message` | `Message`, `MessageName`, `Quiet`, `Check`, `Off`, `On`, and `General` as the symbol that holds shared message text (§4.7, D42). With the control-flow track. |
@@ -2223,8 +2223,9 @@ discards the line.
 | Group | Heads | Automatic rules (this section) | Transformations (§4.12) |
 | :--- | :--- | :--- | :--- |
 | Circular | `Sin`, `Cos`, `Tan`, `Cot`, `Sec`, `Csc` | special values, parity, periodicity | expansion, contraction, `Simplify` |
-| Hyperbolic | `Sinh`, `Cosh`, `Tanh`, `Coth`, `Sech`, `Csch` | values at 0, parity | expansion, contraction, `Simplify` |
+| Hyperbolic | `Sinh`, `Cosh`, `Tanh`, `Coth`, `Sech`, `Csch` | values at 0, parity, `Sinh[ArcSinh[x]] → x` | expansion, contraction, `Simplify` |
 | Inverse circular | `ArcSin`, `ArcCos`, `ArcTan`, `ArcCot`, `ArcSec`, `ArcCsc` | special values, parity, `Sin[ArcSin[x]] → x` | none |
+| Inverse hyperbolic | `ArcSinh`, `ArcCosh`, `ArcTanh`, `ArcCoth`, `ArcSech`, `ArcCsch` | real special values, infinities, parity | none |
 | Exponential | `Exp`, `Log` | `Exp[u] → E^u`; values of `Log`; `E^(c·Log[z]) → z^c` | none: contraction is automatic |
 
 Each head is `Listable`, `NumericFunction` and `Protected`. `Pi` and `E` are `Constant` symbols
@@ -2315,9 +2316,10 @@ MuPAD disagreeing, so each rule names the column it reproduces, and those rows a
   out as a whole, not value by value.
 - **Parity.** When the argument's **first operand in ◁ order has a negative coefficient**, odd
   heads (`Sin`, `Tan`, `Cot`, `Csc`, their hyperbolic counterparts, `ArcSin`, `ArcTan`, `ArcCot`,
-  `ArcCsc`) pull the sign out and even ones (`Cos`, `Sec`, `Cosh`, `Sech`) drop it. This reproduces
-  the Mathematica column: `Sin[-x] → -Sin[x]`, `Sin[x-1] → -Sin[1-x]`, and `Sin[1-x]` is left
-  alone, since ◁ puts the constant first. `ArcCos` and `ArcSec` have no parity and are left alone.
+  `ArcCsc`, `ArcSinh`, `ArcTanh`, `ArcCoth`, `ArcCsch`) pull the sign out and even ones (`Cos`,
+  `Sec`, `Cosh`, `Sech`) drop it. This reproduces the Mathematica column: `Sin[-x] → -Sin[x]`,
+  `Sin[x-1] → -Sin[1-x]`, and `Sin[1-x]` is left alone, since ◁ puts the constant first. `ArcCos`, `ArcSec`, `ArcCosh` and `ArcSech` have no parity
+  and are left alone.
 - **Periodicity with a symbolic remainder.** In an argument `x + r·π`, write `r = k/2 + s` with `k`
   an integer and `|s| ≤ 1/4`, taking the even `k` when `|s| = 1/4`. The `k·π/2` is removed by
   Cohen's item 4, which swaps the head for its cofunction when `k` is odd and sets the sign:
@@ -2350,6 +2352,15 @@ MuPAD disagreeing, so each rule names the column it reproduces, and those rows a
   `ArcCsc[0]` are poles, `Left Pole`, as WL 15.0.1 gives `ComplexInfinity` for both: they are
   `ArcCos[1/x]` and `ArcSin[1/x]` at `x = 0`. The table above did not have them; the track's unit
   tests, which compare 270 inputs with WL 15.0.1's answers, found them.
+- **Inverse hyperbolic functions.** `Sinh[ArcSinh[x]] → x`, and likewise for the other five;
+  `ArcSinh[Sinh[x]]` stays, for the reason `ArcSin[Sin[x]]` does. The special values are the real
+  ones: `ArcSinh[0]`, `ArcTanh[0]`, `ArcCosh[1]` and `ArcSech[1]` are 0. At a real singularity
+  the answer is WL's: `ArcTanh[1]`, `ArcCoth[1]` and `ArcSech[0]` are `Infinity`, parity makes
+  `ArcTanh[-1]` and `ArcCoth[-1]` `-Infinity`, and `ArcCsch[0]`, which has no one direction, is
+  `Left Pole`. `ArcTanh[1]` is a value, `Right Infinity`, not a cause in `Undefined`, so §4.15's
+  infinity pass works on it. The values WL writes with `I` stay unevaluated until there are complex
+  numbers (D20): `ArcCosh` at `-1`, `±1/2` and 0 (`ArcCosh[0]` is `I π/2`), `ArcSech` at `-1` and
+  `±2`, `ArcCoth[0]`, and the values at imaginary arguments, such as `ArcSinh[I/2]`.
 - **Exponential and logarithm.** `E^(c·Log[z]) → z^c` for numeric `c`: the principal `z^c` is
   *defined* as `E^(c·Log[z])`, so this is an identity. `Log[1] → 0`; `Log[E^r] → r` for rational
   `r`, with `Log[E] → 1` the case `r = 1`; `Log[0]` is `Left LogOfZero`. `Log[E^x]` for symbolic
@@ -2416,7 +2427,12 @@ alongside each head's downvalues, so one module holds everything the system know
 | `Cot` | `-Csc[#]^2&` | `Coth` | `-Csch[#]^2&` | `ArcCot` | `-1/(1+#^2)&` |
 | `Sec` | `Sec[#] Tan[#]&` | `Sech` | `-Sech[#] Tanh[#]&` | `ArcSec` | `1/(#^2 Sqrt[1-#^-2])&` |
 | `Csc` | `-Cot[#] Csc[#]&` | `Csch` | `-Coth[#] Csch[#]&` | `ArcCsc` | `-1/(#^2 Sqrt[1-#^-2])&` |
+| `ArcSinh` | `1/Sqrt[1+#^2]&` | `ArcTanh` | `1/(1-#^2)&` | `ArcSech` | `-1/(# (1+#) Sqrt[(1-#)/(1+#)])&` |
+| `ArcCosh` | `1/(Sqrt[#-1] Sqrt[#+1])&` | `ArcCoth` | `1/(1-#^2)&` | `ArcCsch` | `-1/(#^2 Sqrt[1+#^-2])&` |
 | `Log` | `1/#&` | | | | |
+
+`ArcCosh`'s and `ArcSech`'s are not `1/Sqrt[#^2-1]` and `-1/(# Sqrt[1-#^2])`: under principal
+roots both have the wrong sign for `# < -1`. WL's forms, used here, are right there too.
 
 `Exp` has no row. `D` of `E^u` is `Power`'s rule, `E^u·Log[E]·D[u]`, and is `E^u·D[u]` only because
 `Log[E] → 1` fires — a dependency between two sections, stated so that a change to one does not
@@ -6325,8 +6341,9 @@ cosines of `c + d x` in high powers or with arguments in a ratio, `Sin[a + b x]`
 `Sin[2 a + 2 b x]`, which 3″ reads as independent and 3′ skips for its budget. That budget is the
 gap: the check of `∫ Sin[a + b x]^3 Sin[2 a + 2 b x]^3`, undecided, is 0 under `Simplify`,
 which has no budget. Folder 7's scope
-is one problem because no inverse hyperbolic function is defined yet, so their names look
-System's and are out of scope; the same holds for most of folder 8. A problem solved within five
+was one problem because no inverse hyperbolic function was defined then (they are since
+2026-12-30, below), so their names looked System's and were out of scope; the same holds for most
+of folder 8. A problem solved within five
 seconds on one run and not on another is why the ratchet's grace limit exists: 14 such ran past
 five seconds here, all inside twenty.
 
@@ -6436,6 +6453,28 @@ three are in `Cassini.Builtins.Polynomial` over `Cassini.Simplify.Rational` and
   evaluator decides (D54). No ratchet case of any source broke.
 - **D48 answered in part**, for `Expand`'s second argument.
 
+#### Inverse hyperbolic functions (§4.11, D21)
+
+**Done 2026-12-30.** `ArcSinh`, `ArcCosh`, `ArcTanh`, `ArcCoth`, `ArcSech` and `ArcCsch` join
+`Cassini.Simplify.Elementary` and `Cassini.Builtins.Elementary` by §4.11's pattern, which answers
+D21 for the elementary half. `TrigExpand` and `TrigReduce` have no rule for them, as for the inverse
+circular functions.
+
+- **Tests.** The `Simplify.Elementary` row (§7.3) draws its heads from every elementary function,
+  so its laws cover the six, with a coverage floor of their own. The special values, parity,
+  inverses and derivatives are unit tests that cite the Wolfram documentation page each is
+  read from. Each derivative is also compared with a difference quotient at real points on
+  each side of 0 where the function is real.
+- **Forms are 14.1's.** They were read off the documentation corpus (§7.9), not WL 15.0.1:
+  the Wolfram Cloud was down for maintenance on the day.
+- **Corpus.** 42 Wolfram cases come into scope: 22 pass and join the ratchet. Nine are listed: D48 six
+  (a function of an infinity), D20 two (values with `I`) and D17 one. The other eleven are
+  integrals of these functions and one of `ArcCsc`, unevaluated like `ArcSin`'s: the Rubi-coverage
+  track's work, and for a definite one §6.5's. No ratchet case of any source broke.
+- **Rubi.** Folder 7's scope goes from 1 problem to 6,420 of 6,552, and folder 3's from 3,051 to
+  3,057, for a total of 67,444 of 72,253. All 6,425 new problems are unsolved, since no rule names
+  these functions yet. The solved count is unchanged at 9,213, the undecided at 375, and none failed.
+
 #### Tracks
 
 None of these is on the critical path (§6.4); each has a criterion so that "done" is not a feeling.
@@ -6517,7 +6556,7 @@ answer, not a deletion.
 | D18 | Identities that hold only over ℝ are not applied: log expansion and contraction, `Log[E^x] → x`, `(E^x)^w → E^(w·x)` for non-integer `w`, `PowerExpand` (§4.11) | an assumptions mechanism that can state "`x` is real" |
 | D19 | No `TrigToExp`/`ExpToTrig`, and no `E^(I π) → -1` (§4.12) | exact complex numbers in `Number` (§3.1), a neighbour of D9 |
 | D20 | No complex numbers: `I` is a symbol, and `Re`, `Im`, `Conjugate`, `Arg` and `DirectedInfinity` directions other than `±1` are absent. The open choice is a Gaussian-rational `Number` constructor versus symbolic `I` with `I^2 → -1` | D19's trigger; or `Solve` needing the roots of a quadratic with negative discriminant |
-| D21 | No special functions beyond §4.11: `Gamma`, `Pochhammer`, `Erf`, `Ei`, `PolyLog` absent. The inverse hyperbolic functions (`ArcSinh` … `ArcCsch`) are elementary but absent too; they would join §4.11 by its pattern. **Fired 2026-12-07 at milestone 3a, and deferred again:** 3a is the library milestone, and `Cassini.Summation.Gosper` returns the rational `y(n)` of `z(n) = y(n) t(n)`, which needs no special function. `Pochhammer` and `Gamma` are needed to write `z(n)` as a closed form, which is the `Sum` builtin's work for a symbolic bound (§6.5), and that is not built | the `Sum` builtin for a symbolic bound (§6.5) being built — Gosper's closed forms need `Pochhammer`/`Gamma` first; transcendental Risch (§6.2) proving a result non-elementary, where `Erf`/`Ei` would be the answer |
+| D21 | No special functions beyond §4.11: `Gamma`, `Pochhammer`, `Erf`, `Ei`, `PolyLog` absent. **Answered in part 2026-12-30, for the inverse hyperbolic functions** (`ArcSinh` … `ArcCsch`), which are elementary and joined §4.11 by its pattern (§10). The special functions stay deferred. **Fired 2026-12-07 at milestone 3a, and deferred again:** 3a is the library milestone, and `Cassini.Summation.Gosper` returns the rational `y(n)` of `z(n) = y(n) t(n)`, which needs no special function. `Pochhammer` and `Gamma` are needed to write `z(n)` as a closed form, which is the `Sum` builtin's work for a symbolic bound (§6.5), and that is not built | the `Sum` builtin for a symbolic bound (§6.5) being built — Gosper's closed forms need `Pochhammer`/`Gamma` first; transcendental Risch (§6.2) proving a result non-elementary, where `Erf`/`Ei` would be the answer |
 | D22 | No conditional results (`ConditionalExpression`, `Piecewise`): a generic answer is returned, e.g. `∫xⁿ` assumes `n ≠ -1`. **Considered 2026-12-10 at milestone 3c, and kept:** the tier-1 rules (§6.2) return the generic answer, as WL 15.0.1's `Integrate[x^n, x]` does, `x^(1 + n)/(1 + n)`; a side condition `NeQ[n, -1]` holds for a symbol `n`, because `isZero` proves `n + 1` not identically zero. No rule needed to report a split, so the trigger did not fire | tier-1 integration rules (§6.2) or `Solve` (§6.5) needing to report a case split rather than drop it |
 | D23 | **Confirmed 2026-11-11** against WL 15.0.1: `f[x_] := (If[True, Return[1]]; 2)` gives `f[0]` as `1`, and a `Return` in a `Do` inside `g` exits the loop and not `g`, as §4.13 reads the page. **Answered 2026-09-25:** `Return` is `UReturn`, caught by the innermost loop or user-rule application, per `wolfram_ref_return.html` (§4.13) | the regression case for `Return` inside `If` in a compound body disagreeing with §4.13 |
 | D24 | Radical normalization extracts prime-power factors, and merges coefficients, only for primes below a bound `B`, **set at 1024 with the elementary-functions track**, which built §4.15's steps 1–6, and does not split radicands with two or more distinct prime factors (§4.15), so it is canonical only for radicands that are a prime below `B` or a power of one | an oracle (§7.5) or zero-test case failing because two spellings of one radical survived |
@@ -6544,7 +6583,7 @@ answer, not a deletion.
 | D45 | **`cassini-slow` joined 2026-12-04, at 2b:** a step after the random-seed run, under each `intern` setting, of about a minute. **Built 2026-11-17:** `.github/workflows/nightly.yml`, daily and on demand, and on a pull request that changes it (§2.8). Running the suite locally at its count found the `Calculus` row's finite-difference law failing about one run in a thousand on the difference's own truncation error, fixed in the test. **Scheduled 2026-11-11:** built in the fidelity track (§10): a scheduled workflow for the random-seed run, `cassini-corpus` and `cassini-oracle`, with Mathics3 at 10.0.1; `cassini-slow` joins at 2b. The row as it stood: The nightly CI job of §2.8 is not built: no scheduled workflow, no `cassini-slow` stanza, and the oracle and corpus suites run only on a developer machine. A runner would need Mathics3 for the oracle and `corpus/fetch.sh` for the fetched corpora | the scheduled run proving too slow or too flaky to leave on, which makes it a decision again |
 | D46 | Renovate updates the CI's GitHub Actions only (digest-pinned, grouped, minor/patch/digest automerged); toolchain versions and Hackage bounds move by hand (§2.8) | a Hackage major or toolchain release going unnoticed long enough to matter, which would make a dashboard-only Hackage manager worth its noise |
 | D47 | **Opened 2026-11-17, from the PR #27 review.** The depth `$RecursionLimit` bounds counts every evaluation `Evaluate`'s handler runs (§4.3), argument descent included, so a deep but finite expression with no runaway can reach the limit: `Length` of 1022 nested `g[…]` around `f[]` is `TerminatedEvaluation["RecursionLimit"]` at the default 1024. WL 15.0.1 does not count that descent: under `Block[{$RecursionLimit = 20}, …]`, `ToExpression` of 100 nested `k[1 + …]`, of 100 nested `h[…]` with `h[x_] := {x}` firing at every level, and of 200 nested `g[…]` around `1 + 1` all evaluate with no message. What WL does count is not established; nesting of evaluations off the standard chain (§4.3) is the hypothesis to probe first, since the D30 rule already tracks it. A raw atom cannot be the first to reach the limit here: a node evaluates its head (step 2) at the depth its arguments would be, so the head trips first, except under a raw head such as `1[2]`. Not changed with the fidelity track, because a new depth rule moves which evaluation D30 replaces and would re-open regression cases 0010, 0011, 0077 and 0079 | a deep but finite input, from a corpus or a user, hitting `$RecursionLimit` where WL does not; or probes that settle what WL counts |
-| D48 | **Answered in part 2026-12-18, for `Expand`'s second argument**, which is built with `Collect` and `ExpandAll` (§4.12, §10); `wolfram/Expand/Scope/AdvancedUses/5`–`7` pass. The rest of the row stands. **Opened 2026-11-18, in the elementary-functions track's corpus triage.** WL features on the elementary pages that no track builds: an elementary function of an infinity (`ArcTan[Infinity] → π/2`, `Exp[-Infinity] → 0`), `ArcTan[x, y]`, `D` to a symbolic order (`D[Sin[x], {x, n}]`) or of a function of a list argument, `Expand`'s second argument, and `b^Log[b, x] → x`. The corpus lists each such case as D48. 2b's triage added `Derivative` of a function defined by SubValues (`egf[n, p]'`) | a corpus measurement (§7.9) putting one of them among the most-wanted missing behaviours, or §4.15's infinity pass landing, which makes the first cheap |
+| D48 | **Answered in part 2026-12-18, for `Expand`'s second argument**, which is built with `Collect` and `ExpandAll` (§4.12, §10); `wolfram/Expand/Scope/AdvancedUses/5`–`7` pass. The rest of the row stands. **Opened 2026-11-18, in the elementary-functions track's corpus triage.** WL features on the elementary pages that no track builds: an elementary function of an infinity (`ArcTan[Infinity] → π/2`, `ArcCoth[Infinity] → 0`, `Exp[-Infinity] → 0`), `ArcTan[x, y]`, `D` to a symbolic order (`D[Sin[x], {x, n}]`) or of a function of a list argument, `Expand`'s second argument, and `b^Log[b, x] → x`. The corpus lists each such case as D48. 2b's triage added `Derivative` of a function defined by SubValues (`egf[n, p]'`) | a corpus measurement (§7.9) putting one of them among the most-wanted missing behaviours, or §4.15's infinity pass landing, which makes the first cheap |
 | D49 | **Opened 2026-11-18, in the elementary-functions track.** §4.15 step 2 splits a fraction's radical, `(2/3)^(1/2) → 2^(1/2)·3^(-1/2)`, and WL 15.0.1 does not: it keeps `Sqrt[2/3]` whole. D39 settled a like question for WL; this one is kept as designed for now, because the canonical form for prime radicands, and the inverse tables' one spelling per value, rest on the split, and nothing yet shows what WL's own rule for a fraction under a radical is | WL's rule read off its answers for a table of fractions under radicals (`Sqrt[2]/Sqrt[3]`, `Sqrt[3/8]`, `(2/3)^(3/2)`), as D39's was; or a corpus or oracle case that the split makes fail |
 | D50 | **Answered 2026-11-25, with the control-flow track:** `overList` threads over `List`, `Equal`, `Unequal`, the four orderings, `Rule`, `And`, `Or` and `Not`, for all four builtins at once, so `Expand[(1 + x)^2 == a]` is `1 + 2 x + x^2 == a` (§4.12). The row as it stood: **Opened 2026-11-18, from the elementary-functions track's review.** WL 15.0.1 threads `Expand`, `TrigExpand`, `TrigReduce` and `Simplify` over equations, inequalities, rules and logic heads as well as lists, none of them `Listable`: `Expand[(1 + x)^2 == a]` is `1 + 2 x + x^2 == a`. Here they thread over a list only, through `Cassini.Builtins.Held.overList` (§4.12), so `Expand[(1 + x)^2 == a]` stays as it is. The three trigonometric ones reach an equation's sides anyway, because Cohen's procedures descend into every head (D51); `Expand` does not | `Equal` and the inequalities landing in the control-flow track (§4.14): widen `overList` to the heads WL threads over, for all four at once |
 | D51 | **Answered in part 2026-11-30, in PR 34's review, for a sine's or cosine's argument:** expansion reads it as written, as WL 15.0.1 does, and does not expand inside it (§4.12). `TrigExpand[Sin[(x + 1)^7]]`, `TrigExpand[Sinh[Cosh[7 Pi]]]` and `TrigExpand[Sin[x + Sin[2 y]]]`'s inner `Sin[2 y]` stay as written in both; a number distributes over a sum and an integer multiple of anything else is a multiple angle, as in WL. Expanding inside multiplied out to millions of terms, and the zero test's layer 3′ made it reachable from `Equal`, where `Sinh[Cosh[13 Pi] + 3/2 Pi] == 0` exhausted memory. Definition 7.4's row and the `expandTrig` law now hold outside the arguments. The rest of the row stays open: expansion still descends into unknown heads and exponent bases, and contraction into everything, arguments included, which costs nothing like the same. The row as it stood: **Opened 2026-11-18, from the elementary-functions track's review.** Cohen's `Expand_trig` and `Contract_trig` descend into every complete subexpression (§7.1 Exercise 8, §4.12), and WL 15.0.1's `TrigExpand` and `TrigReduce` do not descend into a head they do not know or into an exponent's base: `TrigExpand[f[Sin[2 x]]]`, `TrigExpand[E^Sin[2 x]]` and `TrigExpand[Sqrt[Sin[2 x]]]` stay as they are there, and expand here. `Simplify` agrees, giving `f[1]` for `f[Sin[x]^2 + Cos[x]^2]` in both. Kept as designed, because Definitions 7.4 and 7.11 and their property laws are stated over every subexpression | a corpus or oracle case that the descent makes fail, or WL's rule for which heads it enters read off a table of probes |

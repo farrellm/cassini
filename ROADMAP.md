@@ -35,7 +35,7 @@ not scheduled (§6.3).
 
 ```
 A5 exact constant values (D60) ───────────────────────────────────── (independent)
-A2 inverse hyperbolic fns ──► F1 Rubi coverage stream (folders 6–7)
+F1 Rubi coverage stream ──────────────────────────────────────────── (independent)
 A3 Gamma/Pochhammer (D21a) ──► A4 Sum/Product, symbolic bound
 B1 Simplify side relations (D17) ─► B3 Simplify_exp
 B2 F4 ─────────────────────► (optional speedup for C3)
@@ -79,20 +79,6 @@ This is CLAUDE.md's rule 5 and §2.8, repeated here so that no entry below has t
 ---
 
 ## Phase A — cheap builtins and the special functions they unblock
-
-### A2. Inverse hyperbolic functions
-
-- **Waits for:** nothing. D21 says they "would join §4.11 by its pattern".
-- **Scope:** `ArcSinh` … `ArcCsch` get downvalues, special values, parity and `Derivative`
-  subvalues in `Cassini.Builtins.Elementary` and `Cassini.Simplify.Elementary`. `TrigExpand` and
-  `TrigReduce` leave them alone unless WL doesn't.
-- **Done when:** the elementary-track property rows cover them, and their Wolfram pages are
-  triaged.
-- **Also:** this PR records D21's partial answer for the elementary half. Rubi folder 7's scope
-  goes from 1 problem to most of 6,552: 6,557 Rubi integrands name an inverse hyperbolic function
-  (`corpus/rubi-feature-analysis.md`). The PR records the new in-scope counts. Solved counts
-  must not fall. Rules for these functions are F1's work, not this PR's.
-- **Size:** medium.
 
 ### A3. `Gamma`, `Pochhammer` and `Factorial` of a symbol (D21, first half)
 
@@ -497,8 +483,9 @@ rough order of yield:
    symbolic exponent**, mostly in folders 4, 1 and 6. These are rule families on the 3c pattern;
    R2–R4 reach some of them.
 4. **Folders 5 and 6** (inverse trigonometric and hyperbolic functions, 0 solved): the rule
-   families for those integrands. Folder 6 also needs A2.
-5. **Folder 7**, after A2.
+   families for those integrands.
+5. **Folder 7** (inverse hyperbolic functions, 0 solved): the rule families for those integrands,
+   in scope since 2026-12-30 (§10).
 6. **Folders 2 and 3**: whatever R5 leaves unsolved, plus tier-1 families past D59's recursion
    limit, if a case calls for one.
 7. **Folder 8**: special functions, each one opened by a corpus measurement as D21 requires.

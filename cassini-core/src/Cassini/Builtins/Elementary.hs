@@ -2,8 +2,8 @@
 {-# LANGUAGE ViewPatterns #-}
 
 -- | The elementary functions: @Sin@ … @Csc@, @Sinh@ … @Csch@, @ArcSin@ …
--- @ArcCsc@, @Exp@ and @Log@, with the constants @Pi@ and @E@ (DESIGN.md
--- §4.11).
+-- @ArcCsc@, @ArcSinh@ … @ArcCsch@, @Exp@ and @Log@, with the constants @Pi@
+-- and @E@ (DESIGN.md §4.11).
 --
 -- Each head's built-in downvalue is 'simplifyElementary' on its evaluated
 -- argument, and each derivative is a built-in subvalue on @Derivative@, so
@@ -74,6 +74,13 @@ derivativeBody = \case
   ArcCot -> neg (derivativeBody ArcTan)
   ArcSec -> Times [pow slot (-2), pow (oneMinus (pow slot (-2))) (-(1 / 2))]
   ArcCsc -> neg (derivativeBody ArcSec)
+  ArcSinh -> pow (onePlus (pow slot 2)) (-(1 / 2))
+  -- not (#^2 - 1)^(-1/2), which has the other sign for # < -1
+  ArcCosh -> Times [pow (Plus [Int_ (-1), slot]) (-(1 / 2)), pow (onePlus slot) (-(1 / 2))]
+  ArcTanh -> pow (oneMinus (pow slot 2)) (-1)
+  ArcCoth -> derivativeBody ArcTanh
+  ArcSech -> neg (Times [pow slot (-1), pow (onePlus slot) (-1), pow (Times [oneMinus slot, pow (onePlus slot) (-1)]) (-(1 / 2))])
+  ArcCsch -> neg (Times [pow slot (-2), pow (onePlus (pow slot (-2))) (-(1 / 2))])
   Exp -> Power (Sym sE) slot
   Log -> pow slot (-1)
   where
