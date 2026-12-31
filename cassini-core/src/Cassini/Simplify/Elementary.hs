@@ -1,3 +1,4 @@
+{-# LANGUAGE OrPatterns #-}
 {-# LANGUAGE PatternSynonyms #-}
 
 -- | Automatic rules for the elementary functions: special values, parity,
@@ -316,11 +317,26 @@ elementary :: Fn -> Expr -> Either Undefined Expr
 elementary fn x
   -- Sin[ArcSin[y]] → y
   | Call g [y] <- x, Just inv <- inverseOf fn, fnOf g == Just inv = Right y
-  | fn == Exp = power (Sym sE) x
-  | fn == Log = logRule x
-  | fn `elem` [Sin, Cos, Tan, Cot, Sec, Csc] = circular fn x
-  | fn `elem` [Sinh, Cosh, Tanh, Coth, Sech, Csch] = hyperbolic fn x
-  | otherwise = inverse fn x
+  | otherwise = case familyOf fn of
+      Circular -> circular fn x
+      Hyperbolic -> hyperbolic fn x
+      Inverse -> inverse fn x
+      Exponential -> power (Sym sE) x
+      Logarithm -> logRule x
+
+-- | Which rules a head has.
+data Family = Circular | Hyperbolic | Inverse | Exponential | Logarithm
+
+-- | A head's family. There is no catch-all, so that a new head does not
+-- compile until it is classified; 'parityOf' is the same.
+familyOf :: Fn -> Family
+familyOf = \case
+  (Sin; Cos; Tan; Cot; Sec; Csc) -> Circular
+  (Sinh; Cosh; Tanh; Coth; Sech; Csch) -> Hyperbolic
+  (ArcSin; ArcCos; ArcTan; ArcCot; ArcSec; ArcCsc) -> Inverse
+  (ArcSinh; ArcCosh; ArcTanh; ArcCoth; ArcSech; ArcCsch) -> Inverse
+  Exp -> Exponential
+  Log -> Logarithm
 
 -- | Circular functions: periodicity, parity, then special values.
 circular :: Fn -> Expr -> Either Undefined Expr
@@ -568,11 +584,23 @@ coprimeBasis = go . ordNub . filter (> 1)
 -- coefficient: odd heads pull the sign out, even heads drop it, and the
 -- rest are left alone.
 parity :: Fn -> Expr -> Either Undefined Expr
-parity fn x
-  | fn `elem` [Sin, Tan, Cot, Csc, Sinh, Tanh, Coth, Csch, ArcSin, ArcTan, ArcCot, ArcCsc, ArcSinh, ArcTanh, ArcCoth, ArcCsch] =
-      negateArg x >>= call fn >>= negateE
-  | fn `elem` [Cos, Sec, Cosh, Sech] = negateArg x >>= call fn
-  | otherwise = Right (call' fn x)
+parity fn x = case parityOf fn of
+  Odd -> negateArg x >>= call fn >>= negateE
+  Even -> negateArg x >>= call fn
+  Neither -> Right (call' fn x)
+
+-- | A head's symmetry under negation of its argument.
+data Parity = Odd | Even | Neither
+
+parityOf :: Fn -> Parity
+parityOf = \case
+  (Sin; Tan; Cot; Csc) -> Odd
+  (Sinh; Tanh; Coth; Csch) -> Odd
+  (ArcSin; ArcTan; ArcCot; ArcCsc) -> Odd
+  (ArcSinh; ArcTanh; ArcCoth; ArcCsch) -> Odd
+  (Cos; Sec; Cosh; Sech) -> Even
+  (ArcCos; ArcSec; ArcCosh; ArcSech) -> Neither
+  (Exp; Log) -> Neither
 
 -- | Whether the argument's first operand in ◁ order has a negative
 -- coefficient.
